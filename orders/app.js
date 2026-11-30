@@ -123,6 +123,7 @@ function shell(title,sub,body,tab){
   <div class="topbar">
     <img src="logo.jpg" alt="شوجر ستور">
     <div class="tt"><b>${title}</b><span>${sub||''}</span></div>
+    <button class="iconbtn" id="searchBtn" title="بحث سريع">🔍</button>
     <button class="iconbtn" id="calcBtn" title="حاسبة السعر">🧮</button>
     <button class="iconbtn" id="themeBtn" title="المظهر">${getTheme()==='dark'?'☀️':'🌙'}</button>
   </div>
@@ -138,6 +139,7 @@ function shell(title,sub,body,tab){
   </nav>`;
   document.getElementById('themeBtn').onclick=toggleTheme;
   document.getElementById('calcBtn').onclick=()=>{location.hash='#/calc';};
+  document.getElementById('searchBtn').onclick=()=>{location.hash='#/search';};
 }
 
 /* ===== login ===== */
@@ -1361,6 +1363,35 @@ async function bagSellerStatementScreen(id){
   };
 }
 
+/* ===== quick search ===== */
+const normAr=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064B-\u0652]/g,'').toLowerCase().trim();
+async function searchScreen(){
+  shell('بحث سريع','بالاسم أو التليفون أو رقم الأوردر',`
+    <div class="field"><input id="sq" placeholder="اكتب اسم العميلة أو رقم التليفون أو رقم الأوردر..." autocomplete="off"></div>
+    <div id="sres"></div>`,'home');
+  const [orders,trs,bagsL,sellersL]=await Promise.all([getOrdersAll(),getTraders(),loadBags(),loadSellers()]);
+  const box=document.getElementById('sres');
+  const q0=document.getElementById('sq');
+  const draw=()=>{
+    const q=normAr(q0.value);
+    if(!q){box.innerHTML='<div class="empty"><span class="ic">🔍</span>اكتب حاجة وهتلاقيها على طول</div>';return;}
+    const digits=q.replace(/\D/g,'');
+    const oHits=orders.filter(o=>normAr(o.customer_name).includes(q)||(digits&&String(o.customer_phone||'').replace(/\D/g,'').includes(digits))||String(o.id)===q||normAr((o.ss_order_items||[]).map(i=>i.description).join(' ')).includes(q));
+    const bHits=bagsL.filter(b=>normAr(b.name).includes(q));
+    const tHits=trs.filter(t=>normAr(t.name).includes(q)||(digits&&String(t.phone||'').replace(/\D/g,'').includes(digits)));
+    const sHits=sellersL.filter(x=>normAr(x.name).includes(q)||(digits&&String(x.phone||'').replace(/\D/g,'').includes(digits)));
+    let html='';
+    if(oHits.length)html+=`<div class="card"><div class="mb"><b>📦 أوردرات (${oHits.length})</b></div>${oHits.slice(0,20).map(o=>{const t=orderTotals(o);return `<a href="#/order/${o.id}" style="text-decoration:none;color:inherit"><div class="led"><span style="flex:1"><b>${esc(o.customer_name||'بدون اسم')}</b> <span class="muted">#${o.id}${o.customer_phone?' · '+esc(o.customer_phone):''}</span></span><span class="st">${esc(o.status)}</span>${t.rem>0?`<span class="muted" style="color:var(--red)">${money(t.rem)}</span>`:''}</div></a>`;}).join('')}</div>`;
+    if(bHits.length)html+=`<div class="card"><div class="mb"><b>👜 باجات (${bHits.length})</b></div>${bHits.map(b=>`<a href="#/bags/${b.id}" style="text-decoration:none;color:inherit"><div class="led"><span style="flex:1">${esc(b.name)}</span><span class="st">${esc(b.status)}</span></div></a>`).join('')}</div>`;
+    if(tHits.length)html+=`<div class="card"><div class="mb"><b>🏪 تجار الجملة (${tHits.length})</b></div>${tHits.map(t=>`<a href="#/traders/${t.id}" style="text-decoration:none;color:inherit"><div class="led"><span style="flex:1">${esc(t.name)}</span><span class="muted">${esc(t.phone||'')}</span></div></a>`).join('')}</div>`;
+    if(sHits.length)html+=`<div class="card"><div class="mb"><b>💼 سيلرز (${sHits.length})</b></div>${sHits.map(x=>`<a href="#/sellers/${x.id}" style="text-decoration:none;color:inherit"><div class="led"><span style="flex:1">${esc(x.name)}</span><span class="muted">${esc(x.phone||'')}</span></div></a>`).join('')}</div>`;
+    box.innerHTML=html||'<div class="empty"><span class="ic">🤷‍♀️</span>مفيش نتايج للبحث ده</div>';
+  };
+  q0.oninput=()=>{clearTimeout(q0._t);q0._t=setTimeout(draw,180);};
+  draw();
+  q0.focus();
+}
+
 /* ===== price calculator ===== */
 function calcScreen(){
   const saved=JSON.parse(localStorage.getItem('ss_calc')||'{}');
@@ -1468,6 +1499,9 @@ async function homeScreen(){
         <a class="btn ghost sm" href="#/bags" style="text-decoration:none;flex:1;min-width:44%">👜 باج جديد</a>
         <a class="btn ghost sm" href="#/money" style="text-decoration:none;flex:1;min-width:44%">💰 الفلوس</a>
       </div>
+      <div class="row mt" style="flex-wrap:wrap">
+        <a class="btn ghost sm" href="#/search" style="text-decoration:none;flex:1;min-width:44%">🔍 بحث سريع</a>
+      </div>
     </div>`;
 }
 
@@ -1568,6 +1602,7 @@ async function route(){
   if(bg)return bg[1]?bagDetail(+bg[1]):bagsScreen();
   if(h==='#/money')return moneyScreen();
   if(h==='#/calc')return calcScreen();
+  if(h==='#/search')return searchScreen();
   if(h==='#/home'||h==='#/'||h==='')return homeScreen();
   if(h==='#/supplier'||h==='#/sellers')return sellersScreen();
   const slS=h.match(/^#\/sellers\/(\d+)\/statement$/);
