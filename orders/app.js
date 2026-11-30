@@ -77,6 +77,7 @@ const getOrders=()=>dq('orders',async()=>{const {data}=await sb.from('ss_orders'
 const getOrdersAll=()=>dq('ordersAll',async()=>{const {data}=await sb.from('ss_orders').select('*,ss_order_items(*)').order('created_at',{ascending:false});return data||[];});
 const getPayments=()=>dq('pays',async()=>{const {data}=await sb.from('ss_payments').select('*');return data||[];});
 const getSupLedger=()=>dq('supLed',async()=>{const {data}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});return data||[];});
+const getFormNew=()=>dq('formNew',async()=>{const {data}=await sb.from('orders').select('*').eq('status','جديد').order('created_at',{ascending:false});return data||[];},20);
 const getTraders=()=>dq('traders',async()=>{const {data}=await sb.from('ss_traders').select('*').order('name');return data||[];});
 const getTraderLedger=()=>dq('traderLed',async()=>{const {data}=await sb.from('ss_trader_ledger').select('*');return data||[];});
 
@@ -174,8 +175,7 @@ function loginScreen(picked){
 let listFilter='الكل', listQ='';
 async function ordersScreen(){
   shell('الأوردرات','كل طلبات العملا',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
-  const [orders]=await Promise.all([getOrdersAll(),loadBags()]);
-  const {data:formNew}=await sb.from('orders').select('id').eq('status','جديد');
+  const [orders,formNew]=await Promise.all([getOrdersAll(),getFormNew(),loadBags()]);
   const counts={'الكل':(orders||[]).length};
   STATUSES.concat(['ملغي']).forEach(s=>counts[s]=(orders||[]).filter(o=>o.status===s).length);
   const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
@@ -204,7 +204,7 @@ async function ordersScreen(){
 /* ===== import from customer form ===== */
 async function importScreen(){
   shell('طلبات الفورم','اللي جه من لينك العملا','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  const {data:rows}=await sb.from('orders').select('*').eq('status','جديد').order('created_at',{ascending:false});
+  const rows=await getFormNew();
   const wrap=document.querySelector('.wrap');
   if(!rows||!rows.length){wrap.innerHTML='<div class="empty"><span class="ic">✅</span>مفيش طلبات جديدة من الفورم</div>';return;}
   wrap.innerHTML=rows.map(o=>`
@@ -1505,7 +1505,7 @@ async function route(){
 }
 window.addEventListener('hashchange',route);
 // warm caches in the background so the first taps are instant
-setTimeout(()=>{Promise.allSettled([getOrdersAll(),getPayments(),getSupLedger(),getTraderLedger(),loadBags(),loadSellers()]);},1200);
+setTimeout(()=>{Promise.allSettled([getOrdersAll(),getFormNew(),getPayments(),getSupLedger(),getTraderLedger(),loadBags(),loadSellers()]);},900);
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){me=null;route();}});
 route();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
