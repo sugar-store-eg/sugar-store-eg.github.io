@@ -39,18 +39,17 @@ const S1=`
       <div class="field" style="margin:0"><label style="font-size:11.5px">سعر الصرف</label><input value="12.90" inputmode="decimal"></div>
     </div>
     <div class="row">
-      <div class="field" style="margin:0"><label style="font-size:11.5px">شحن القطعة (ج.م)</label><input value="60" inputmode="decimal"></div>
-      <div class="field" style="margin:0"><label style="font-size:11.5px">المكسب %</label><input value="35" inputmode="decimal"></div>
+      <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">المكسب %</label><input value="35" inputmode="decimal"></div>
     </div>
     <button class="btn sm mt" style="width:100%">احسبي</button>
   </div>
   <div class="stats">
-    <div class="stat"><b>${money(641)}</b><span>تكلفة القطعة عليكِ</span></div>
-    <div class="stat"><b style="color:var(--pink)">${money(865)}</b><span>سعر البيع المقترح</span></div>
-    <div class="stat"><b style="color:var(--green)">${money(224)}</b><span>مكسبك من القطعة</span></div>
+    <div class="stat"><b>${money(581)}</b><span>تكلفة القطعة بالمصري</span></div>
+    <div class="stat"><b style="color:var(--pink)">${money(784)}</b><span>سعر البيع المقترح</span></div>
+    <div class="stat"><b style="color:var(--green)">${money(203)}</b><span>مكسبك من القطعة</span></div>
   </div>
   <div class="card">
-    <div class="muted" style="font-size:12.5px">٤٥ ريال × ١٢٫٩٠ = ٥٨١ ج.م + ٦٠ شحن = ٦٤١ تكلفة، وعليها مكسب ٣٥٪ يبقى البيع ٨٦٥ ج.م. السعر المقترح بيتقفل لوحده كل ما تغيّري أي خانة.</div>
+    <div class="muted" style="font-size:12.5px">تكلفة القطعة بالمصري = سعر شي إن × سعر الصرف (٤٥ × ١٢٫٩٠ = ٥٨١ ج.م)، وعليها مكسب ٣٥٪ يبقى البيع ٧٨٤ ج.م. الشحن بيتحدد وقت الاستلام على حسب اتفاقك مع العميلة، فمش داخل في الحسبة هنا.</div>
   </div>`;
 
 const S2=`
