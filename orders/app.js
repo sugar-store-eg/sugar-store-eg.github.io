@@ -1505,7 +1505,11 @@ async function route(){
 }
 window.addEventListener('hashchange',route);
 // warm caches in the background so the first taps are instant
-setTimeout(()=>{Promise.allSettled([getOrdersAll(),getFormNew(),getPayments(),getSupLedger(),getTraderLedger(),loadBags(),loadSellers()]);},900);
+setTimeout(()=>{Promise.allSettled([getOrdersAll(),getOrders(),getFormNew(),getPayments(),getSupLedger(),getTraderLedger(),loadBags(),loadSellers()]).then(()=>{
+  // warm the signed photo urls too, so opening any order or bag is instant
+  if(!me)return;
+  getOrdersAll().then(os=>Promise.all(os.flatMap(o=>(o.photos||[]).map(p=>signedPhotos([p]))))).catch(()=>{});
+});},900);
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){me=null;route();}});
 route();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
