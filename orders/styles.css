@@ -219,3 +219,14 @@ input,textarea,select{font-family:inherit}
   .wrap{padding:0;max-width:none}
   .inv{border:0;box-shadow:none;border-radius:0}
 }
+
+/* bags grid tiles */
+.baggrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.bagtile{aspect-ratio:1/1;background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-decoration:none;color:inherit;text-align:center;box-shadow:var(--shadow)}
+.bagtile:active{border-color:var(--pink)}
+.bagtile .bt-ic{font-size:26px}
+.bagtile b{font-size:15px}
+.bagtile .muted{font-size:11.5px;color:var(--ink2)}
+.bagtile .st{font-size:11px;padding:2px 10px}
+input[type=date]{color-scheme:light}
+[data-theme=dark] input[type=date]{color-scheme:dark}
