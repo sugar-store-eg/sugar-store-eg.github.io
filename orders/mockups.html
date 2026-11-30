@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>شوجر ستور | معاينة اقتراحات</title>
+<meta name="theme-color" content="#d6336c">
+<link rel="stylesheet" href="fa-tajawal.css">
+<link rel="stylesheet" href="styles.css?v=19">
+</head>
+<body>
+<div id="root"></div>
+<script>
+const root=document.getElementById('root');
+function shell(title,sub,body,tab){
+  root.innerHTML=`
+  <div class="topbar">
+    <img src="logo.jpg" alt="شوجر ستور">
+    <div class="tt"><b>${title}</b><span>${sub||''}</span></div>
+    <button class="iconbtn">🌙</button>
+  </div>
+  <div class="wrap">${body}</div>
+  <nav class="tabbar">
+    <a href="#1" class="${tab==='orders'?'on':''}"><span class="ic">📦</span>الأوردرات</a>
+    <a href="#1"><span class="ic">➕</span>أوردر جديد</a>
+    <a href="#4" class="${tab==='money'?'on':''}"><span class="ic">💰</span>الفلوس</a>
+    <a href="#1"><span class="ic">👥</span>حسابات</a>
+    <a href="#1"><span class="ic">📊</span>ملخص</a>
+    <a href="#1"><span class="ic">⚙️</span>الإعدادات</a>
+  </nav>`;
+}
+const money=n=>n.toLocaleString('en-EG')+' ج.م';
+
+const S1=`
+  <div class="card">
+    <div class="mb"><b>🧮 حاسبة سعر القطعة</b></div>
+    <div class="row">
+      <div class="field" style="margin:0"><label style="font-size:11.5px">سعر شي إن (ريال)</label><input value="45" inputmode="decimal"></div>
+      <div class="field" style="margin:0"><label style="font-size:11.5px">سعر الصرف</label><input value="12.90" inputmode="decimal"></div>
+    </div>
+    <div class="row">
+      <div class="field" style="margin:0"><label style="font-size:11.5px">شحن القطعة (ج.م)</label><input value="60" inputmode="decimal"></div>
+      <div class="field" style="margin:0"><label style="font-size:11.5px">المكسب %</label><input value="35" inputmode="decimal"></div>
+    </div>
+    <button class="btn sm mt" style="width:100%">احسبي</button>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>${money(641)}</b><span>تكلفة القطعة عليكِ</span></div>
+    <div class="stat"><b style="color:var(--pink)">${money(865)}</b><span>سعر البيع المقترح</span></div>
+    <div class="stat"><b style="color:var(--green)">${money(224)}</b><span>مكسبك من القطعة</span></div>
+  </div>
+  <div class="card">
+    <div class="muted" style="font-size:12.5px">٤٥ ريال × ١٢٫٩٠ = ٥٨١ ج.م + ٦٠ شحن = ٦٤١ تكلفة، وعليها مكسب ٣٥٪ يبقى البيع ٨٦٥ ج.م. السعر المقترح بيتقفل لوحده كل ما تغيّري أي خانة.</div>
+  </div>`;
+
+const S2=`
+  <div class="card">
+    <div class="h"><b class="big">زينب وحيد</b><span class="st st-اتسلم">عميلة دائمة</span></div>
+    <div>📞 <a style="color:var(--pink);font-weight:800">01119910675</a></div>
+    <div class="muted">📍 نوبار · عميلة من نوفمبر ٢٠٢٦</div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>4</b><span>أوردرات</span></div>
+    <div class="stat"><b>${money(9140)}</b><span>إجمالي مشترياتها</span></div>
+    <div class="stat"><b style="color:var(--red)">${money(1716)}</b><span>الباقي عليها</span></div>
+  </div>
+  <div class="card ocard">
+    <div class="h"><b>أوردر #2</b><span class="st st-اتسلم">اتسلم</span></div>
+    <div class="muted">٢٨ نوفمبر · ٢× اسود في احمر، ٣× أخضر في بنفسجي</div>
+    <div class="nums mt"><span>الإجمالي <b>${money(2616)}</b></span><span>المدفوع <b style="color:var(--green)">${money(900)}</b></span><span>الباقي <b style="color:var(--red)">${money(1716)}</b></span></div>
+  </div>
+  <div class="card ocard">
+    <div class="h"><b>أوردر #1</b><span class="st st-اتسلم">اتسلم</span></div>
+    <div class="muted">١٢ نوفمبر · بادي قطن ×٢</div>
+    <div class="nums mt"><span>الإجمالي <b>${money(1400)}</b></span><span style="color:var(--green)">✅ خالص</span></div>
+  </div>
+  <div class="card">
+    <div class="mb"><b>💵 مدفوعاتها</b></div>
+    <div class="led"><span class="a in">+${money(900)}</span><span style="flex:1">عربون · فودافون كاش</span><span class="muted">٢٨ نوفمبر</span></div>
+    <div class="led"><span class="a in">+${money(1400)}</span><span style="flex:1">تصفية · كاش</span><span class="muted">١٥ نوفمبر</span></div>
+  </div>`;
+
+const S3=`
+  <div class="card">
+    <div class="field" style="margin:0"><input value="زينب" placeholder="🔍 دوّري بالاسم أو الموبايل أو رقم الباج..."></div>
+  </div>
+  <div class="muted mb" style="font-size:12.5px">نتيجتين لـ "زينب":</div>
+  <div class="card ocard">
+    <div class="h"><b>زينب وحيد</b><span class="st st-اتسلم">اتسلم</span></div>
+    <div class="muted">01119910675 · أوردر #2 · 👜 تلتا · الباقي <b style="color:var(--red)">${money(1716)}</b></div>
+  </div>
+  <div class="card ocard">
+    <div class="h"><b>زينب محمد</b><span class="st st-وصل">وصل</span></div>
+    <div class="muted">01055512344 · أوردر #9 · 👜 ٥ ديسمبر · ✅ خالص</div>
+  </div>
+  <div class="card">
+    <div class="muted" style="font-size:12.5px">البحث بيلاقي الاسم الجزئي، رقم الموبايل من غير ما تكتبيه كامل، ورقم الأوردر أو الباج — والنتيجة بتفتح الأوردر على طول.</div>
+  </div>`;
+
+const S4=`
+  <div class="stats">
+    <div class="stat"><b style="color:var(--red)">${money(4863)}</b><span>إجمالي المتأخرات</span></div>
+    <div class="stat"><b>3</b><span>عميلات عليهم باقي</span></div>
+  </div>
+  <div class="card ocard">
+    <div class="h"><b>زينب وحيد</b><b style="color:var(--red)">${money(1716)}</b></div>
+    <div class="muted">أوردر #2 · من ٣ أيام</div>
+    <div class="row mt"><a class="btn sm" style="flex:1;text-decoration:none;color:#fff">💰 فكّرها بالباقي واتساب</a></div>
+  </div>
+  <div class="card ocard">
+    <div class="h"><b>مالهتب</b><b style="color:var(--red)">${money(1000)}</b></div>
+    <div class="muted">أوردر #3 · من يوم</div>
+    <div class="row mt"><a class="btn sm" style="flex:1;text-decoration:none;color:#fff">💰 فكّرها بالباقي واتساب</a></div>
+  </div>
+  <div class="card ocard">
+    <div class="h"><b>احسان</b><b style="color:var(--red)">${money(2147)}</b></div>
+    <div class="muted">أوردر #5 · من أسبوع</div>
+    <div class="row mt"><a class="btn sm" style="flex:1;text-decoration:none;color:#fff">💰 فكّرها بالباقي واتساب</a></div>
+  </div>
+  <div class="card">
+    <div class="muted" style="font-size:12.5px">الرسالة بتتجهز لوحدها باسم العميلة ورقم الأوردر والمبلغ، وانتي بس بتدوسي إرسال.</div>
+  </div>`;
+
+const S5=`
+  <div class="card">
+    <div class="mb"><b>🗄 النسخة الاحتياطية</b></div>
+    <div class="muted mb" style="font-size:12.5px">صدّري بياناتك ملف Excel ينفتح على الموبايل أو الكمبيوتر، واتخزنيه عندك في أي مكان.</div>
+    <a class="btn sm" style="width:100%;text-decoration:none;color:#fff;margin-bottom:8px">⬇️ تصدير الأوردرات والمدفوعات (Excel)</a>
+    <a class="btn line sm" style="width:100%;text-decoration:none;margin-bottom:8px">⬇️ تصدير الباجات وحسابات السيلر</a>
+    <a class="btn line sm" style="width:100%;text-decoration:none">⬇️ تصدير تجار الجملة</a>
+  </div>
+  <div class="card">
+    <div class="mb"><b>آخر نسخة</b></div>
+    <div class="led"><span style="flex:1">أوردرات + مدفوعات (٤ أوردرات)</span><span class="muted">٢٨ نوفمبر</span></div>
+    <div class="muted mt" style="font-size:12.5px">التصدير بيشتغل من غير نت بعد أول فتحة، والملف بيتحفظ في التنزيلات على طول.</div>
+  </div>
+  <div class="card">
+    <div class="mb"><b>🤖 نسخة تلقائية</b></div>
+    <div class="muted" style="font-size:12.5px">اختياري: كل يوم جمعة التطبيق يجهزلك ملف الأسبوع ويفتعلك تنبيه تحفظيه.</div>
+    <div class="seg mt"><button class="on">أسبوعي</button><button>شهري</button><button>مقفول</button></div>
+  </div>`;
+
+const SCREENS={
+  '1':['١) حاسبة السعر','من الريال للمصري بضغطة',S1,'orders'],
+  '2':['٢) سجل العميلة','كل حكايتها معاكي في مكان واحد',S2,'orders'],
+  '3':['٣) البحث السريع','بالاسم أو الموبايل أو الباج',S3,'orders'],
+  '4':['٤) المتأخرات','فكّريها بالباقي بضغطة',S4,'money'],
+  '5':['٥) النسخة الاحتياطية','بياناتك دايمًا في إيدك',S5,'money']
+};
+function go(){
+  const k=(location.hash||'#1').slice(1);
+  const sc=SCREENS[k]||SCREENS['1'];
+  shell(sc[0],sc[1],sc[2],sc[3]);
+}
+window.addEventListener('hashchange',go);
+go();
+</script>
+</body>
+</html>
