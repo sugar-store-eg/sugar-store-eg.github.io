@@ -14,6 +14,8 @@ const fmtD=iso=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'nu
 const STATUSES=['جديد','اتطلب من شي إن','وصل','اتسلم'];
 const BAGST=['مفتوح','اتأكد','وصل'];
 const BAGSTC={'مفتوح':'st-جديد','اتأكد':'st-وصل','وصل':'st-اتسلم'};
+const PAYMETHODS=['كاش','فودافون كاش','اتصالات كاش','إنستاباي'];
+const methodOpts=v=>PAYMETHODS.map(m=>`<option ${m===v?'selected':''}>${m}</option>`).join('');
 let BAGS=[];
 async function loadBags(){const {data}=await sb.from('ss_bags').select('*').order('created_at',{ascending:false});BAGS=data||[];return BAGS;}
 const bagById=id=>BAGS.find(b=>b.id===+id);
@@ -514,6 +516,7 @@ async function invoiceScreen(id){
   const {data:o}=await sb.from('ss_orders').select('*,ss_order_items(*)').eq('id',id).single();
   if(!o){document.querySelector('.wrap').innerHTML='<div class="empty">الأوردر مش موجود</div>';return;}
   const t=orderTotals(o);
+  const invPhotos=await signedPhotos(o.photos);
   document.querySelector('.wrap').innerHTML=`
   <div class="invwrap">
     <div class="inv" id="inv">
@@ -527,8 +530,8 @@ async function invoiceScreen(id){
       ${o.address?`<div class="cl"><span>العنوان</span><b>${esc(o.address)}</b></div>`:''}
       <div class="cl"><span>التسليم</span><b>${o.delivery==='توصيل'?'توصيل':'استلام'}</b></div>
       <table>
-        <tr><th>القطعة</th><th>المقاس</th><th>العدد</th><th>السعر</th></tr>
-        ${(o.ss_order_items||[]).map(i=>`<tr><td>${esc(i.description||'قطعة')}</td><td>${esc(i.size||'-')}</td><td>${i.qty}</td><td>${fmt((+i.price_egp||0)*(+i.qty||1))}</td></tr>`).join('')}
+        <tr><th></th><th>القطعة</th><th>المقاس</th><th>العدد</th><th>السعر</th></tr>
+        ${(o.ss_order_items||[]).map((i,idx)=>`<tr><td style="width:52px">${invPhotos[idx]?`<img src="${invPhotos[idx]}" crossorigin="anonymous" style="width:46px;height:46px;object-fit:cover;border-radius:8px;display:block">`:''}</td><td>${esc(i.description||'قطعة')}</td><td>${esc(i.size||'-')}</td><td>${i.qty}</td><td>${fmt((+i.price_egp||0)*(+i.qty||1))}</td></tr>`).join('')}
       </table>
       <div class="sums">
         ${+o.delivery_fee?`<div class="cl"><span>التوصيل</span><b>${money(o.delivery_fee)}</b></div>`:''}
@@ -733,11 +736,12 @@ async function bagDetail(id){
       </div>
       <div class="row noprint">
         <div class="field" style="margin:0"><input id="supPayAmt" inputmode="decimal" placeholder="دفعة بالجنيه"></div>
+        <div class="field" style="margin:0;flex:1"><select id="supPayMethod">${methodOpts('فودافون كاش')}</select></div>
         <div class="field" style="margin:0"><input id="supPayNote" placeholder="ملاحظة (اختياري)"></div>
       </div>
       <button class="btn green sm mt noprint" id="supPayAdd">💵 سجّلي دفعة للسيلر</button>
       <div class="mt">
-        ${supRows.length?supRows.map(r=>`<div class="led"><span class="a in">+${money(r.amount_egp)}</span><span style="flex:1">دفعتي للسيلر${r.note?' · '+esc(r.note):''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span></div>`).join(''):'<div class="muted">مفيش دفعات للسيلر لسه</div>'}
+        ${supRows.length?supRows.map(r=>`<div class="led"><span class="a in">+${money(r.amount_egp)}</span><span style="flex:1">دفعتي للسيلر${r.method?' · '+esc(r.method):''}${r.note?' · '+esc(r.note):''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span></div>`).join(''):'<div class="muted">مفيش دفعات للسيلر لسه</div>'}
       </div>
     </div>
     <div class="card noprint">
@@ -778,7 +782,7 @@ async function bagDetail(id){
   document.getElementById('supPayAdd').onclick=async()=>{
     const a=+document.getElementById('supPayAmt').value||0;
     if(a<=0){toast('اكتبي المبلغ الأول');return;}
-    await sb.from('supplier_ledger').insert({kind:'paid',amount_egp:a,note:document.getElementById('supPayNote').value.trim(),bag_id:id,seller_id:b.seller_id||null,entry_date:cairoDay(new Date())});
+    await sb.from('supplier_ledger').insert({kind:'paid',amount_egp:a,note:document.getElementById('supPayNote').value.trim(),method:document.getElementById('supPayMethod').value,bag_id:id,seller_id:b.seller_id||null,entry_date:cairoDay(new Date())});
     toast('الدفعة اتسجلت ✅');bagDetail(id);
   };
 }
@@ -900,6 +904,7 @@ async function sellerDetail(sid){
       <div class="muted mt" style="font-size:12px">تكلفة الباجات بتتسجل من شاشة الباج نفسها — هنا للحاجات اللي بره الباجات بس عشان متحسبش مرتين</div>
       <div class="row mt">
         <div class="field" style="margin:0"><input id="lAmt" inputmode="decimal" placeholder="المبلغ بالجنيه"></div>
+        <div class="field" style="margin:0;flex:1" id="lMethodW"><select id="lMethod">${methodOpts('فودافون كاش')}</select></div>
         <div class="field" style="margin:0"><input id="lNote" placeholder="ملاحظة"></div>
       </div>
       <button class="btn sm mt" id="lAdd">سجّلي</button>
@@ -909,7 +914,7 @@ async function sellerDetail(sid){
       ${mine.map(r=>`
         <div class="led">
           <span class="a ${r.kind==='paid'?'in':'out'}">${r.kind==='paid'?'+':'−'}${money(r.amount_egp)}</span>
-          <span style="flex:1">${r.kind==='paid'?'دفعة للسيلر':'تكلفة'}${r.bag_id?' · 👜 '+esc(bagName(r.bag_id)):''}${r.note?' · '+esc(r.note):''}</span>
+          <span style="flex:1">${r.kind==='paid'?'دفعة للسيلر':'تكلفة'}${r.method?' · '+esc(r.method):''}${r.bag_id?' · 👜 '+esc(bagName(r.bag_id)):''}${r.note?' · '+esc(r.note):''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>
@@ -923,11 +928,12 @@ async function sellerDetail(sid){
   let kind='paid';
   document.querySelectorAll('#kSeg button').forEach(b=>b.onclick=()=>{
     kind=b.dataset.k;document.querySelectorAll('#kSeg button').forEach(x=>x.classList.toggle('on',x===b));
+    document.getElementById('lMethodW').style.display=kind==='paid'?'':'none';
   });
   document.getElementById('lAdd').onclick=async()=>{
     const a=+document.getElementById('lAmt').value||0;
     if(a<=0){toast('اكتبي المبلغ الأول');return;}
-    await sb.from('supplier_ledger').insert({kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),seller_id:sid||null,entry_date:cairoDay(new Date())});
+    await sb.from('supplier_ledger').insert({kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),method:kind==='paid'?document.getElementById('lMethod').value:null,seller_id:sid||null,entry_date:cairoDay(new Date())});
     toast('اتسجلت ✅');sellerDetail(sid);
   };
 }
@@ -945,6 +951,7 @@ async function sellerStatementScreen(sid){
   const manPaid=mine.filter(r=>r.kind==='paid'&&!r.bag_id).reduce((a,r)=>a+(+r.amount_egp||0),0);
   const tOwed=manOwed+myBags.reduce((a,b)=>a+(+b.supplier_total||0),0);
   const tPaid=mine.filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const bagName=id=>{const bb=bagById(id);return bb?bb.name:'';};
   document.querySelector('.wrap').innerHTML=`
   <div class="invwrap">
     <div class="inv" id="inv">
@@ -959,6 +966,13 @@ async function sellerStatementScreen(sid){
         ${myBags.map(b=>{const bp=bagPaid(b.id);return `<tr><td>${esc(b.name)}</td><td>${b.confirm_date?fmtD(b.confirm_date):'-'}</td><td>${fmt(+b.supplier_total||0)}</td><td>${fmt(bp)}</td><td>${fmt((+b.supplier_total||0)-bp)}</td></tr>`;}).join('')||'<tr><td colspan="5">مفيش باجات</td></tr>'}
         ${manOwed||manPaid?`<tr><td>حركات يدوية</td><td>-</td><td>${fmt(manOwed)}</td><td>${fmt(manPaid)}</td><td>${fmt(manOwed-manPaid)}</td></tr>`:''}
       </table>
+      ${(()=>{const pays=mine.filter(r=>r.kind==='paid').sort((a,b2)=>String(a.entry_date||a.created_at).localeCompare(String(b2.entry_date||b2.created_at)));
+        if(!pays.length)return '';
+        return `<div class="cl" style="margin-top:10px"><span><b>الدفعات</b></span></div>
+      <table>
+        <tr><th>التاريخ</th><th>الباج</th><th>الطريقة</th><th>المبلغ</th></tr>
+        ${pays.map(r=>`<tr><td>${fmtD(r.entry_date||r.created_at)}</td><td>${r.bag_id?esc(bagName(r.bag_id)):'-'}</td><td>${esc(r.method||'-')}</td><td>${fmt(r.amount_egp)}</td></tr>`).join('')}
+      </table>`;})()}
       <div class="sums">
         <div class="cl"><span>إجمالي المستحق</span><b>${money(tOwed)}</b></div>
         <div class="cl"><span>إجمالي المدفوع</span><b>${money(tPaid)}</b></div>
@@ -1259,7 +1273,7 @@ async function bagSellerStatementScreen(id){
   const paid=(led||[]).reduce((a,r)=>a+(+r.amount_egp||0),0);
   const rem=tot-paid;
   const invId='bagsup'+id;
-  const rows=(led||[]).map(r=>`<div class="irow"><span>${fmtD(r.entry_date)}${r.note?' — '+esc(r.note):''}</span><b style="color:var(--green)">${money(r.amount_egp)}</b></div>`).join('');
+  const rows=(led||[]).map(r=>`<div class="irow"><span>${fmtD(r.entry_date)}${r.method?' · '+esc(r.method):''}${r.note?' — '+esc(r.note):''}</span><b style="color:var(--green)">${money(r.amount_egp)}</b></div>`).join('');
   document.querySelector('.wrap').innerHTML=`
     <div class="row noprint">
       <button class="btn ghost sm back" style="flex:none;width:auto">←</button>
