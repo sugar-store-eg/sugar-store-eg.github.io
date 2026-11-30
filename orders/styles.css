@@ -237,3 +237,7 @@ input[type=date]{color-scheme:light}
 .phcard img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--soft)}
 .phcap{padding:6px 8px;font-size:12px;line-height:1.5}
 .phcap span{color:var(--muted)}
+
+/* progress bar */
+.prog{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:6px}
+.prog i{display:block;height:100%;background:var(--pink);border-radius:99px}
