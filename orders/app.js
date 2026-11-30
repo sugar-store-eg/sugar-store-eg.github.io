@@ -1490,7 +1490,7 @@ async function homeScreen(){
   }).filter(x=>x.bal>0.5);
   const alerts=[];
   if(unbagged.length)alerts.push({ic:'📦',txt:`${unbagged.length} أوردر مش في باج`,href:'#/bags',color:'var(--pink)'});
-  if(owing.length)alerts.push({ic:'💰',txt:`${owing.length} عميلة عليها باقي (${money(owing.reduce((a,o)=>a+orderTotals(o).rem,0))})`,href:'#/money',color:'var(--red)'});
+  if(owing.length)alerts.push({ic:'💰',txt:`${owing.length} عميلة عليها باقي (${money(owing.reduce((a,o)=>a+orderTotals(o).rem,0))})`,href:'#/dues',color:'var(--red)'});
   if(sellerBal.length)alerts.push({ic:'💸',txt:`${sellerBal.length} سيلر ليه فلوس (${money(sellerBal.reduce((a,x)=>a+x.bal,0))})`,href:'#/sellers',color:'var(--red)'});
   if(!(bagsL||[]).length)alerts.push({ic:'👜',txt:'لسه مفيش باجات — اعملي أول باج',href:'#/bags',color:'var(--ink2)'});
   document.querySelector('.wrap').innerHTML=`
@@ -1538,6 +1538,7 @@ async function homeScreen(){
       </div>
       <div class="row mt" style="flex-wrap:wrap">
         <a class="btn ghost sm" href="#/search" style="text-decoration:none;flex:1;min-width:44%">🔍 بحث سريع</a>
+        <a class="btn ghost sm" href="#/dues" style="text-decoration:none;flex:1;min-width:44%">🧾 المتأخرات</a>
       </div>
     </div>`;
 }
@@ -1600,6 +1601,65 @@ async function summaryScreen(){
   });
 }
 
+/* ===== dues (المتأخرات) ===== */
+async function duesScreen(){
+  shell('المتأخرات','مين عليها باقي','<div class="center" style="padding:40px"><span class="spin"></span></div>','home');
+  const orders=await getOrders();
+  const owing=orders.filter(o=>orderTotals(o).rem>0);
+  const byCust={};
+  owing.forEach(o=>{
+    const k=custKey(o),t=orderTotals(o);
+    if(!byCust[k])byCust[k]={name:o.customer_name||'بدون اسم',phone:o.customer_phone||'',rem:0,orders:[],oldest:o.created_at};
+    byCust[k].rem+=t.rem;byCust[k].orders.push(o);
+    if(String(o.created_at)<String(byCust[k].oldest))byCust[k].oldest=o.created_at;
+  });
+  const list=Object.entries(byCust).map(([k,v])=>({k,...v})).sort((a,b)=>b.rem-a.rem);
+  const total=list.reduce((a,x)=>a+x.rem,0);
+  document.querySelector('.wrap').innerHTML=`
+    <div class="stats">
+      <div class="stat"><b>${list.length}</b><span>عميلة عليها باقي</span></div>
+      <div class="stat"><b style="color:var(--red)">${money(total)}</b><span>إجمالي المتأخرات</span></div>
+    </div>
+    ${list.length?list.map(x=>`
+      <div class="card">
+        <div class="h"><a href="#/customer/${encodeURIComponent(x.k)}" style="flex:1;text-decoration:none;color:inherit"><b>${esc(x.name)}</b></a><b style="color:var(--red)">${money(x.rem)}</b></div>
+        <div class="muted">${x.phone?esc(x.phone)+' · ':''}${x.orders.length} أوردر · أقدم أوردر ${fmtD(x.oldest)}</div>
+        <div class="muted mt">${x.orders.map(o=>`#${o.id} (${money(orderTotals(o).rem)})`).join(' · ')}</div>
+        ${x.phone?`<a class="btn sm mt" style="text-decoration:none;color:#fff" target="_blank" href="${waLink(x.phone,`أهلًا ${x.name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكرة طلباتك: الباقي عليكي ${money(x.rem)}\nلو تحبي تسددي دلوقتي أنا موجودة، وشكرًا ليكي 🌷`)}">💬 فاكريها بالباقي على واتساب</a>`:''}
+      </div>`).join(''):'<div class="empty"><span class="ic">✅</span>مفيش متأخرات — كله متحصل</div>'}`;
+}
+
+/* ===== export / backup ===== */
+function dlFile(name,content,type){
+  const blob=new Blob([content],{type});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);
+}
+function ordersCsv(orders){
+  const head=['رقم الأوردر','التاريخ','اسم العميلة','التليفون','الحالة','القطع','الإجمالي','العربون','الباقي','الباج','ملاحظات'];
+  const rows=orders.map(o=>{
+    const t=orderTotals(o);
+    const its=(o.ss_order_items||[]).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join(' + ');
+    const b=o.bag_id&&bagById(o.bag_id)?bagById(o.bag_id).name:'';
+    return [o.id,fmtD(o.created_at),o.customer_name||'',o.customer_phone||'',o.status||'',its,t.total,t.paid,Math.max(0,t.rem),b,o.notes||''];
+  });
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  return '\ufeff'+[head,...rows].map(r=>r.map(q).join(',')).join('\r\n');
+}
+async function exportOrders(){
+  const orders=await getOrdersAll();
+  dlFile(`sugar-orders-${cairoDay(new Date())}.csv`,ordersCsv(orders),'text/csv;charset=utf-8');
+  toast('ملف الإكسل اتنزل ✅');
+}
+async function exportBackup(){
+  const [ordersAll,pays,led,bagsL,sellersL,trs,tled]=await Promise.all([getOrdersAll(),getPayments(),getSupLedger(),loadBags(),loadSellers(),getTraders(),getTraderLedger()]);
+  const data={exported_at:new Date().toISOString(),orders:ordersAll,payments:pays,bags:bagsL,sellers:sellersL,supplier_ledger:led,traders:trs,trader_ledger:tled};
+  dlFile(`sugar-backup-${cairoDay(new Date())}.json`,JSON.stringify(data,null,1),'application/json');
+  toast('النسخة الاحتياطية اتنزلت ✅');
+}
+
 /* ===== settings ===== */
 function settingsScreen(){
   shell('الإعدادات','التفضيلات',`
@@ -1612,10 +1672,18 @@ function settingsScreen(){
       <button class="btn ghost" id="th2">${getTheme()==='dark'?'☀️ وش فاتح':'🌙 وش غامق'}</button>
     </div>
     <div class="card">
+      <div class="mb"><b>📤 تصدير ونسخة احتياطية</b></div>
+      <button class="btn ghost" id="expCsv">📊 نزّلي الأوردرات إكسل (CSV)</button>
+      <button class="btn ghost mt" id="expJson">💾 نسخة احتياطية كاملة (JSON)</button>
+      <div class="muted mt" style="font-size:12px">ملف الإكسل بيفتح على الكمبيوتر والموبايل، والنسخة الاحتياطية بتشيل كل البيانات (أوردرات، دفعات، باجات، سيلرز، تجار).</div>
+    </div>
+    <div class="card">
       <div class="muted mb">مسجلة دخول كـ <b>${esc(me.name)}</b></div>
       <button class="btn line" id="out">🚪 خروج</button>
     </div>`,'settings');
   document.getElementById('th2').onclick=toggleTheme;
+  document.getElementById('expCsv').onclick=exportOrders;
+  document.getElementById('expJson').onclick=exportBackup;
   document.getElementById('sSave').onclick=async()=>{
     const dlv=+document.getElementById('sDlv').value||0;
     await sb.from('settings').update({value:String(dlv)}).eq('key','default_delivery_fee');
@@ -1660,6 +1728,7 @@ async function route(){
   if(tr)return tr[1]?traderDetail(+tr[1]):tradersScreen();
   if(h==='#/accounts')return accountsScreen();
   if(h==='#/summary')return summaryScreen();
+  if(h==='#/dues')return duesScreen();
   if(h==='#/settings')return settingsScreen();
   if(h==='#/import')return importScreen();
   return ordersScreen();
