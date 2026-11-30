@@ -96,7 +96,7 @@ function shell(title,sub,body,tab){
     <a href="#/orders" class="${tab==='orders'?'on':''}"><span class="ic">📦</span>الأوردرات</a>
     <a href="#/new" class="${tab==='new'?'on':''}"><span class="ic">➕</span>أوردر جديد</a>
     <a href="#/money" class="${tab==='money'?'on':''}"><span class="ic">💰</span>الفلوس</a>
-    <a href="#/supplier" class="${tab==='supplier'?'on':''}"><span class="ic">👥</span>الموردين</a>
+    <a href="#/accounts" class="${tab==='accounts'?'on':''}"><span class="ic">👥</span>حسابات</a>
     <a href="#/summary" class="${tab==='summary'?'on':''}"><span class="ic">📊</span>ملخص</a>
     <a href="#/settings" class="${tab==='settings'?'on':''}"><span class="ic">⚙️</span>الإعدادات</a>
   </nav>`;
@@ -570,60 +570,22 @@ async function moneyScreen(){
       </div>`).join(''):'<div class="empty"><span class="ic">🎉</span>كل العملا خلصانين</div>'}`;
 }
 
-/* ===== suppliers ===== */
-async function suppliersScreen(){
-  shell('الموردين','حسابات تجار الجملة','<div class="center" style="padding:40px"><span class="spin"></span></div>','supplier');
-  const {data:sups}=await sb.from('ss_suppliers').select('*').order('name');
-  const {data:rows}=await sb.from('supplier_ledger').select('*');
-  const agg={};
-  (rows||[]).forEach(r=>{
-    const k=r.supplier_id||0;
-    agg[k]=agg[k]||{took:0,paid:0};
-    if(r.kind==='owed')agg[k].took+=+r.amount_egp||0;else agg[k].paid+=+r.amount_egp||0;
-  });
-  document.querySelector('.wrap').innerHTML=`
-    ${(sups||[]).map(p=>{
-      const a=agg[p.id]||{took:0,paid:0};
-      return `<a class="card ocard" href="#/supplier/${p.id}" style="text-decoration:none;color:inherit;display:block">
-        <div class="h"><b>${esc(p.name)}</b>${p.phone?`<span class="muted" style="direction:ltr">${esc(p.phone)}</span>`:''}</div>
-        <div class="nums"><span>اتاخد <b>${money(a.took)}</b></span><span>اتدفع <b style="color:var(--green)">${money(a.paid)}</b></span><span>الباقي <b style="color:${a.took-a.paid>0?'var(--red)':'var(--green)'}">${money(a.took-a.paid)}</b></span></div>
-      </a>`;}).join('')||'<div class="empty"><span class="ic">👥</span>مفيش موردين لسه — ضيفي أول مورد تحت</div>'}
-    <div class="card noprint">
-      <div class="mb"><b>➕ مورد جديد</b></div>
-      <div class="row">
-        <div class="field" style="margin:0"><input id="sName" placeholder="اسم المورد"></div>
-        <div class="field" style="margin:0"><input id="sPhone" inputmode="tel" placeholder="موبايله (اختياري)"></div>
-      </div>
-      <button class="btn sm mt" id="sAdd">سجّلي المورد</button>
-    </div>`;
-  document.getElementById('sAdd').onclick=async()=>{
-    const name=document.getElementById('sName').value.trim();
-    if(!name){toast('اكتبي اسم المورد الأول');return;}
-    await sb.from('ss_suppliers').insert({name,phone:document.getElementById('sPhone').value.trim()||null});
-    toast('اتسجل ✅');suppliersScreen();
-  };
-}
-
-async function supplierDetail(id){
-  shell('حساب المورد','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','supplier');
-  const {data:p}=await sb.from('ss_suppliers').select('*').eq('id',id).single();
-  if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">المورد مش موجود</div>';return;}
-  const {data:rows}=await sb.from('supplier_ledger').select('*').eq('supplier_id',id).order('created_at',{ascending:false});
-  const took=(rows||[]).filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0);
+/* ===== supplier ===== */
+async function supplierScreen(){
+  shell('حساب المورد','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  const {data:rows}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});
+  const cost=(rows||[]).filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const paid=(rows||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
   document.querySelector('.wrap').innerHTML=`
-    <div class="card">
-      <div class="h"><b>${esc(p.name)}</b>${p.phone?`<a href="tel:${esc(p.phone)}" style="text-decoration:none">📞 <span style="direction:ltr;unicode-bidi:embed">${esc(p.phone)}</span></a>`:''}</div>
-    </div>
     <div class="stats">
-      <div class="stat"><b>${money(took)}</b><span>بضاعة اتاخدت</span></div>
+      <div class="stat"><b>${money(cost)}</b><span>تكلفة أوردرات</span></div>
       <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>اللي دفعناه</span></div>
-      <div class="stat"><b style="color:${took-paid>0?'var(--red)':'var(--green)'}">${money(took-paid)}</b><span>الباقي له</span></div>
+      <div class="stat"><b style="color:var(--red)">${money(cost-paid)}</b><span>الباقي للمورد</span></div>
     </div>
     <div class="card noprint">
       <div class="seg" id="kSeg">
-        <button data-k="paid" class="on">💵 دفعنا له</button>
-        <button data-k="owed">🧾 بضاعة اتاخدت</button>
+        <button data-k="paid" class="on">💵 دفعنا للمورد</button>
+        <button data-k="owed">🧾 تكلفة أوردر</button>
       </div>
       <div class="row mt">
         <div class="field" style="margin:0"><input id="lAmt" inputmode="decimal" placeholder="المبلغ بالجنيه"></div>
@@ -636,11 +598,11 @@ async function supplierDetail(id){
       ${(rows||[]).map(r=>`
         <div class="led">
           <span class="a ${r.kind==='paid'?'in':'out'}">${r.kind==='paid'?'+':'−'}${money(r.amount_egp)}</span>
-          <span style="flex:1">${r.kind==='paid'?'دفعة':'بضاعة'}${r.note?' · '+esc(r.note):''}</span>
+          <span style="flex:1">${r.kind==='paid'?'دفعة للمورد':'تكلفة'}${r.note?' · '+esc(r.note):''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>
-    <a class="btn ghost" href="#/supplier" style="text-decoration:none;display:flex">رجوع للموردين</a>`;
+    <a class="btn ghost" href="#/accounts" style="text-decoration:none;display:flex">رجوع للحسابات</a>`;
   let kind='paid';
   document.querySelectorAll('#kSeg button').forEach(b=>b.onclick=()=>{
     kind=b.dataset.k;document.querySelectorAll('#kSeg button').forEach(x=>x.classList.toggle('on',x===b));
@@ -648,9 +610,105 @@ async function supplierDetail(id){
   document.getElementById('lAdd').onclick=async()=>{
     const a=+document.getElementById('lAmt').value||0;
     if(a<=0){toast('اكتبي المبلغ الأول');return;}
-    await sb.from('supplier_ledger').insert({supplier_id:id,kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),entry_date:cairoDay(new Date())});
-    toast('اتسجلت ✅');supplierDetail(id);
+    await sb.from('supplier_ledger').insert({kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),entry_date:cairoDay(new Date())});
+    toast('اتسجلت ✅');supplierScreen();
   };
+}
+
+/* ===== traders (تجار الجملة) ===== */
+async function tradersScreen(){
+  shell('تجار الجملة','حسابات التجار اللي بياخدوا مننا','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  const {data:trs}=await sb.from('ss_traders').select('*').order('name');
+  const {data:rows}=await sb.from('ss_trader_ledger').select('*');
+  const agg={};
+  (rows||[]).forEach(r=>{
+    agg[r.trader_id]=agg[r.trader_id]||{took:0,paid:0};
+    if(r.kind==='sale')agg[r.trader_id].took+=+r.amount_egp||0;else agg[r.trader_id].paid+=+r.amount_egp||0;
+  });
+  document.querySelector('.wrap').innerHTML=`
+    ${(trs||[]).map(p=>{
+      const a=agg[p.id]||{took:0,paid:0};
+      return `<a class="card ocard" href="#/traders/${p.id}" style="text-decoration:none;color:inherit;display:block">
+        <div class="h"><b>${esc(p.name)}</b>${p.phone?`<span class="muted" style="direction:ltr">${esc(p.phone)}</span>`:''}</div>
+        <div class="nums"><span>اتاخد <b>${money(a.took)}</b></span><span>اتدفع <b style="color:var(--green)">${money(a.paid)}</b></span><span>الباقي عليه <b style="color:${a.took-a.paid>0?'var(--red)':'var(--green)'}">${money(a.took-a.paid)}</b></span></div>
+      </a>`;}).join('')||'<div class="empty"><span class="ic">🧑‍🤝‍🧑</span>مفيش تجار لسه — ضيفي أول تاجر تحت</div>'}
+    <div class="card noprint">
+      <div class="mb"><b>➕ تاجر جديد</b></div>
+      <div class="row">
+        <div class="field" style="margin:0"><input id="sName" placeholder="اسم التاجر"></div>
+        <div class="field" style="margin:0"><input id="sPhone" inputmode="tel" placeholder="موبايله (اختياري)"></div>
+      </div>
+      <button class="btn sm mt" id="sAdd">سجّلي التاجر</button>
+    </div>
+    <a class="btn ghost" href="#/accounts" style="text-decoration:none;display:flex">رجوع للحسابات</a>`;
+  document.getElementById('sAdd').onclick=async()=>{
+    const name=document.getElementById('sName').value.trim();
+    if(!name){toast('اكتبي اسم التاجر الأول');return;}
+    await sb.from('ss_traders').insert({name,phone:document.getElementById('sPhone').value.trim()||null});
+    toast('اتسجل ✅');tradersScreen();
+  };
+}
+
+async function traderDetail(id){
+  shell('حساب التاجر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  const {data:p}=await sb.from('ss_traders').select('*').eq('id',id).single();
+  if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
+  const {data:rows}=await sb.from('ss_trader_ledger').select('*').eq('trader_id',id).order('created_at',{ascending:false});
+  const took=(rows||[]).filter(r=>r.kind==='sale').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  document.querySelector('.wrap').innerHTML=`
+    <div class="card">
+      <div class="h"><b>${esc(p.name)}</b>${p.phone?`<a href="tel:${esc(p.phone)}" style="text-decoration:none">📞 <span style="direction:ltr;unicode-bidi:embed">${esc(p.phone)}</span></a>`:''}</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>${money(took)}</b><span>بضاعة اتاخدت</span></div>
+      <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>اللي دفعه</span></div>
+      <div class="stat"><b style="color:${took-paid>0?'var(--red)':'var(--green)'}">${money(took-paid)}</b><span>الباقي عليه</span></div>
+    </div>
+    <div class="card noprint">
+      <div class="seg" id="kSeg">
+        <button data-k="sale" class="on">🧾 بضاعة اتاخدت</button>
+        <button data-k="payment">💵 دفعة منه</button>
+      </div>
+      <div class="row mt">
+        <div class="field" style="margin:0"><input id="lAmt" inputmode="decimal" placeholder="المبلغ بالجنيه"></div>
+        <div class="field" style="margin:0"><input id="lNote" placeholder="ملاحظة"></div>
+      </div>
+      <button class="btn sm mt" id="lAdd">سجّلي</button>
+    </div>
+    <div class="card">
+      <div class="mb"><b>الحركات</b></div>
+      ${(rows||[]).map(r=>`
+        <div class="led">
+          <span class="a ${r.kind==='payment'?'in':'out'}">${r.kind==='payment'?'+':'−'}${money(r.amount_egp)}</span>
+          <span style="flex:1">${r.kind==='payment'?'دفعة':'بضاعة'}${r.note?' · '+esc(r.note):''}</span>
+          <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
+        </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
+    </div>
+    <a class="btn ghost" href="#/traders" style="text-decoration:none;display:flex">رجوع للتجار</a>`;
+  let kind='sale';
+  document.querySelectorAll('#kSeg button').forEach(b=>b.onclick=()=>{
+    kind=b.dataset.k;document.querySelectorAll('#kSeg button').forEach(x=>x.classList.toggle('on',x===b));
+  });
+  document.getElementById('lAdd').onclick=async()=>{
+    const a=+document.getElementById('lAmt').value||0;
+    if(a<=0){toast('اكتبي المبلغ الأول');return;}
+    await sb.from('ss_trader_ledger').insert({trader_id:id,kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),entry_date:cairoDay(new Date())});
+    toast('اتسجلت ✅');traderDetail(id);
+  };
+}
+
+/* ===== accounts hub ===== */
+function accountsScreen(){
+  shell('الحسابات','المورد وتجار الجملة',`
+    <a class="card ocard" href="#/supplier" style="text-decoration:none;color:inherit;display:block">
+      <div class="h"><b>🚚 حساب المورد</b></div>
+      <div class="muted">التكلفة والدفعات اللي بندفعها للمورد</div>
+    </a>
+    <a class="card ocard" href="#/traders" style="text-decoration:none;color:inherit;display:block">
+      <div class="h"><b>🧑‍🤝‍🧑 تجار الجملة</b></div>
+      <div class="muted">كل تاجر: اتاخد كام، اتدفع كام، والباقي عليه</div>
+    </a>`,'accounts');
 }
 
 /* ===== summary ===== */
@@ -659,6 +717,7 @@ async function summaryScreen(){
   const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي');
   const {data:pays}=await sb.from('ss_payments').select('*');
   const {data:led}=await sb.from('supplier_ledger').select('*');
+  const {data:tled}=await sb.from('ss_trader_ledger').select('*');
   const today=cairoDay(new Date());
   const modes=[
     {k:'day',t:'النهاردة',start:today},
@@ -667,13 +726,18 @@ async function summaryScreen(){
   ];
   const totRem=(orders||[]).reduce((a,o)=>a+Math.max(orderTotals(o).rem,0),0);
   const toSup=(led||[]).reduce((a,r)=>a+(r.kind==='owed'?1:-1)*(+r.amount_egp||0),0);
+  const trRem=(tled||[]).reduce((a,r)=>a+(r.kind==='sale'?1:-1)*(+r.amount_egp||0),0);
   const render=mode=>{
     const inO=(orders||[]).filter(o=>cairoDay(new Date(o.created_at))>=mode.start);
     const inP=(pays||[]).filter(p=>cairoDay(new Date(p.created_at))>=mode.start);
+    const inT=(tled||[]).filter(r=>cairoDay(new Date(r.created_at))>=mode.start);
     const collected=inP.reduce((a,p)=>a+(+p.amount||0),0);
     const profit=inO.reduce((a,o)=>a+orderTotals(o).profit,0);
     const sales=inO.reduce((a,o)=>a+orderTotals(o).items,0);
+    const tSales=inT.filter(r=>r.kind==='sale').reduce((a,r)=>a+(+r.amount_egp||0),0);
+    const tPaid=inT.filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
     document.getElementById('sumBody').innerHTML=`
+      <div class="mb mt"><b>🛍 القطاعي (العملاء)</b></div>
       <div class="stats">
         <div class="stat"><b>${inO.length}</b><span>أوردرات دخلت</span></div>
         <div class="stat"><b>${money(sales)}</b><span>قيمة القطع</span></div>
@@ -682,7 +746,16 @@ async function summaryScreen(){
       <div class="stats">
         <div class="stat"><b style="color:${profit>=0?'var(--green)':'var(--red)'}">${money(profit)}</b><span>ربح الفترة</span></div>
         <div class="stat"><b style="color:var(--red)">${money(totRem)}</b><span>لسه بره عند العملا</span></div>
-        <div class="stat"><b style="color:${toSup>0?'var(--red)':'var(--green)'}">${money(toSup)}</b><span>للموردين</span></div>
+      </div>
+      <div class="mb mt"><b>🧑‍🤝‍🧑 الجملة (التجار)</b></div>
+      <div class="stats">
+        <div class="stat"><b>${money(tSales)}</b><span>بضاعة اتاخدت</span></div>
+        <div class="stat"><b style="color:var(--green)">${money(tPaid)}</b><span>اتحصل منهم</span></div>
+        <div class="stat"><b style="color:${trRem>0?'var(--red)':'var(--green)'}">${money(trRem)}</b><span>لسه عليهم</span></div>
+      </div>
+      <div class="mb mt"><b>🚚 المورد</b></div>
+      <div class="stats">
+        <div class="stat"><b style="color:${toSup>0?'var(--red)':'var(--green)'}">${money(toSup)}</b><span>الباقي للمورد</span></div>
       </div>`;
   };
   document.querySelector('.wrap').innerHTML=`
@@ -730,8 +803,10 @@ async function route(){
   if(m){m[2]?invoiceScreen(m[1]):detailScreen(m[1]);return;}
   if(h==='#/new')return newScreen();
   if(h==='#/money')return moneyScreen();
-  const sp=h.match(/^#\/supplier(?:\/(\d+))?$/);
-  if(sp)return sp[1]?supplierDetail(+sp[1]):suppliersScreen();
+  if(h==='#/supplier')return supplierScreen();
+  const tr=h.match(/^#\/traders(?:\/(\d+))?$/);
+  if(tr)return tr[1]?traderDetail(+tr[1]):tradersScreen();
+  if(h==='#/accounts')return accountsScreen();
   if(h==='#/summary')return summaryScreen();
   if(h==='#/settings')return settingsScreen();
   if(h==='#/import')return importScreen();
