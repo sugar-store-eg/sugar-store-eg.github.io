@@ -5,6 +5,8 @@ const sb=supabase.createClient(SUPA_URL,SUPA_KEY);
 const root=document.getElementById('root');
 
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const normPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(d.startsWith('0020'))d=d.slice(2);if(d.startsWith('0'))d='2'+d;return d;};
+const waLink=(p,t)=>`https://wa.me/${normPhone(p)}?text=${encodeURIComponent(t)}`;
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -31,8 +33,9 @@ async function loadSettings(){
 }
 function orderTotals(o){
   const items=(o.ss_order_items||[]).reduce((a,i)=>a+(+i.price_egp||0)*(+i.qty||1),0);
+  const cost=(o.ss_order_items||[]).reduce((a,i)=>a+(+i.cost_egp||0)*(+i.qty||1),0);
   const total=items+(+o.delivery_fee||0);
-  return {items,total,paid:+o.paid_egp||0,rem:total-(+o.paid_egp||0)};
+  return {items,total,paid:+o.paid_egp||0,rem:total-(+o.paid_egp||0),cost,profit:items-cost};
 }
 async function signedPhotos(paths){
   const out=[];
@@ -93,7 +96,8 @@ function shell(title,sub,body,tab){
     <a href="#/orders" class="${tab==='orders'?'on':''}"><span class="ic">📦</span>الأوردرات</a>
     <a href="#/new" class="${tab==='new'?'on':''}"><span class="ic">➕</span>أوردر جديد</a>
     <a href="#/money" class="${tab==='money'?'on':''}"><span class="ic">💰</span>الفلوس</a>
-    <a href="#/supplier" class="${tab==='supplier'?'on':''}"><span class="ic">🚚</span>المورد</a>
+    <a href="#/supplier" class="${tab==='supplier'?'on':''}"><span class="ic">👥</span>الموردين</a>
+    <a href="#/summary" class="${tab==='summary'?'on':''}"><span class="ic">📊</span>ملخص</a>
     <a href="#/settings" class="${tab==='settings'?'on':''}"><span class="ic">⚙️</span>الإعدادات</a>
   </nav>`;
   document.getElementById('themeBtn').onclick=toggleTheme;
@@ -194,7 +198,7 @@ async function importScreen(){
 /* ===== new order ===== */
 let draftItems=[];
 async function newScreen(){
-  draftItems=[{description:'',size:'',qty:1,price_egp:''}];
+  draftItems=[{description:'',size:'',qty:1,price_egp:'',cost_egp:''}];
   shell('أوردر جديد','يتكتب في نص دقيقة ⚡',`
   <form id="f">
     <div class="card">
@@ -208,6 +212,7 @@ async function newScreen(){
       </div>
       <div class="field"><label>لينك شي إن (اختياري)</label><input name="link" inputmode="url" placeholder="https://..."></div>
     </div>
+    <div id="custBox"></div>
     <div class="card">
       <div class="mb"><b>القطع المطلوبة</b></div>
       <div id="items"></div>
@@ -250,6 +255,31 @@ async function newScreen(){
   const itemsEl=document.getElementById('items');
   const liveTot=document.getElementById('liveTot');
   const f=document.getElementById('f');
+
+  /* ملف العميلة: لو رقم قديم، هاتي أوردراتها وكمّلي بياناتها */
+  const custBox=document.getElementById('custBox');
+  let custT=null;
+  f.customer_phone.addEventListener('input',()=>{
+    clearTimeout(custT);
+    custT=setTimeout(async()=>{
+      const ph=f.customer_phone.value.trim();
+      if(ph.length<6){custBox.innerHTML='';return;}
+      const {data:prev}=await sb.from('ss_orders').select('id,customer_name,address,created_at,status,delivery_fee,ss_order_items(price_egp,qty)')
+        .eq('customer_phone',ph).order('created_at',{ascending:false}).limit(5);
+      if(f.customer_phone.value.trim()!==ph)return;
+      if(!prev||!prev.length){custBox.innerHTML='';return;}
+      const last=prev[0];
+      if(!f.customer_name.value.trim()&&last.customer_name)f.customer_name.value=last.customer_name;
+      if(!f.address.value.trim()&&last.address)f.address.value=last.address;
+      custBox.innerHTML=`<div class="card" style="border-color:var(--pink)">
+        <div class="mb"><b>💕 عميلة راجعة — عندها ${prev.length} ${prev.length===1?'أوردر':'أوردرات'} قبل كده</b></div>
+        ${prev.map(p=>{
+          const tot=(p.ss_order_items||[]).reduce((a,i)=>a+(+i.price_egp||0)*(+i.qty||1),0)+(+p.delivery_fee||0);
+          return `<a href="#/order/${p.id}" style="display:flex;justify-content:space-between;padding:6px 0;text-decoration:none;color:inherit;border-top:1px solid var(--line)">
+            <span>#${p.id} · ${fmtD(p.created_at)}</span><span class="muted">${p.status} · ${money(tot)}</span></a>`;}).join('')}
+      </div>`;
+    },600);
+  });
   const drawItems=()=>{
     itemsEl.innerHTML=draftItems.map((it,i)=>`
       <div class="itemrow">
@@ -261,6 +291,7 @@ async function newScreen(){
         <div class="g mt">
           <div class="field" style="margin:0"><input data-k="qty" data-i="${i}" inputmode="numeric" placeholder="العدد" value="${it.qty}"></div>
           <div class="field" style="margin:0"><input data-k="price_egp" data-i="${i}" inputmode="decimal" placeholder="السعر بالجنيه" value="${it.price_egp}"></div>
+          <div class="field" style="margin:0"><input data-k="cost_egp" data-i="${i}" inputmode="decimal" placeholder="تكلفتها (اختياري)" value="${it.cost_egp||''}"></div>
         </div>
       </div>`).join('');
     itemsEl.querySelectorAll('input').forEach(inp=>inp.oninput=()=>{
@@ -284,7 +315,7 @@ async function newScreen(){
   };
   drawItems();calc();
   ['delivery_fee','paid_egp'].forEach(n=>f[n].oninput=calc);
-  document.getElementById('addItem').onclick=()=>{draftItems.push({description:'',size:'',qty:1,price_egp:''});drawItems();calc();};
+  document.getElementById('addItem').onclick=()=>{draftItems.push({description:'',size:'',qty:1,price_egp:'',cost_egp:''});drawItems();calc();};
   let dlv='استلام';
   document.querySelectorAll('#dlvSeg button').forEach(b=>b.onclick=()=>{
     dlv=b.dataset.v;
@@ -334,7 +365,7 @@ async function newScreen(){
           if(!cur||!cur.length)
             await withTimeout(sb.from('ss_order_items').insert(items.map(it=>({
               order_id:ord.id,description:it.description,size:it.size,qty:+it.qty||1,
-              price_egp:+it.price_egp||null}))),30000,'items');
+              price_egp:+it.price_egp||null,cost_egp:+it.cost_egp||null}))),30000,'items');
         }
         if((+f.paid_egp.value||0)>0){
           const {data:ps}=await sb.from('ss_payments').select('id').eq('order_id',ord.id);
@@ -401,8 +432,18 @@ async function detailScreen(id){
         <div class="l tot"><span>الإجمالي</span><b>${money(t.total)}</b></div>
         <div class="l"><span>المدفوع</span><b style="color:var(--green)">${money(t.paid)}</b></div>
         <div class="l rem"><span>الباقي</span><b>${money(t.rem)}</b></div>
+        ${t.cost>0?`<div class="l"><span>التكلفة</span><b>${money(t.cost)}</b></div>
+        <div class="l"><span>الربح</span><b style="color:var(--green)">${money(t.profit)}</b></div>`:''}
       </div>
     </div>
+    ${o.customer_phone?`<div class="card noprint">
+      <div class="mb"><b>📤 رسايل واتساب للعميلة</b></div>
+      <div class="row">
+        <a class="btn ghost sm" style="text-decoration:none" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} 🌸\nطلبك من شوجر ستور وصل 🎉\nهنكلمك للتسليم قريب 💕`)}">📦 الأوردر وصل</a>
+        <a class="btn ghost sm" style="text-decoration:none" target="_blank" href="${waLink(o.customer_phone,`شكرًا يا ${o.customer_name} 💕\nطلبك اتسلم — يارب يعجبك 🌸\nولو محتاجة أي حاجة إحنا موجودين`)}">✅ الأوردر اتسلم</a>
+      </div>
+      ${t.rem>0?`<a class="btn sm mt" style="text-decoration:none" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(t.rem)}\nوشكرًا ليكي دايمًا`)}">💰 فاكرها بالباقي (${money(t.rem)})</a>`:''}
+    </div>`:''}
     <div class="card noprint">
       <div class="mb"><b>الدفعات</b></div>
       ${(pays||[]).map(p=>`<div class="led"><span class="a in">+${money(p.amount)}</span><span style="flex:1">${esc(p.method||'')}</span><span class="muted">${fmtD(p.created_at)}</span></div>`).join('')||'<div class="muted mb">مفيش دفعات مسجلة</div>'}
@@ -482,12 +523,6 @@ async function invoiceScreen(id){
     const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});
     return new Promise(res=>canvas.toBlob(res,'image/png'));
   };
-  const normPhone=p=>{
-    let d=String(p||'').replace(/\D/g,'');
-    if(d.startsWith('0020'))d=d.slice(2);
-    if(d.startsWith('0'))d='2'+d;
-    return d;
-  };
   document.getElementById('wa').onclick=async()=>{
     const b=document.getElementById('wa');b.innerHTML='<span class="spin"></span>';b.disabled=true;
     try{
@@ -525,29 +560,70 @@ async function moneyScreen(){
       <div class="stat"><b>${owing.length}</b><span>عميل عليه باقي</span></div>
     </div>
     ${owing.length?owing.map(({o,t})=>`
-      <a class="card ocard" href="#/order/${o.id}">
-        <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
-        <div class="muted">${esc(o.customer_phone||'')}</div>
-        <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span><span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span></div>
-      </a>`).join(''):'<div class="empty"><span class="ic">🎉</span>كل العملا خلصانين</div>'}`;
+      <div class="card ocard">
+        <a href="#/order/${o.id}" style="text-decoration:none;color:inherit;display:block">
+          <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
+          <div class="muted">${esc(o.customer_phone||'')}</div>
+          <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span><span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span></div>
+        </a>
+        ${o.customer_phone?`<a class="btn sm mt" style="text-decoration:none" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(t.rem)}\nوشكرًا ليكي دايمًا`)}">📨 فاكريها بالباقي</a>`:''}
+      </div>`).join(''):'<div class="empty"><span class="ic">🎉</span>كل العملا خلصانين</div>'}`;
 }
 
-/* ===== supplier ===== */
-async function supplierScreen(){
+/* ===== suppliers ===== */
+async function suppliersScreen(){
+  shell('الموردين','حسابات تجار الجملة','<div class="center" style="padding:40px"><span class="spin"></span></div>','supplier');
+  const {data:sups}=await sb.from('ss_suppliers').select('*').order('name');
+  const {data:rows}=await sb.from('supplier_ledger').select('*');
+  const agg={};
+  (rows||[]).forEach(r=>{
+    const k=r.supplier_id||0;
+    agg[k]=agg[k]||{took:0,paid:0};
+    if(r.kind==='owed')agg[k].took+=+r.amount_egp||0;else agg[k].paid+=+r.amount_egp||0;
+  });
+  document.querySelector('.wrap').innerHTML=`
+    ${(sups||[]).map(p=>{
+      const a=agg[p.id]||{took:0,paid:0};
+      return `<a class="card ocard" href="#/supplier/${p.id}" style="text-decoration:none;color:inherit;display:block">
+        <div class="h"><b>${esc(p.name)}</b>${p.phone?`<span class="muted" style="direction:ltr">${esc(p.phone)}</span>`:''}</div>
+        <div class="nums"><span>اتاخد <b>${money(a.took)}</b></span><span>اتدفع <b style="color:var(--green)">${money(a.paid)}</b></span><span>الباقي <b style="color:${a.took-a.paid>0?'var(--red)':'var(--green)'}">${money(a.took-a.paid)}</b></span></div>
+      </a>`;}).join('')||'<div class="empty"><span class="ic">👥</span>مفيش موردين لسه — ضيفي أول مورد تحت</div>'}
+    <div class="card noprint">
+      <div class="mb"><b>➕ مورد جديد</b></div>
+      <div class="row">
+        <div class="field" style="margin:0"><input id="sName" placeholder="اسم المورد"></div>
+        <div class="field" style="margin:0"><input id="sPhone" inputmode="tel" placeholder="موبايله (اختياري)"></div>
+      </div>
+      <button class="btn sm mt" id="sAdd">سجّلي المورد</button>
+    </div>`;
+  document.getElementById('sAdd').onclick=async()=>{
+    const name=document.getElementById('sName').value.trim();
+    if(!name){toast('اكتبي اسم المورد الأول');return;}
+    await sb.from('ss_suppliers').insert({name,phone:document.getElementById('sPhone').value.trim()||null});
+    toast('اتسجل ✅');suppliersScreen();
+  };
+}
+
+async function supplierDetail(id){
   shell('حساب المورد','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','supplier');
-  const {data:rows}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});
-  const cost=(rows||[]).filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const {data:p}=await sb.from('ss_suppliers').select('*').eq('id',id).single();
+  if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">المورد مش موجود</div>';return;}
+  const {data:rows}=await sb.from('supplier_ledger').select('*').eq('supplier_id',id).order('created_at',{ascending:false});
+  const took=(rows||[]).filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const paid=(rows||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
   document.querySelector('.wrap').innerHTML=`
+    <div class="card">
+      <div class="h"><b>${esc(p.name)}</b>${p.phone?`<a href="tel:${esc(p.phone)}" style="text-decoration:none">📞 <span style="direction:ltr;unicode-bidi:embed">${esc(p.phone)}</span></a>`:''}</div>
+    </div>
     <div class="stats">
-      <div class="stat"><b>${money(cost)}</b><span>تكلفة أوردرات</span></div>
+      <div class="stat"><b>${money(took)}</b><span>بضاعة اتاخدت</span></div>
       <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>اللي دفعناه</span></div>
-      <div class="stat"><b style="color:var(--red)">${money(cost-paid)}</b><span>الباقي للمورد</span></div>
+      <div class="stat"><b style="color:${took-paid>0?'var(--red)':'var(--green)'}">${money(took-paid)}</b><span>الباقي له</span></div>
     </div>
     <div class="card noprint">
       <div class="seg" id="kSeg">
-        <button data-k="paid" class="on">💵 دفعنا للمورد</button>
-        <button data-k="owed">🧾 تكلفة أوردر</button>
+        <button data-k="paid" class="on">💵 دفعنا له</button>
+        <button data-k="owed">🧾 بضاعة اتاخدت</button>
       </div>
       <div class="row mt">
         <div class="field" style="margin:0"><input id="lAmt" inputmode="decimal" placeholder="المبلغ بالجنيه"></div>
@@ -560,10 +636,11 @@ async function supplierScreen(){
       ${(rows||[]).map(r=>`
         <div class="led">
           <span class="a ${r.kind==='paid'?'in':'out'}">${r.kind==='paid'?'+':'−'}${money(r.amount_egp)}</span>
-          <span style="flex:1">${r.kind==='paid'?'دفعة للمورد':'تكلفة'}${r.note?' · '+esc(r.note):''}</span>
+          <span style="flex:1">${r.kind==='paid'?'دفعة':'بضاعة'}${r.note?' · '+esc(r.note):''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
-    </div>`;
+    </div>
+    <a class="btn ghost" href="#/supplier" style="text-decoration:none;display:flex">رجوع للموردين</a>`;
   let kind='paid';
   document.querySelectorAll('#kSeg button').forEach(b=>b.onclick=()=>{
     kind=b.dataset.k;document.querySelectorAll('#kSeg button').forEach(x=>x.classList.toggle('on',x===b));
@@ -571,9 +648,51 @@ async function supplierScreen(){
   document.getElementById('lAdd').onclick=async()=>{
     const a=+document.getElementById('lAmt').value||0;
     if(a<=0){toast('اكتبي المبلغ الأول');return;}
-    await sb.from('supplier_ledger').insert({kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),entry_date:cairoDay(new Date())});
-    toast('اتسجلت ✅');supplierScreen();
+    await sb.from('supplier_ledger').insert({supplier_id:id,kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),entry_date:cairoDay(new Date())});
+    toast('اتسجلت ✅');supplierDetail(id);
   };
+}
+
+/* ===== summary ===== */
+async function summaryScreen(){
+  shell('الملخص','الشغل بالأرقام','<div class="center" style="padding:40px"><span class="spin"></span></div>','summary');
+  const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي');
+  const {data:pays}=await sb.from('ss_payments').select('*');
+  const {data:led}=await sb.from('supplier_ledger').select('*');
+  const today=cairoDay(new Date());
+  const modes=[
+    {k:'day',t:'النهاردة',start:today},
+    {k:'week',t:'آخر ٧ أيام',start:cairoDay(new Date(Date.now()-6*864e5))},
+    {k:'month',t:'الشهر ده',start:today.slice(0,7)+'-01'}
+  ];
+  const totRem=(orders||[]).reduce((a,o)=>a+Math.max(orderTotals(o).rem,0),0);
+  const toSup=(led||[]).reduce((a,r)=>a+(r.kind==='owed'?1:-1)*(+r.amount_egp||0),0);
+  const render=mode=>{
+    const inO=(orders||[]).filter(o=>cairoDay(new Date(o.created_at))>=mode.start);
+    const inP=(pays||[]).filter(p=>cairoDay(new Date(p.created_at))>=mode.start);
+    const collected=inP.reduce((a,p)=>a+(+p.amount||0),0);
+    const profit=inO.reduce((a,o)=>a+orderTotals(o).profit,0);
+    const sales=inO.reduce((a,o)=>a+orderTotals(o).items,0);
+    document.getElementById('sumBody').innerHTML=`
+      <div class="stats">
+        <div class="stat"><b>${inO.length}</b><span>أوردرات دخلت</span></div>
+        <div class="stat"><b>${money(sales)}</b><span>قيمة القطع</span></div>
+        <div class="stat"><b style="color:var(--green)">${money(collected)}</b><span>فلوس اتحصلت</span></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b style="color:${profit>=0?'var(--green)':'var(--red)'}">${money(profit)}</b><span>ربح الفترة</span></div>
+        <div class="stat"><b style="color:var(--red)">${money(totRem)}</b><span>لسه بره عند العملا</span></div>
+        <div class="stat"><b style="color:${toSup>0?'var(--red)':'var(--green)'}">${money(toSup)}</b><span>للموردين</span></div>
+      </div>`;
+  };
+  document.querySelector('.wrap').innerHTML=`
+    <div class="seg" id="mSeg">${modes.map((m,i)=>`<button data-i="${i}" class="${i===0?'on':''}">${m.t}</button>`).join('')}</div>
+    <div id="sumBody" class="mt"></div>`;
+  render(modes[0]);
+  document.querySelectorAll('#mSeg button').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('#mSeg button').forEach(x=>x.classList.toggle('on',x===b));
+    render(modes[+b.dataset.i]);
+  });
 }
 
 /* ===== settings ===== */
@@ -611,7 +730,9 @@ async function route(){
   if(m){m[2]?invoiceScreen(m[1]):detailScreen(m[1]);return;}
   if(h==='#/new')return newScreen();
   if(h==='#/money')return moneyScreen();
-  if(h==='#/supplier')return supplierScreen();
+  const sp=h.match(/^#\/supplier(?:\/(\d+))?$/);
+  if(sp)return sp[1]?supplierDetail(+sp[1]):suppliersScreen();
+  if(h==='#/summary')return summaryScreen();
   if(h==='#/settings')return settingsScreen();
   if(h==='#/import')return importScreen();
   return ordersScreen();
