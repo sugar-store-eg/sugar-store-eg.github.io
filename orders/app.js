@@ -48,6 +48,37 @@ async function signedPhotos(paths){
   return out;
 }
 
+/* network helpers: timeout wrapper + photo compression + direct upload */
+function withTimeout(p,ms,label){
+  let to;const t=new Promise((_,rej)=>{to=setTimeout(()=>rej(new Error('timeout:'+label)),ms);});
+  return Promise.race([p,t]).finally(()=>clearTimeout(to));
+}
+async function compressPhoto(file){
+  try{
+    let img;
+    try{img=await createImageBitmap(file);}
+    catch(e){img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file);});}
+    const max=1280;let w=img.width,h=img.height;
+    if(Math.max(w,h)>max){const s=max/Math.max(w,h);w=Math.round(w*s);h=Math.round(h*s);}
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    c.getContext('2d').drawImage(img,0,0,w,h);
+    const blob=await new Promise(res=>c.toBlob(res,'image/jpeg',0.82));
+    if(blob&&blob.size<file.size)return blob;
+  }catch(e){}
+  return file;
+}
+async function uploadPhoto(path,blob,contentType){
+  const {data:{session}}=await sb.auth.getSession();
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),60000);
+  try{
+    const r=await fetch(SUPA_URL+'/storage/v1/object/order-photos/'+path,{
+      method:'POST',signal:ctl.signal,
+      headers:{apikey:SUPA_KEY,Authorization:'Bearer '+((session&&session.access_token)||SUPA_KEY),'Content-Type':contentType||'image/jpeg'},
+      body:blob});
+    if(!r.ok)throw new Error('upload '+r.status);
+  }finally{clearTimeout(to);}
+}
+
 /* shell */
 function shell(title,sub,body,tab){
   root.innerHTML=`
@@ -199,6 +230,7 @@ async function newScreen(){
   </form>`,'new');
 
   const photos=[];
+  const draftToken='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
   const pp=document.getElementById('pp'), pfile=document.getElementById('pfile');
   const drawPhotos=()=>{
     pp.querySelectorAll('.th').forEach(x=>x.remove());
@@ -265,28 +297,62 @@ async function newScreen(){
   f.onsubmit=async e=>{
     e.preventDefault();
     const sv=document.getElementById('save');
-    sv.innerHTML='<span class="spin"></span> بيتحفظ...';sv.disabled=true;
-    const paths=[];
-    for(const p of photos){
-      const ext=(p.file.name.split('.').pop()||'jpg').toLowerCase();
-      const path=`ss/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
-      const {error}=await sb.storage.from('order-photos').upload(path,p.file,{contentType:p.file.type||'image/jpeg'});
-      if(!error)paths.push(path);
+    const reEnable=()=>{sv.innerHTML='💾 احفظي الأوردر';sv.disabled=false;};
+    sv.disabled=true;
+    let ord=null;
+    try{
+      if(photos.length){
+        const paths=[];let i=0;
+        for(const p of photos){
+          i++;
+          sv.innerHTML=`<span class="spin"></span> بترفع الصور (${i}/${photos.length})...`;
+          const blob=await withTimeout(compressPhoto(p.file),30000,'compress');
+          const ext=blob===p.file?((p.file.name.split('.').pop()||'jpg').toLowerCase()):'jpg';
+          const path=`ss/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+          await uploadPhoto(path,blob,blob.type||'image/jpeg');
+          paths.push(path);
+        }
+        photos.paths=paths;
+      }
+      sv.innerHTML='<span class="spin"></span> بيتحفظ...';
+      const payload={
+        customer_name:f.customer_name.value.trim(),customer_phone:f.customer_phone.value.trim(),
+        address:f.address.value.trim(),delivery:dlv,delivery_fee:+f.delivery_fee.value||0,
+        paid_egp:+f.paid_egp.value||0,notes:f.notes.value.trim(),link:f.link.value.trim(),
+        photos:photos.paths||[],entered_by:me.name,client_token:draftToken};
+      try{
+        const {data:o2,error}=await withTimeout(sb.from('ss_orders').insert(payload).select().single(),30000,'order');
+        if(error)throw error;
+        ord=o2;
+      }catch(err){
+        const {data:ex}=await sb.from('ss_orders').select('*').eq('client_token',draftToken).maybeSingle();
+        if(ex)ord=ex;else throw err;
+      }
+      const items=draftItems.filter(it=>it.description||it.price_sar);
+      try{
+        if(items.length){
+          const {data:cur}=await sb.from('ss_order_items').select('id').eq('order_id',ord.id);
+          if(!cur||!cur.length)
+            await withTimeout(sb.from('ss_order_items').insert(items.map(it=>({
+              order_id:ord.id,description:it.description,size:it.size,qty:+it.qty||1,
+              price_sar:+it.price_sar||null,price_egp:itemEGP(+it.price_sar)}))),30000,'items');
+        }
+        if((+f.paid_egp.value||0)>0){
+          const {data:ps}=await sb.from('ss_payments').select('id').eq('order_id',ord.id);
+          if(!ps||!ps.length)
+            await withTimeout(sb.from('ss_payments').insert({order_id:ord.id,amount:+f.paid_egp.value,method:'عربون',note:'عربون الحجز'}),30000,'pay');
+        }
+      }catch(e2){
+        toast('الأوردر اتحفظ، بس في تفاصيل محتاجة مراجعة');
+        location.hash='#/order/'+ord.id;
+        return;
+      }
+      toast('الأوردر اتحفظ ✅');
+      location.hash='#/order/'+ord.id;
+    }catch(err){
+      toast('النت بطيء أو قطع - الأوردر متسجلش، دوسي حفظ تاني');
+      reEnable();
     }
-    const {data:ord,error}=await sb.from('ss_orders').insert({
-      customer_name:f.customer_name.value.trim(),customer_phone:f.customer_phone.value.trim(),
-      address:f.address.value.trim(),delivery:dlv,delivery_fee:+f.delivery_fee.value||0,
-      paid_egp:+f.paid_egp.value||0,notes:f.notes.value.trim(),link:f.link.value.trim(),
-      photos:paths,entered_by:me.name}).select().single();
-    if(error){toast('حصلت مشكلة في الحفظ');sv.innerHTML='💾 احفظي الأوردر';sv.disabled=false;return;}
-    const items=draftItems.filter(it=>it.description||it.price_sar);
-    if(items.length)await sb.from('ss_order_items').insert(items.map(it=>({
-      order_id:ord.id,description:it.description,size:it.size,qty:+it.qty||1,
-      price_sar:+it.price_sar||null,price_egp:itemEGP(+it.price_sar)})));
-    if((+f.paid_egp.value||0)>0)
-      await sb.from('ss_payments').insert({order_id:ord.id,amount:+f.paid_egp.value,method:'عربون',note:'عربون الحجز'});
-    toast('الأوردر اتحفظ ✅');
-    location.hash='#/order/'+ord.id;
   };
 }
 
@@ -560,4 +626,4 @@ async function route(){
 window.addEventListener('hashchange',route);
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){me=null;route();}});
 route();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
