@@ -138,7 +138,7 @@ input,textarea,select{font-family:inherit}
 /* stat cards */
 .stats{display:flex;gap:8px;margin-bottom:12px}
 .stat{flex:1;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:var(--shadow);text-align:center}
-.stat b{display:block;font-size:18px}
+.stat b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stat span{font-size:12px;color:var(--ink2);font-weight:700}
 
 /* ledger */
