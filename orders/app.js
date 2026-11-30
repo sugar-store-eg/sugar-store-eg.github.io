@@ -79,8 +79,9 @@ async function uploadPhotoOnce(path,blob,contentType){
   }finally{clearTimeout(to);}
 }
 async function uploadPhoto(path,blob,contentType){
-  try{await uploadPhotoOnce(path,blob,contentType);}
-  catch(e){console.warn('photo upload retry',e);await uploadPhotoOnce(path,blob,contentType);}
+  try{await withTimeout(uploadPhotoOnce(path,blob,contentType),60000,'upload1');}
+  catch(e){console.warn('photo upload retry',e);
+    await withTimeout(uploadPhotoOnce(path,blob,contentType),60000,'upload2');}
 }
 
 /* shell */
