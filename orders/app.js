@@ -760,12 +760,11 @@ async function bagDetail(id){
       <div class="mb"><b>💸 حسابي مع السيلر للباج ده</b></div>
       <div class="row">
         <div class="field" style="margin:0;flex:1"><select id="bagSeller"><option value="">اختاري السيلر...</option>${SELLERS.map(x=>`<option value="${x.id}" ${+b.seller_id===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
-        <button class="btn sm" id="bagSellerSave" style="flex:none;width:auto">حفظ</button>
       </div>
       <div class="row">
         <div class="field" style="margin:0;flex:1"><input id="supTot" inputmode="decimal" placeholder="إجمالي المستحق للسيلر${supSuggest?' (اقتراح: '+fmt(supSuggest)+')':''}" value="${b.supplier_total!=null?b.supplier_total:''}"></div>
-        <button class="btn sm" id="supTotSave" style="flex:none;width:auto">حفظ</button>
       </div>
+      ${!b.seller_id?`<div class="muted mt" style="color:var(--red)">⚠️ السيلر مش متسجل للباج ده — الحساب والدفعات بيتسجلوا على الباج، لكن مش هيظهروا في كشف حساب سيلر. ${SELLERS.length?'اختاري السيلر من فوق.':'ضيفي السيلر الأول من حسابات ← السيلرز.'}</div>`:''}
       <div class="stats mt">
         <div class="stat"><b>${b.supplier_total!=null?money(b.supplier_total):'—'}</b><span>المستحق للسيلر</span></div>
         <div class="stat"><b style="color:var(--green)">${money(supPaid)}</b><span>دفعتي للسيلر</span></div>
@@ -807,13 +806,13 @@ async function bagDetail(id){
     dqBust();
     toast('حالة الباج اتغيرت ✅');bagDetail(id);
   });
-  document.getElementById('bagSellerSave').onclick=async()=>{
+  document.getElementById('bagSeller').onchange=async()=>{
     const v=document.getElementById('bagSeller').value;
     await sb.from('ss_bags').update({seller_id:+v||null}).eq('id',id);
     dqBust();
-    toast('السيلر اتحفظ ✅');bagDetail(id);
+    toast(v?'السيلر اتسجل ✅':'اتشال السيلر');bagDetail(id);
   };
-  document.getElementById('supTotSave').onclick=async()=>{
+  document.getElementById('supTot').onchange=async()=>{
     const v=document.getElementById('supTot').value.trim();
     await sb.from('ss_bags').update({supplier_total:v===''?null:+v}).eq('id',id);
     dqBust();
@@ -822,6 +821,12 @@ async function bagDetail(id){
   document.getElementById('supPayAdd').onclick=async()=>{
     const a=+document.getElementById('supPayAmt').value||0;
     if(a<=0){toast('اكتبي المبلغ الأول');return;}
+    const totEl=document.getElementById('supTot');
+    if(totEl&&totEl.value.trim()!==(b.supplier_total!=null?String(b.supplier_total):'')){
+      const v=totEl.value.trim();
+      await sb.from('ss_bags').update({supplier_total:v===''?null:+v}).eq('id',id);
+      dqBust();
+    }
     await sb.from('supplier_ledger').insert({kind:'paid',amount_egp:a,note:document.getElementById('supPayNote').value.trim(),method:document.getElementById('supPayMethod').value,bag_id:id,seller_id:b.seller_id||null,entry_date:cairoDay(new Date())});
     dqBust();
     toast('الدفعة اتسجلت ✅');bagDetail(id);
