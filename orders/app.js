@@ -1,0 +1,563 @@
+/* شوجر ستور | سيستم الأوردرات */
+const SUPA_URL='https://yomiwucdhbnkktafijpo.supabase.co';
+const SUPA_KEY='sb_publishable_k7Z5ugAwF0YVybO9xYjkTQ_JnlfWLf2';
+const sb=supabase.createClient(SUPA_URL,SUPA_KEY);
+const root=document.getElementById('root');
+
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
+const money=n=>fmt(n)+' ج.م';
+const sarM=n=>fmt(n)+' ر.س';
+const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+const fmtD=iso=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',year:'numeric'}).format(new Date(iso));
+const STATUSES=['جديد','اتطلب من شي إن','وصل','اتسلم'];
+const STC={'جديد':'st-جديد','اتطلب من شي إن':'st-اتطلب','وصل':'st-وصل','اتسلم':'st-اتسلم','ملغي':'st-ملغي'};
+const USERS=[{email:'zeinab@sugarstore.app',name:'زينب',ic:'👩🏻'},{email:'mohamed@sugarstore.app',name:'محمد',ic:'🧔🏻'}];
+
+let me=null, settings={rate:16.5,markup:30,dlvFee:0}, photoCache={};
+
+/* theme */
+function getTheme(){return localStorage.getItem('ss-theme')||'light';}
+function applyTheme(){document.documentElement.dataset.theme=getTheme();
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content',getTheme()==='dark'?'#1e1218':'#d6336c');}
+function toggleTheme(){localStorage.setItem('ss-theme',getTheme()==='dark'?'light':'dark');applyTheme();route();}
+applyTheme();
+
+function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2200);}
+async function loadSettings(){
+  const {data}=await sb.from('settings').select('*');
+  (data||[]).forEach(r=>{
+    if(r.key==='sar_to_egp_rate')settings.rate=+r.value||16.5;
+    if(r.key==='markup_percent')settings.markup=+r.value||30;
+    if(r.key==='default_delivery_fee')settings.dlvFee=+r.value||0;
+  });
+}
+function itemEGP(sar){sar=+sar||0;if(!sar)return 0;let s=sar<15?sar+3:sar;return Math.round(s*settings.rate*(1+settings.markup/100));}
+function orderTotals(o){
+  const items=(o.ss_order_items||[]).reduce((a,i)=>a+(+i.price_egp||0)*(+i.qty||1),0);
+  const total=items+(+o.delivery_fee||0);
+  return {items,total,paid:+o.paid_egp||0,rem:total-(+o.paid_egp||0)};
+}
+async function signedPhotos(paths){
+  const out=[];
+  for(const p of (paths||[])){
+    if(photoCache[p]){out.push(photoCache[p]);continue;}
+    const {data}=await sb.storage.from('order-photos').createSignedUrl(p,3600);
+    if(data?.signedUrl){photoCache[p]=data.signedUrl;out.push(data.signedUrl);}
+  }
+  return out;
+}
+
+/* shell */
+function shell(title,sub,body,tab){
+  root.innerHTML=`
+  <div class="topbar">
+    <img src="logo.jpg" alt="شوجر ستور">
+    <div class="tt"><b>${title}</b><span>${sub||''}</span></div>
+    <button class="iconbtn" id="themeBtn" title="المظهر">${getTheme()==='dark'?'☀️':'🌙'}</button>
+  </div>
+  <div class="wrap">${body}</div>
+  <nav class="tabbar">
+    <a href="#/orders" class="${tab==='orders'?'on':''}"><span class="ic">📦</span>الأوردرات</a>
+    <a href="#/new" class="${tab==='new'?'on':''}"><span class="ic">➕</span>أوردر جديد</a>
+    <a href="#/money" class="${tab==='money'?'on':''}"><span class="ic">💰</span>الفلوس</a>
+    <a href="#/supplier" class="${tab==='supplier'?'on':''}"><span class="ic">🚚</span>المورد</a>
+    <a href="#/settings" class="${tab==='settings'?'on':''}"><span class="ic">⚙️</span>الإعدادات</a>
+  </nav>`;
+  document.getElementById('themeBtn').onclick=toggleTheme;
+}
+
+/* ===== login ===== */
+function loginScreen(picked){
+  picked=picked||USERS[0];
+  root.innerHTML=`
+  <div class="login">
+    <img src="logo.jpg" alt="شوجر ستور">
+    <h1>شوجر ستور</h1>
+    <p>سيستم الأوردرات</p>
+    <div class="userpick">
+      ${USERS.map(u=>`<button data-e="${u.email}" class="${u.email===picked.email?'on':''}">${u.ic} ${u.name}</button>`).join('')}
+    </div>
+    <div class="field"><input type="password" id="pw" inputmode="text" placeholder="الباسورد" autocomplete="current-password"></div>
+    <button class="btn" id="go">دخول</button>
+    <div id="err"></div>
+    <p class="mt"><button class="chip" id="th">${getTheme()==='dark'?'☀️ وش فاتح':'🌙 وش غامق'}</button></p>
+  </div>`;
+  root.querySelectorAll('.userpick button').forEach(b=>b.onclick=()=>loginScreen(USERS.find(u=>u.email===b.dataset.e)));
+  document.getElementById('th').onclick=toggleTheme;
+  const pw=document.getElementById('pw');
+  const go=async()=>{
+    document.getElementById('err').innerHTML='';
+    if(!pw.value)return;
+    document.getElementById('go').innerHTML='<span class="spin"></span>';
+    const {error}=await sb.auth.signInWithPassword({email:picked.email,password:pw.value});
+    if(error){document.getElementById('err').innerHTML=`<div class="err">الباسورد مش صح، جربي تاني</div>`;document.getElementById('go').textContent='دخول';return;}
+    me=picked; await loadSettings(); location.hash='#/orders'; route();
+  };
+  document.getElementById('go').onclick=go;
+  pw.onkeydown=e=>{if(e.key==='Enter')go();};
+  pw.focus();
+}
+
+/* ===== orders list ===== */
+let listFilter='الكل', listQ='';
+async function ordersScreen(){
+  shell('الأوردرات','كل طلبات العملا',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
+  const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').order('created_at',{ascending:false});
+  const {data:formNew}=await sb.from('orders').select('id').eq('status','جديد');
+  const counts={'الكل':(orders||[]).length};
+  STATUSES.concat(['ملغي']).forEach(s=>counts[s]=(orders||[]).filter(o=>o.status===s).length);
+  const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+  let list=(orders||[]);
+  if(listFilter!=='الكل')list=list.filter(o=>o.status===listFilter);
+  if(listQ.trim()){const t=norm(listQ);list=list.filter(o=>norm(o.customer_name).includes(t)||(o.customer_phone||'').includes(listQ.trim()));}
+  const wrap=document.querySelector('.wrap');
+  wrap.innerHTML=`
+    ${(formNew||[]).length?`<div class="card" style="border-color:var(--pink)"><b>📨 في ${formNew.length} طلب من فورم العملاء</b><div class="muted mb">لسه متضافش هنا</div><a class="btn sm" href="#/import" style="text-decoration:none;color:#fff;display:flex">راجعيهم وضيفيهم</a></div>`:''}
+    <div class="field"><input id="q" placeholder="🔍 دوّر بالاسم أو الموبايل" value="${esc(listQ)}"></div>
+    <div class="chips">${['الكل'].concat(STATUSES,['ملغي']).map(s=>`<button class="chip ${listFilter===s?'on':''}" data-s="${s}">${s} ${counts[s]?'('+counts[s]+')':''}</button>`).join('')}</div>
+    <div id="lst">
+    ${list.length?list.map(o=>{const t=orderTotals(o);return `
+      <a class="card ocard" href="#/order/${o.id}">
+        <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
+        <div class="muted">${esc(o.customer_phone||'')} · ${fmtD(o.created_at)}</div>
+        <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
+      </a>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات هنا</div>'}
+    </div>`;
+  wrap.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{listFilter=c.dataset.s;ordersScreen();});
+  const q=document.getElementById('q');
+  q.oninput=()=>{listQ=q.value;clearTimeout(q._t);q._t=setTimeout(ordersScreen,350);};
+  if(listQ){q.focus();q.setSelectionRange(q.value.length,q.value.length);}
+}
+
+/* ===== import from customer form ===== */
+async function importScreen(){
+  shell('طلبات الفورم','اللي جه من لينك العملا','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  const {data:rows}=await sb.from('orders').select('*').eq('status','جديد').order('created_at',{ascending:false});
+  const wrap=document.querySelector('.wrap');
+  if(!rows||!rows.length){wrap.innerHTML='<div class="empty"><span class="ic">✅</span>مفيش طلبات جديدة من الفورم</div>';return;}
+  wrap.innerHTML=rows.map(o=>`
+    <div class="card">
+      <div class="h" style="display:flex"><b style="flex:1">${esc(o.customer_name||'بدون اسم')}</b><span class="muted">${fmtD(o.created_at)}</span></div>
+      <div class="muted">${esc(o.customer_phone||'')} ${o.product?'· '+esc(o.product):''} ${o.size_color?'· '+esc(o.size_color):''}</div>
+      ${o.shein_link?`<div class="muted" style="direction:ltr;text-align:right;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.shein_link)}</div>`:''}
+      <button class="btn sm mt" data-id="${o.id}">➕ ضيفيها للأوردرات</button>
+    </div>`).join('');
+  wrap.querySelectorAll('button[data-id]').forEach(b=>b.onclick=async()=>{
+    b.innerHTML='<span class="spin"></span>';b.disabled=true;
+    const o=rows.find(r=>r.id==b.dataset.id);
+    let egp=o.price_egp; if(egp==null&&o.price_sar!=null)egp=itemEGP(+o.price_sar);
+    const {data:nw,error}=await sb.from('ss_orders').insert({
+      customer_name:o.customer_name||'بدون اسم',customer_phone:o.customer_phone,
+      delivery:o.shipping?'توصيل':'استلام',paid_egp:o.paid_egp||0,notes:o.notes,
+      link:o.shein_link,photos:o.photos||[],entered_by:me.name,source:'الفورم'}).select().single();
+    if(error){toast('حصلت مشكلة، حاولي تاني');b.disabled=false;b.textContent='➕ ضيفيها للأوردرات';return;}
+    if(o.product||o.size_color||o.price_sar!=null)
+      await sb.from('ss_order_items').insert({order_id:nw.id,description:o.product,size:o.size_color,qty:1,price_sar:o.price_sar,price_egp:egp||0});
+    await sb.from('orders').update({status:'مستلم'}).eq('id',o.id);
+    toast('اتضافت ✅');importScreen();
+  });
+}
+
+/* ===== new order ===== */
+let draftItems=[];
+async function newScreen(){
+  draftItems=[{description:'',size:'',qty:1,price_sar:''}];
+  shell('أوردر جديد','يتكتب في نص دقيقة ⚡',`
+  <form id="f">
+    <div class="card">
+      <div class="field"><label>اسم العميل *</label><input name="customer_name" required placeholder="مثال: منى أحمد"></div>
+      <div class="row">
+        <div class="field"><label>الموبايل</label><input name="customer_phone" inputmode="tel" placeholder="01xxxxxxxxx"></div>
+        <div class="field"><label>العنوان</label><input name="address" placeholder="المنطقة / الشارع"></div>
+      </div>
+      <div class="field"><label>صور المنتج</label>
+        <div class="ppick" id="pp"><label class="add">＋<input type="file" id="pfile" accept="image/*" multiple hidden></label></div>
+      </div>
+      <div class="field"><label>لينك شي إن (اختياري)</label><input name="link" inputmode="url" placeholder="https://..."></div>
+    </div>
+    <div class="card">
+      <div class="mb"><b>القطع المطلوبة</b></div>
+      <div id="items"></div>
+      <button type="button" class="btn ghost sm" id="addItem">＋ قطعة تانية</button>
+    </div>
+    <div class="card">
+      <div class="field"><label>التسليم</label>
+        <div class="seg" id="dlvSeg">
+          <button type="button" data-v="استلام" class="on">🙋‍♀️ العميل يستلم</button>
+          <button type="button" data-v="توصيل">🛵 توصيل</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field" id="dlvFeeF" style="display:none"><label>سعر التوصيل (ج.م)</label><input name="delivery_fee" inputmode="decimal" value="${settings.dlvFee||''}" placeholder="0"></div>
+        <div class="field"><label>العربون المدفوع (ج.م)</label><input name="paid_egp" inputmode="decimal" placeholder="0"></div>
+      </div>
+      <div class="field"><label>ملاحظات</label><textarea name="notes" placeholder="أي حاجة زيادة..."></textarea></div>
+    </div>
+    <div class="card tbox" id="liveTot"></div>
+    <button class="btn" id="save">💾 احفظي الأوردر</button>
+  </form>`,'new');
+
+  const photos=[];
+  const pp=document.getElementById('pp'), pfile=document.getElementById('pfile');
+  const drawPhotos=()=>{
+    pp.querySelectorAll('.th').forEach(x=>x.remove());
+    photos.forEach((p,i)=>{
+      const d=document.createElement('div');d.className='th';
+      d.innerHTML=`<img src="${p.url}"><i>✕</i>`;
+      d.querySelector('i').onclick=()=>{photos.splice(i,1);drawPhotos();};
+      pp.prepend(d);
+    });
+  };
+  pfile.onchange=()=>{
+    [...pfile.files].forEach(f=>photos.push({file:f,url:URL.createObjectURL(f)}));
+    pfile.value='';drawPhotos();
+  };
+
+  const itemsEl=document.getElementById('items');
+  const liveTot=document.getElementById('liveTot');
+  const f=document.getElementById('f');
+  const drawItems=()=>{
+    itemsEl.innerHTML=draftItems.map((it,i)=>`
+      <div class="itemrow">
+        ${draftItems.length>1?`<button type="button" class="del" data-i="${i}">🗑</button>`:''}
+        <div class="g">
+          <div class="field" style="flex:3;margin:0"><input data-k="description" data-i="${i}" placeholder="وصف القطعة" value="${esc(it.description)}"></div>
+          <div class="field" style="flex:2;margin:0"><input data-k="size" data-i="${i}" placeholder="المقاس" value="${esc(it.size)}"></div>
+        </div>
+        <div class="g mt">
+          <div class="field" style="margin:0"><input data-k="qty" data-i="${i}" inputmode="numeric" placeholder="العدد" value="${it.qty}"></div>
+          <div class="field" style="margin:0"><input data-k="price_sar" data-i="${i}" inputmode="decimal" placeholder="السعر بالريال" value="${it.price_sar}"></div>
+        </div>
+        <div class="egp">${it.price_sar?`= ${money(itemEGP(+it.price_sar)*(+it.qty||1))} ${+it.price_sar<15?'(شامل +٣ ر.س للقطع الصغيرة)':''}`:''}</div>
+      </div>`).join('');
+    itemsEl.querySelectorAll('input').forEach(inp=>inp.oninput=()=>{
+      const i=+inp.dataset.i,k=inp.dataset.k;
+      draftItems[i][k]=k==='qty'?(+inp.value||1):inp.value;
+      calc();
+      if(k==='price_sar'||k==='qty'){const e=inp.closest('.itemrow').querySelector('.egp');const it=draftItems[i];e.textContent=it.price_sar?`= ${money(itemEGP(+it.price_sar)*(+it.qty||1))}`:'';}
+    });
+    itemsEl.querySelectorAll('.del').forEach(d=>d.onclick=()=>{draftItems.splice(+d.dataset.i,1);drawItems();calc();});
+  };
+  const calc=()=>{
+    const items=draftItems.reduce((a,it)=>a+itemEGP(+it.price_sar)*(+it.qty||1),0);
+    const dlv=+f.delivery_fee.value||0;
+    const paid=+f.paid_egp.value||0;
+    const total=items+dlv;
+    liveTot.innerHTML=`
+      <div class="l"><span>القطع</span><b>${money(items)}</b></div>
+      ${dlv?`<div class="l"><span>التوصيل</span><b>${money(dlv)}</b></div>`:''}
+      <div class="l tot"><span>الإجمالي</span><b>${money(total)}</b></div>
+      <div class="l"><span>العربون</span><b>${money(paid)}</b></div>
+      <div class="l rem"><span>الباقي على العميل</span><b>${money(total-paid)}</b></div>`;
+  };
+  drawItems();calc();
+  ['delivery_fee','paid_egp'].forEach(n=>f[n].oninput=calc);
+  document.getElementById('addItem').onclick=()=>{draftItems.push({description:'',size:'',qty:1,price_sar:''});drawItems();calc();};
+  let dlv='استلام';
+  document.querySelectorAll('#dlvSeg button').forEach(b=>b.onclick=()=>{
+    dlv=b.dataset.v;
+    document.querySelectorAll('#dlvSeg button').forEach(x=>x.classList.toggle('on',x===b));
+    document.getElementById('dlvFeeF').style.display=dlv==='توصيل'?'':'none';
+    calc();
+  });
+
+  f.onsubmit=async e=>{
+    e.preventDefault();
+    const sv=document.getElementById('save');
+    sv.innerHTML='<span class="spin"></span> بيتحفظ...';sv.disabled=true;
+    const paths=[];
+    for(const p of photos){
+      const ext=(p.file.name.split('.').pop()||'jpg').toLowerCase();
+      const path=`ss/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+      const {error}=await sb.storage.from('order-photos').upload(path,p.file,{contentType:p.file.type||'image/jpeg'});
+      if(!error)paths.push(path);
+    }
+    const {data:ord,error}=await sb.from('ss_orders').insert({
+      customer_name:f.customer_name.value.trim(),customer_phone:f.customer_phone.value.trim(),
+      address:f.address.value.trim(),delivery:dlv,delivery_fee:+f.delivery_fee.value||0,
+      paid_egp:+f.paid_egp.value||0,notes:f.notes.value.trim(),link:f.link.value.trim(),
+      photos:paths,entered_by:me.name}).select().single();
+    if(error){toast('حصلت مشكلة في الحفظ');sv.innerHTML='💾 احفظي الأوردر';sv.disabled=false;return;}
+    const items=draftItems.filter(it=>it.description||it.price_sar);
+    if(items.length)await sb.from('ss_order_items').insert(items.map(it=>({
+      order_id:ord.id,description:it.description,size:it.size,qty:+it.qty||1,
+      price_sar:+it.price_sar||null,price_egp:itemEGP(+it.price_sar)})));
+    if((+f.paid_egp.value||0)>0)
+      await sb.from('ss_payments').insert({order_id:ord.id,amount:+f.paid_egp.value,method:'عربون',note:'عربون الحجز'});
+    toast('الأوردر اتحفظ ✅');
+    location.hash='#/order/'+ord.id;
+  };
+}
+
+/* ===== order detail ===== */
+async function detailScreen(id){
+  shell('تفاصيل الأوردر','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  const {data:o}=await sb.from('ss_orders').select('*,ss_order_items(*)').eq('id',id).single();
+  if(!o){document.querySelector('.wrap').innerHTML='<div class="empty">الأوردر مش موجود</div>';return;}
+  const {data:pays}=await sb.from('ss_payments').select('*').eq('order_id',id).order('created_at',{ascending:false});
+  const t=orderTotals(o);
+  const photos=await signedPhotos(o.photos);
+  const curIdx=STATUSES.indexOf(o.status);
+  document.querySelector('.wrap').innerHTML=`
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:8px">
+        <b class="big" style="flex:1">${esc(o.customer_name)}</b>
+        <span class="st ${STC[o.status]||''}">${o.status}</span>
+      </div>
+      <div class="muted">أوردر #${o.id} · ${fmtD(o.created_at)}${o.entered_by?' · سجّله '+esc(o.entered_by):''}${o.source&&o.source!=='app'?' · '+esc(o.source):''}</div>
+      <div class="mt">
+        ${o.customer_phone?`<div>📞 <a href="tel:${esc(o.customer_phone)}" style="color:var(--pink);font-weight:800">${esc(o.customer_phone)}</a></div>`:''}
+        ${o.address?`<div>📍 ${esc(o.address)}</div>`:''}
+        <div>${o.delivery==='توصيل'?'🛵 توصيل':'🙋‍♀️ العميل يستلم'}</div>
+        ${o.link?`<div style="direction:ltr;text-align:right"><a href="${esc(o.link)}" target="_blank" style="color:var(--pink);font-size:13px;word-break:break-all">🔗 لينك شي إن</a></div>`:''}
+        ${o.notes?`<div class="muted mt">📝 ${esc(o.notes)}</div>`:''}
+      </div>
+      ${photos.length?`<div class="photos mt">${photos.map(u=>`<a href="${u}" target="_blank"><img src="${u}"></a>`).join('')}</div>`:''}
+    </div>
+    <div class="card noprint">
+      <div class="mb"><b>حالة الأوردر</b></div>
+      <div class="steps">
+        ${STATUSES.map((s,i)=>`<button data-s="${s}" class="${i<curIdx?'done':i===curIdx?'now':''}">${s}</button>`).join('')}
+      </div>
+      ${o.status!=='ملغي'?`<button class="chip" id="cancel">إلغاء الأوردر</button>`:''}
+    </div>
+    <div class="card">
+      <div class="mb"><b>القطع</b></div>
+      ${(o.ss_order_items||[]).map(i=>`
+        <div class="itm">
+          <div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}×${i.qty}${i.price_sar?' · '+sarM(i.price_sar):''}</span></div>
+          <div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div>
+        </div>`).join('')||'<div class="muted">مفيش قطع مسجلة</div>'}
+      <div class="tbox mt">
+        <div class="l"><span>القطع</span><b>${money(t.items)}</b></div>
+        ${+o.delivery_fee?`<div class="l"><span>التوصيل</span><b>${money(o.delivery_fee)}</b></div>`:''}
+        <div class="l tot"><span>الإجمالي</span><b>${money(t.total)}</b></div>
+        <div class="l"><span>المدفوع</span><b style="color:var(--green)">${money(t.paid)}</b></div>
+        <div class="l rem"><span>الباقي</span><b>${money(t.rem)}</b></div>
+      </div>
+    </div>
+    <div class="card noprint">
+      <div class="mb"><b>الدفعات</b></div>
+      ${(pays||[]).map(p=>`<div class="led"><span class="a in">+${money(p.amount)}</span><span style="flex:1">${esc(p.method||'')}</span><span class="muted">${fmtD(p.created_at)}</span></div>`).join('')||'<div class="muted mb">مفيش دفعات مسجلة</div>'}
+      <div class="row">
+        <div class="field" style="margin:0"><input id="payAmt" inputmode="decimal" placeholder="المبلغ"></div>
+        <div class="field" style="margin:0"><input id="payNote" placeholder="ملاحظة (اختياري)"></div>
+      </div>
+      <button class="btn green sm mt" id="addPay">💵 سجّلي دفعة</button>
+    </div>
+    <div class="row noprint">
+      <a class="btn" href="#/order/${o.id}/invoice" style="text-decoration:none;color:#fff">🧾 الفاتورة</a>
+      <button class="btn line" id="del">🗑 حذف</button>
+    </div>`;
+  document.querySelectorAll('.steps button').forEach(b=>b.onclick=async()=>{
+    await sb.from('ss_orders').update({status:b.dataset.s}).eq('id',id);
+    toast('الحالة اتغيرت ✅');detailScreen(id);
+  });
+  document.getElementById('cancel')?.addEventListener('click',async()=>{
+    if(!confirm('متأكدة إنك عايزة تلغي الأوردر ده؟'))return;
+    await sb.from('ss_orders').update({status:'ملغي'}).eq('id',id);detailScreen(id);
+  });
+  document.getElementById('addPay').onclick=async()=>{
+    const a=+document.getElementById('payAmt').value||0;
+    if(a<=0){toast('اكتبي المبلغ الأول');return;}
+    await sb.from('ss_payments').insert({order_id:+id,amount:a,method:'دفعة',note:document.getElementById('payNote').value.trim()});
+    await sb.from('ss_orders').update({paid_egp:t.paid+a}).eq('id',id);
+    toast('الدفعة اتسجلت ✅');detailScreen(id);
+  };
+  document.getElementById('del').onclick=async()=>{
+    if(!confirm('هيمسح الأوردر نهائي. متأكدة؟'))return;
+    await sb.from('ss_orders').delete().eq('id',id);
+    toast('اتمسح');location.hash='#/orders';
+  };
+}
+
+/* ===== invoice ===== */
+async function invoiceScreen(id){
+  shell('الفاتورة','جاهزة تتبعت للعميل','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  const {data:o}=await sb.from('ss_orders').select('*,ss_order_items(*)').eq('id',id).single();
+  if(!o){document.querySelector('.wrap').innerHTML='<div class="empty">الأوردر مش موجود</div>';return;}
+  const t=orderTotals(o);
+  document.querySelector('.wrap').innerHTML=`
+  <div class="invwrap">
+    <div class="inv" id="inv">
+      <div class="head">
+        <img src="logo.jpg">
+        <div class="t"><b>شوجر ستور</b><span>فاتورة طلب</span></div>
+        <div class="no">#${o.id}<br>${fmtD(o.created_at)}</div>
+      </div>
+      <div class="cl"><span>الاسم</span><b>${esc(o.customer_name)}</b></div>
+      ${o.customer_phone?`<div class="cl"><span>الموبايل</span><b style="direction:ltr">${esc(o.customer_phone)}</b></div>`:''}
+      ${o.address?`<div class="cl"><span>العنوان</span><b>${esc(o.address)}</b></div>`:''}
+      <div class="cl"><span>التسليم</span><b>${o.delivery==='توصيل'?'توصيل':'استلام'}</b></div>
+      <table>
+        <tr><th>القطعة</th><th>المقاس</th><th>العدد</th><th>السعر</th></tr>
+        ${(o.ss_order_items||[]).map(i=>`<tr><td>${esc(i.description||'قطعة')}</td><td>${esc(i.size||'-')}</td><td>${i.qty}</td><td>${fmt((+i.price_egp||0)*(+i.qty||1))}</td></tr>`).join('')}
+      </table>
+      <div class="sums">
+        ${+o.delivery_fee?`<div class="cl"><span>التوصيل</span><b>${money(o.delivery_fee)}</b></div>`:''}
+        <div class="cl tot"><span>الإجمالي</span><b>${money(t.total)}</b></div>
+        <div class="cl"><span>المدفوع (عربون)</span><b>${money(t.paid)}</b></div>
+        <div class="cl rem"><span>الباقي عند الاستلام</span><b>${money(t.rem)}</b></div>
+      </div>
+      <div class="foot">شكراً لثقتكم في شوجر ستور 💕<br>الدفع: فودافون كاش · اتصالات كاش · انستاباي</div>
+    </div>
+    <div class="invbtns">
+      <button class="btn" id="wa">📤 ابعتيها واتساب للعميل</button>
+      <div class="row">
+        <button class="btn line" id="img">🖼 حفظ صورة</button>
+        <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
+      </div>
+      <a class="btn ghost" href="#/order/${o.id}" style="text-decoration:none;display:flex">رجوع للأوردر</a>
+    </div>
+  </div>`;
+  const makePNG=async()=>{
+    const el=document.getElementById('inv');
+    const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});
+    return new Promise(res=>canvas.toBlob(res,'image/png'));
+  };
+  const normPhone=p=>{
+    let d=String(p||'').replace(/\D/g,'');
+    if(d.startsWith('0020'))d=d.slice(2);
+    if(d.startsWith('0'))d='2'+d;
+    return d;
+  };
+  document.getElementById('wa').onclick=async()=>{
+    const b=document.getElementById('wa');b.innerHTML='<span class="spin"></span>';b.disabled=true;
+    try{
+      const blob=await makePNG();
+      const file=new File([blob],`فاتورة-${o.id}.png`,{type:'image/png'});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],title:'فاتورة شوجر ستور'});
+      }else{
+        const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`فاتورة-${o.id}.png`;a.click();
+        const ph=normPhone(o.customer_phone);
+        const txt=encodeURIComponent(`فاتورتك من شوجر ستور 💕\nالإجمالي: ${money(t.total)}\nالمدفوع: ${money(t.paid)}\nالباقي: ${money(t.rem)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
+        window.open(ph?`https://wa.me/${ph}?text=${txt}`:`https://wa.me/?text=${txt}`,'_blank');
+      }
+    }catch(e){if(e.name!=='AbortError')toast('معرفتش أجهز الصورة');}
+    b.innerHTML='📤 ابعتيها واتساب للعميل';b.disabled=false;
+  };
+  document.getElementById('img').onclick=async()=>{
+    const blob=await makePNG();
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`فاتورة-${o.id}.png`;a.click();
+  };
+  document.getElementById('pdf').onclick=()=>window.print();
+}
+
+/* ===== money ===== */
+async function moneyScreen(){
+  shell('الفلوس','مين لسه عليه فلوس','<div class="center" style="padding:40px"><span class="spin"></span></div>','money');
+  const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي').order('created_at',{ascending:false});
+  const owing=(orders||[]).map(o=>({o,t:orderTotals(o)})).filter(x=>x.t.rem>0);
+  const totRem=owing.reduce((a,x)=>a+x.t.rem,0);
+  const totPaid=(orders||[]).reduce((a,x)=>a+x.t.paid,0);
+  document.querySelector('.wrap').innerHTML=`
+    <div class="stats">
+      <div class="stat"><b style="color:var(--red)">${money(totRem)}</b><span>فلوس لسه بره</span></div>
+      <div class="stat"><b style="color:var(--green)">${money(totPaid)}</b><span>إجمالي اللي دخل</span></div>
+      <div class="stat"><b>${owing.length}</b><span>عميل عليه باقي</span></div>
+    </div>
+    ${owing.length?owing.map(({o,t})=>`
+      <a class="card ocard" href="#/order/${o.id}">
+        <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
+        <div class="muted">${esc(o.customer_phone||'')}</div>
+        <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span><span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span></div>
+      </a>`).join(''):'<div class="empty"><span class="ic">🎉</span>كل العملا خلصانين</div>'}`;
+}
+
+/* ===== supplier ===== */
+async function supplierScreen(){
+  shell('حساب المورد','الفلوس بالريال السعودي','<div class="center" style="padding:40px"><span class="spin"></span></div>','supplier');
+  const {data:rows}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});
+  const cost=(rows||[]).filter(r=>r.kind==='cost').reduce((a,r)=>a+(+r.amount_sar||0),0);
+  const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_sar||0),0);
+  document.querySelector('.wrap').innerHTML=`
+    <div class="stats">
+      <div class="stat"><b>${sarM(cost)}</b><span>تكلفة أوردرات</span></div>
+      <div class="stat"><b style="color:var(--green)">${sarM(paid)}</b><span>اللي دفعناه</span></div>
+      <div class="stat"><b style="color:var(--red)">${sarM(cost-paid)}</b><span>الباقي للمورد</span></div>
+    </div>
+    <div class="card noprint">
+      <div class="seg" id="kSeg">
+        <button data-k="payment" class="on">💵 دفعنا للمورد</button>
+        <button data-k="cost">🧾 تكلفة أوردر</button>
+      </div>
+      <div class="row mt">
+        <div class="field" style="margin:0"><input id="lAmt" inputmode="decimal" placeholder="المبلغ بالريال"></div>
+        <div class="field" style="margin:0"><input id="lNote" placeholder="ملاحظة"></div>
+      </div>
+      <button class="btn sm mt" id="lAdd">سجّلي</button>
+    </div>
+    <div class="card">
+      <div class="mb"><b>الحركات</b></div>
+      ${(rows||[]).map(r=>`
+        <div class="led">
+          <span class="a ${r.kind==='payment'?'in':'out'}">${r.kind==='payment'?'+':'−'}${sarM(r.amount_sar)}</span>
+          <span style="flex:1">${r.kind==='payment'?'دفعة للمورد':'تكلفة'}${r.note?' · '+esc(r.note):''}</span>
+          <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
+        </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
+    </div>`;
+  let kind='payment';
+  document.querySelectorAll('#kSeg button').forEach(b=>b.onclick=()=>{
+    kind=b.dataset.k;document.querySelectorAll('#kSeg button').forEach(x=>x.classList.toggle('on',x===b));
+  });
+  document.getElementById('lAdd').onclick=async()=>{
+    const a=+document.getElementById('lAmt').value||0;
+    if(a<=0){toast('اكتبي المبلغ الأول');return;}
+    await sb.from('supplier_ledger').insert({kind,amount_sar:a,note:document.getElementById('lNote').value.trim(),entry_date:cairoDay(new Date())});
+    toast('اتسجلت ✅');supplierScreen();
+  };
+}
+
+/* ===== settings ===== */
+function settingsScreen(){
+  shell('الإعدادات','الحسبة والأسعار',`
+    <div class="card">
+      <div class="field"><label>سعر الريال بالجنيه</label><input id="sRate" inputmode="decimal" value="${settings.rate}"></div>
+      <div class="field"><label>نسبة الربح (مارك أب) %</label><input id="sMark" inputmode="decimal" value="${settings.markup}"></div>
+      <div class="field"><label>سعر التوصيل الافتراضي (ج.م)</label><input id="sDlv" inputmode="decimal" value="${settings.dlvFee}"></div>
+      <div class="muted mb">أي قطعة أقل من ١٥ ر.س بيتضاف عليها ٣ ر.س قبل الحسبة. الحسبة بتتطبق على الأوردرات الجديدة بس.</div>
+      <button class="btn" id="sSave">💾 احفظي الإعدادات</button>
+    </div>
+    <div class="card">
+      <div class="mb"><b>المظهر</b></div>
+      <button class="btn ghost" id="th2">${getTheme()==='dark'?'☀️ وش فاتح':'🌙 وش غامق'}</button>
+    </div>
+    <div class="card">
+      <div class="muted mb">مسجلة دخول كـ <b>${esc(me.name)}</b></div>
+      <button class="btn line" id="out">🚪 خروج</button>
+    </div>`,'settings');
+  document.getElementById('th2').onclick=toggleTheme;
+  document.getElementById('sSave').onclick=async()=>{
+    const rate=+document.getElementById('sRate').value||16.5;
+    const mark=+document.getElementById('sMark').value||0;
+    const dlv=+document.getElementById('sDlv').value||0;
+    await sb.from('settings').update({value:String(rate)}).eq('key','sar_to_egp_rate');
+    await sb.from('settings').update({value:String(mark)}).eq('key','markup_percent');
+    await sb.from('settings').update({value:String(dlv)}).eq('key','default_delivery_fee');
+    settings={rate,markup:mark,dlvFee:dlv};
+    toast('الإعدادات اتحفظت ✅');
+  };
+  document.getElementById('out').onclick=async()=>{await sb.auth.signOut();me=null;location.hash='';route();};
+}
+
+/* ===== router ===== */
+async function route(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){loginScreen();return;}
+  if(!me){const em=session.user.email;me=USERS.find(u=>u.email===em)||{email:em,name:'شوجر ستور'};await loadSettings();}
+  const h=location.hash||'#/orders';
+  const m=h.match(/^#\/order\/(\d+)(\/invoice)?$/);
+  if(m){m[2]?invoiceScreen(m[1]):detailScreen(m[1]);return;}
+  if(h==='#/new')return newScreen();
+  if(h==='#/money')return moneyScreen();
+  if(h==='#/supplier')return supplierScreen();
+  if(h==='#/settings')return settingsScreen();
+  if(h==='#/import')return importScreen();
+  return ordersScreen();
+}
+window.addEventListener('hashchange',route);
+sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){me=null;route();}});
+route();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
