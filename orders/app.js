@@ -450,7 +450,7 @@ async function detailScreen(id){
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
       <div style="display:flex;align-items:center;gap:8px">
-        <b class="big" style="flex:1">${esc(o.customer_name)}</b>
+        <a href="#/customer/${encodeURIComponent(custKey(o))}" style="flex:1;text-decoration:none;color:inherit"><b class="big">${esc(o.customer_name)}</b><div class="muted" style="font-size:11.5px">📋 سجل العميلة</div></a>
         <span class="st ${STC[o.status]||''}">${o.status}</span>
       </div>
       <div class="muted">أوردر #${o.id} · ${fmtD(o.created_at)}${o.entered_by?' · سجّله '+esc(o.entered_by):''}${o.source&&o.source!=='app'?' · '+esc(o.source):''}</div>
@@ -1363,6 +1363,43 @@ async function bagSellerStatementScreen(id){
   };
 }
 
+/* ===== customer record ===== */
+function custKey(o){return o.customer_phone?('p'+String(o.customer_phone).replace(/\D/g,'')):('n'+normAr(o.customer_name));}
+async function customerScreen(key){
+  shell('سجل العميلة','كل أوردراتها وحسابها','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  const orders=await getOrdersAll();
+  const mine=orders.filter(o=>custKey(o)===key).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
+  if(!mine.length){document.querySelector('.wrap').innerHTML='<div class="empty">مفيش أوردرات للعميلة دي</div>';return;}
+  const name=mine[0].customer_name||'بدون اسم', phone=mine[0].customer_phone||'';
+  const tot=mine.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);a.items+=(o.ss_order_items||[]).length;return a;},{total:0,paid:0,rem:0,items:0});
+  const last=mine[0].created_at;
+  document.querySelector('.wrap').innerHTML=`
+    <div class="card">
+      <div class="h"><b class="big">${esc(name)}</b></div>
+      ${phone?`<div class="muted" style="direction:ltr;text-align:right">${esc(phone)}</div>`:''}
+      <div class="muted">آخر أوردر: ${fmtD(last)} · ${mine.length} أوردر</div>
+      ${phone?`<div class="row mt noprint">
+        <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" href="${waLink(phone,`أهلًا ${name} يا قمر 🌸\nمعاكي شوجر ستور 💕`)}">💬 واتساب</a>
+        <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" href="tel:${phone}">📞 اتصال</a>
+      </div>`:''}
+    </div>
+    <div class="stats">
+      <div class="stat"><b>${money(tot.total)}</b><span>إجمالي مشترياتها</span></div>
+      <div class="stat"><b style="color:var(--green)">${money(tot.paid)}</b><span>اتحصل</span></div>
+      <div class="stat"><b style="color:${tot.rem>0?'var(--red)':'var(--green)'}">${money(tot.rem)}</b><span>الباقي عليها</span></div>
+    </div>
+    <div class="card">
+      <div class="mb"><b>📦 أوردراتها (${mine.length})</b></div>
+      ${mine.map(o=>{const t=orderTotals(o);const its=(o.ss_order_items||[]).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join('، ');return `
+        <a href="#/order/${o.id}" style="text-decoration:none;color:inherit"><div class="led" style="align-items:flex-start">
+          <span style="flex:1"><b>#${o.id}</b> <span class="muted">${fmtD(o.created_at)}</span><br><span class="muted" style="font-size:12.5px">${esc(its||'')}</span></span>
+          <span class="st ${STC[o.status]||''}">${esc(o.status)}</span>
+          <span style="text-align:left;flex:none"><b>${money(t.total)}</b>${t.rem>0?`<br><span class="muted" style="color:var(--red);font-size:12px">باقي ${money(t.rem)}</span>`:''}</span>
+        </div></a>`;}).join('')}
+    </div>
+    <a class="btn ghost" href="#/orders" style="text-decoration:none;display:flex">رجوع للأوردرات</a>`;
+}
+
 /* ===== quick search ===== */
 const normAr=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064B-\u0652]/g,'').toLowerCase().trim();
 async function searchScreen(){
@@ -1603,6 +1640,8 @@ async function route(){
   if(h==='#/money')return moneyScreen();
   if(h==='#/calc')return calcScreen();
   if(h==='#/search')return searchScreen();
+  const cu=h.match(/^#\/customer\/(.+)$/);
+  if(cu)return customerScreen(decodeURIComponent(cu[1]));
   if(h==='#/home'||h==='#/'||h==='')return homeScreen();
   if(h==='#/supplier'||h==='#/sellers')return sellersScreen();
   const slS=h.match(/^#\/sellers\/(\d+)\/statement$/);
