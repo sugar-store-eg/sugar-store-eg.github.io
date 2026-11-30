@@ -573,33 +573,106 @@ async function invoiceScreen(id){
 }
 
 /* ===== bags (الباجات) ===== */
+let bagPick=new Set();
 async function bagsScreen(){
-  shell('الباجات','قسّمي شحنات شي إن على باجات','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  bagPick=new Set([...bagPick]);
+  shell('الباجات','علّمي على الأوردرات واعملي باج','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
   await loadBags();
-  const {data:orders}=await sb.from('ss_orders').select('id,bag_id,status,delivery_fee,paid_egp,ss_order_items(price_egp,qty)').neq('status','ملغي');
-  const agg={};
-  (orders||[]).forEach(o=>{if(!o.bag_id)return;const a=agg[o.bag_id]=agg[o.bag_id]||{n:0,total:0,paid:0};a.n++;const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;});
+  const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي').order('created_at',{ascending:true});
+  const all=orders||[];
+  const pending=all.filter(o=>o.status==='جديد');
+  const ordered=all.filter(o=>o.status!=='جديد');
+  const photoMap={};
+  for(const o of all){const u=await signedPhotos((o.photos||[]).slice(0,1));photoMap[o.id]=u[0]||null;}
+  const ordRow=o=>{
+    const t=orderTotals(o);
+    const itms=(o.ss_order_items||[]).map(i=>esc(i.description||'قطعة')+(+i.qty>1?' ×'+i.qty:'')).join('، ');
+    return {t,itms,ph:photoMap[o.id]};
+  };
   document.querySelector('.wrap').innerHTML=`
-    ${BAGS.map(b=>{const a=agg[b.id]||{n:0,total:0,paid:0};return `
-      <a class="card ocard" href="#/bags/${b.id}" style="text-decoration:none;color:inherit;display:block">
-        <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
-        <div class="muted">${b.confirm_date?'اتأكد: '+fmtD(b.confirm_date):'لسه ماتأكدش'}</div>
-        <div class="nums"><span>${a.n} ${a.n===1?'أوردر':'أوردرات'}</span><span>الإجمالي <b>${money(a.total)}</b></span><span>الباقي <b style="color:${a.total-a.paid>0?'var(--red)':'var(--green)'}">${money(a.total-a.paid)}</b></span></div>
-      </a>`;}).join('')||'<div class="empty"><span class="ic">👜</span>مفيش باجات لسه — اعملي أول باج تحت</div>'}
-    <div class="card noprint">
-      <div class="mb"><b>➕ باج جديد</b></div>
+    <div class="card noprint" style="border-color:var(--pink)">
+      <div class="mb"><b>✅ اعملي باج بالمختار</b></div>
       <div class="row">
         <div class="field" style="margin:0"><input id="bName" placeholder="اسم الباج (مثال: باج ٧ أكتوبر)"></div>
         <div class="field" style="margin:0"><input id="bDate" type="date" title="تاريخ التأكيد"></div>
       </div>
-      <button class="btn sm mt" id="bAdd">سجّلي الباج</button>
+      <button class="btn sm mt" id="bMake">📦 انقلي المختار للباج (<span id="bCount">0</span>)</button>
     </div>
-    <a class="btn ghost" href="#/orders" style="text-decoration:none;display:flex">رجوع للأوردرات</a>`;
-  document.getElementById('bAdd').onclick=async()=>{
+    <div class="mb mt"><b>📝 لسه مااتطلبش من شي إن (${pending.length})</b></div>
+    ${pending.length?pending.map(o=>{const r=ordRow(o);return `
+      <div class="card ocard pickrow" data-id="${o.id}" style="cursor:pointer;display:flex;align-items:center;gap:10px">
+        <input type="checkbox" class="pick" data-id="${o.id}" ${bagPick.has(o.id)?'checked':''} style="width:24px;height:24px;accent-color:#d6336c;flex:none">
+        ${r.ph?`<img src="${r.ph}" style="width:48px;height:48px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
+        <div style="flex:1;min-width:0">
+          <div class="h"><b>${esc(o.customer_name)}</b>${o.bag_id&&bagById(o.bag_id)?`<span class="muted" style="font-size:12px">👜 ${esc(bagById(o.bag_id).name)}</span>`:''}</div>
+          <div class="muted" style="font-size:12.5px">${r.itms||'—'}</div>
+          <div class="muted" style="font-size:12.5px">${o.customer_phone?esc(o.customer_phone)+' · ':''}${money(r.t.total)}</div>
+        </div>
+      </div>`;}).join(''):'<div class="empty"><span class="ic">✅</span>كل الأوردرات اتطلبت — مفيش حاجة مستنية</div>'}
+    <div class="mb mt"><b>🛍 اتطلبت من شي إن</b></div>
+    ${BAGS.map(b=>{
+      const bo=ordered.filter(o=>+o.bag_id===b.id);
+      if(!bo.length)return '';
+      let bt=0,bp=0;bo.forEach(o=>{const t=orderTotals(o);bt+=t.total;bp+=t.paid;});
+      return `
+      <a class="card ocard" href="#/bags/${b.id}" style="text-decoration:none;color:inherit;display:block;border-color:var(--pink)">
+        <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
+        <div class="muted">${b.confirm_date?'اتأكد: '+fmtD(b.confirm_date)+' · ':''}${bo.length} ${bo.length===1?'أوردر':'أوردرات'} · الباقي <b style="color:${bt-bp>0?'var(--red)':'var(--green)'}">${money(bt-bp)}</b></div>
+      </a>
+      ${bo.map(o=>{const r=ordRow(o);return `
+      <div class="card" style="margin-top:-6px">
+        <a href="#/order/${o.id}" style="text-decoration:none;color:inherit;display:flex;align-items:center;gap:10px">
+          ${r.ph?`<img src="${r.ph}" style="width:48px;height:48px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
+          <div style="flex:1;min-width:0">
+            <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
+            <div class="muted" style="font-size:12.5px">${r.itms||'—'}</div>
+            <div class="muted" style="font-size:12.5px">${o.customer_phone?esc(o.customer_phone)+' · ':''}${money(r.t.total)}${r.t.rem>0?` · الباقي <b style="color:var(--red)">${money(r.t.rem)}</b>`:' · ✅ خالص'}</div>
+          </div>
+        </a>
+        ${o.customer_phone?`<div class="row mt noprint">
+          <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} 🌸\nطلبك من شوجر ستور وصل 🎉\nهنكلمك للتسليم قريب 💕`)}">📦 الأوردر وصل</a>
+          ${r.t.rem>0?`<a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(r.t.rem)}\nوشكرًا ليكي دايمًا`)}">💰 الباقي (${money(r.t.rem)})</a>`:''}
+        </div>`:''}
+      </div>`;}).join('')}`;}).join('')}
+    ${(()=>{const ub=ordered.filter(o=>!o.bag_id||!bagById(o.bag_id));
+      if(!ub.length)return '';
+      return `<div class="card ocard" style="border-style:dashed"><b>🛍 من غير باج (${ub.length})</b></div>`+ub.map(o=>{const r=ordRow(o);return `
+      <div class="card" style="margin-top:-6px">
+        <a href="#/order/${o.id}" style="text-decoration:none;color:inherit;display:flex;align-items:center;gap:10px">
+          ${r.ph?`<img src="${r.ph}" style="width:48px;height:48px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
+          <div style="flex:1;min-width:0">
+            <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
+            <div class="muted" style="font-size:12.5px">${r.itms||'—'}</div>
+            <div class="muted" style="font-size:12.5px">${o.customer_phone?esc(o.customer_phone)+' · ':''}${money(r.t.total)}</div>
+          </div>
+        </a>
+      </div>`;}).join('');})()||''}
+    ${!BAGS.some(b=>ordered.some(o=>+o.bag_id===b.id))&&!ordered.filter(o=>!o.bag_id).length?'<div class="empty"><span class="ic">🛍</span>لسه مفيش حاجة اتطلبت</div>':''}`;
+  const updCount=()=>{document.getElementById('bCount').textContent=bagPick.size;};
+  updCount();
+  document.querySelectorAll('.pickrow').forEach(row=>{
+    row.onclick=e=>{
+      if(e.target.tagName==='A')return;
+      const id=+row.dataset.id;
+      const cb=row.querySelector('.pick');
+      if(e.target!==cb)cb.checked=!cb.checked;
+      cb.checked?bagPick.add(id):bagPick.delete(id);
+      updCount();
+    };
+  });
+  document.getElementById('bMake').onclick=async()=>{
     const name=document.getElementById('bName').value.trim();
     if(!name){toast('اكتبي اسم الباج الأول');return;}
-    const {data:nb}=await sb.from('ss_bags').insert({name,confirm_date:document.getElementById('bDate').value||null,status:document.getElementById('bDate').value?'اتأكد':'مفتوح'}).select().single();
-    toast('الباج اتسجل ✅');
+    if(!bagPick.size){toast('علّمي على أوردر واحد على الأقل');return;}
+    const btn=document.getElementById('bMake');btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+    const dt=document.getElementById('bDate').value;
+    const {data:nb,error}=await sb.from('ss_bags').insert({name,confirm_date:dt||null,status:dt?'اتأكد':'مفتوح'}).select().single();
+    if(error){toast('حصلت مشكلة، حاولي تاني');btn.disabled=false;btn.innerHTML='📦 انقلي المختار للباج';return;}
+    for(const oid of bagPick){
+      await sb.from('ss_orders').update({bag_id:nb.id,status:'اتطلب من شي إن'}).eq('id',oid);
+    }
+    bagPick=new Set();
+    toast('الباج اتعمل والأوردرات اتنقلت ✅');
     location.hash='#/bags/'+nb.id;
   };
 }
