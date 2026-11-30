@@ -598,6 +598,7 @@ async function bagsScreen(){
         <div class="field" style="margin:0"><label style="font-size:11.5px">تاريخ التأكيد</label><input id="bDate" type="date"></div>
       </div>
       <button class="btn sm mt" id="bMake">📦 انقلي المختار للباج (<span id="bCount">0</span>)</button>
+      <button class="btn line sm mt" id="bMakeEmpty">➕ اعملي باج فاضي (من غير أوردرات)</button>
     </div>
     <div class="mb mt"><b>📝 لسه مااتطلبش من شي إن (${pending.length})</b></div>
     ${pending.length?pending.map(o=>{const t=orderTotals(o);
@@ -611,6 +612,10 @@ async function bagsScreen(){
           <div class="muted" style="font-size:12.5px">${itms||'—'}</div>
           <div class="muted" style="font-size:12.5px">${o.customer_phone?esc(o.customer_phone)+' · ':''}${money(t.total)}</div>
         </div>
+        <select class="bagrowpick" data-id="${o.id}" style="flex:none;width:104px;font-size:12px;padding:6px 4px" onclick="event.stopPropagation()">
+          <option value="">👜 باج...</option>
+          ${BAGS.map(b=>`<option value="${b.id}" ${+o.bag_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}
+        </select>
       </div>`;}).join(''):'<div class="empty"><span class="ic">✅</span>كل الأوردرات اتطلبت — مفيش حاجة مستنية</div>'}
     <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
     ${BAGS.length?`<div class="baggrid">${BAGS.map(b=>{
@@ -639,7 +644,7 @@ async function bagsScreen(){
   updCount();
   document.querySelectorAll('.pickrow').forEach(row=>{
     row.onclick=e=>{
-      if(e.target.tagName==='A')return;
+      if(e.target.tagName==='A'||e.target.closest('select'))return;
       const id=+row.dataset.id;
       const cb=row.querySelector('.pick');
       if(e.target!==cb)cb.checked=!cb.checked;
@@ -647,6 +652,25 @@ async function bagsScreen(){
       updCount();
     };
   });
+  document.querySelectorAll('.bagrowpick').forEach(sel=>{
+    sel.onchange=async()=>{
+      const oid=+sel.dataset.id,v=sel.value;
+      sel.disabled=true;
+      await sb.from('ss_orders').update(v?{bag_id:+v,status:'اتطلب من شي إن'}:{bag_id:null}).eq('id',oid);
+      toast(v?'الأوردر اتحط في الباج ✅':'اتشال من الباج');
+      bagsScreen();
+    };
+  });
+  document.getElementById('bMakeEmpty').onclick=async()=>{
+    const name=document.getElementById('bName').value.trim();
+    if(!name){toast('اكتبي اسم الباج الأول');return;}
+    const btn=document.getElementById('bMakeEmpty');btn.disabled=true;
+    const dt=document.getElementById('bDate').value;
+    const {error}=await sb.from('ss_bags').insert({name,confirm_date:dt||null,status:dt?'اتأكد':'مفتوح'});
+    btn.disabled=false;
+    if(error){toast('حصلت مشكلة، حاولي تاني');return;}
+    toast('الباج اتعمل ✅');bagsScreen();
+  };
   document.getElementById('bMake').onclick=async()=>{
     const name=document.getElementById('bName').value.trim();
     if(!name){toast('اكتبي اسم الباج الأول');return;}
@@ -1188,7 +1212,7 @@ async function photoSheetScreen(id){
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
   await loadSellers();
   const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').order('customer_name');
-  const bo=(orders||[]).filter(o=>(o.bag_ids||[]).includes(id));
+  const bo=(orders||[]).filter(o=>+o.bag_id===+id);
   const cards=[];
   for(const o of bo){
     const urls=await signedPhotos(o);
