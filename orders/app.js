@@ -680,7 +680,7 @@ async function bagsScreen(){
         <span class="muted">قيمة الباج: ${money(btt.value)}</span>
         <div class="prog"><i style="width:${btt.pct}%"></i></div>
         ${btt.rem>0?`<span style="font-size:11.5px;color:var(--red)">متبقي تحصيل: ${money(btt.rem)} (${btt.pct}%)</span>`:`<span style="font-size:11.5px;color:var(--green)">✅ اتحصل بالكامل</span>`}
-        ${st||sp?`<span style="font-size:11.5px;color:${st-sp>0?'var(--red)':'var(--green)'}">💸 للسيلر: ${money(st-sp)}</span>`:''}
+        ${st-sp<0?`<span style="font-size:11.5px;color:var(--green)">💸 دفعت للسيلر: ${money(sp)}</span>`:(st||sp)?`<span style="font-size:11.5px;color:${st-sp>0?'var(--red)':'var(--green)'}">💸 للسيلر: ${money(st-sp)}</span>`:''}
       </a>`;}).join('')}</div>`:'<div class="empty"><span class="ic">👜</span>مفيش باجات لسه — علّمي على أوردرات فوق واعملي أول باج</div>'}
     ${(()=>{const ub=ordered.filter(o=>!o.bag_id||!bagById(o.bag_id));
       if(!ub.length)return '';
