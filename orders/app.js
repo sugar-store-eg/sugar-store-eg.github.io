@@ -17,10 +17,10 @@ const BAGSTC={'مفتوح':'st-جديد','اتأكد':'st-وصل','وصل':'st-�
 const PAYMETHODS=['كاش','فودافون كاش','اتصالات كاش','إنستاباي'];
 const methodOpts=v=>PAYMETHODS.map(m=>`<option ${m===v?'selected':''}>${m}</option>`).join('');
 let BAGS=[];
-async function loadBags(){const {data}=await sb.from('ss_bags').select('*').order('created_at',{ascending:false});BAGS=data||[];return BAGS;}
+async function loadBags(){BAGS=await dq('bags',async()=>{const {data}=await sb.from('ss_bags').select('*').order('created_at',{ascending:false});return data||[];});return BAGS;}
 const bagById=id=>BAGS.find(b=>b.id===+id);
 let SELLERS=[];
-async function loadSellers(){const {data}=await sb.from('ss_sellers').select('*').order('name');SELLERS=data||[];return SELLERS;}
+async function loadSellers(){SELLERS=await dq('sellers',async()=>{const {data}=await sb.from('ss_sellers').select('*').order('name');return data||[];});return SELLERS;}
 const sellerById=id=>SELLERS.find(x=>x.id===+id);
 const STC={'جديد':'st-جديد','اتطلب من شي إن':'st-اتطلب','وصل':'st-وصل','اتسلم':'st-اتسلم','ملغي':'st-ملغي'};
 const USERS=[{email:'zeinab@sugarstore.app',name:'زينب',ic:'👩🏻'},{email:'mohamed@sugarstore.app',name:'محمد',ic:'🧔🏻'}];
@@ -48,14 +48,29 @@ function orderTotals(o){
   return {items,total,paid:+o.paid_egp||0,rem:total-(+o.paid_egp||0),cost,profit:items-cost};
 }
 async function signedPhotos(paths){
-  const out=[];
-  for(const p of (paths||[])){
-    if(photoCache[p]){out.push(photoCache[p]);continue;}
+  const out=await Promise.all((paths||[]).map(async p=>{
+    if(photoCache[p])return photoCache[p];
     const {data}=await sb.storage.from('order-photos').createSignedUrl(p,3600);
-    if(data?.signedUrl){photoCache[p]=data.signedUrl;out.push(data.signedUrl);}
-  }
-  return out;
+    if(data?.signedUrl){photoCache[p]=data.signedUrl;return data.signedUrl;}
+    return null;
+  }));
+  return out.filter(Boolean);
 }
+
+/* ===== data cache (45s, busted on every write) ===== */
+const DC={};
+function dqBust(){Object.keys(DC).forEach(k=>delete DC[k]);}
+async function dq(key,fn,ttl=45){
+  const e=DC[key];
+  if(e&&(Date.now()-e.t)<ttl*1000)return e.v;
+  const v=await fn();DC[key]={t:Date.now(),v};return v;
+}
+const getOrders=()=>dq('orders',async()=>{const {data}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي').order('created_at',{ascending:false});return data||[];});
+const getOrdersAll=()=>dq('ordersAll',async()=>{const {data}=await sb.from('ss_orders').select('*,ss_order_items(*)').order('created_at',{ascending:false});return data||[];});
+const getPayments=()=>dq('pays',async()=>{const {data}=await sb.from('ss_payments').select('*');return data||[];});
+const getSupLedger=()=>dq('supLed',async()=>{const {data}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});return data||[];});
+const getTraders=()=>dq('traders',async()=>{const {data}=await sb.from('ss_traders').select('*').order('name');return data||[];});
+const getTraderLedger=()=>dq('traderLed',async()=>{const {data}=await sb.from('ss_trader_ledger').select('*');return data||[];});
 
 /* network helpers: timeout wrapper + photo compression + direct upload */
 function withTimeout(p,ms,label){
@@ -151,9 +166,8 @@ function loginScreen(picked){
 let listFilter='الكل', listQ='';
 async function ordersScreen(){
   shell('الأوردرات','كل طلبات العملا',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
-  const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').order('created_at',{ascending:false});
+  const [orders]=await Promise.all([getOrdersAll(),loadBags()]);
   const {data:formNew}=await sb.from('orders').select('id').eq('status','جديد');
-  await loadBags();
   const counts={'الكل':(orders||[]).length};
   STATUSES.concat(['ملغي']).forEach(s=>counts[s]=(orders||[]).filter(o=>o.status===s).length);
   const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
@@ -200,10 +214,13 @@ async function importScreen(){
       customer_name:o.customer_name||'بدون اسم',customer_phone:o.customer_phone,
       delivery:o.shipping?'توصيل':'استلام',paid_egp:o.paid_egp||0,notes:o.notes,
       link:o.shein_link,photos:o.photos||[],entered_by:me.name,source:'الفورم'}).select().single();
+    dqBust();
     if(error){toast('حصلت مشكلة، حاولي تاني');b.disabled=false;b.textContent='➕ ضيفيها للأوردرات';return;}
     if(o.product||o.size_color||egp!=null)
       await sb.from('ss_order_items').insert({order_id:nw.id,description:o.product,size:o.size_color,qty:1,price_egp:egp||0});
+      dqBust();
     await sb.from('orders').update({status:'مستلم'}).eq('id',o.id);
+    dqBust();
     toast('اتضافت ✅');importScreen();
   });
 }
@@ -370,6 +387,7 @@ async function newScreen(){
         photos:photos.paths||[],entered_by:me.name,client_token:draftToken,bag_id:+f.bag_id.value||null};
       try{
         const {data:o2,error}=await withTimeout(sb.from('ss_orders').insert(payload).select().single(),30000,'order');
+        dqBust();
         if(error)throw error;
         ord=o2;
       }catch(err){
@@ -384,11 +402,13 @@ async function newScreen(){
             await withTimeout(sb.from('ss_order_items').insert(items.map(it=>({
               order_id:ord.id,description:it.description,size:it.size,qty:+it.qty||1,
               price_egp:+it.price_egp||null,cost_egp:+it.cost_egp||null}))),30000,'items');
+            dqBust();
         }
         if((+f.paid_egp.value||0)>0){
           const {data:ps}=await sb.from('ss_payments').select('id').eq('order_id',ord.id);
           if(!ps||!ps.length)
             await withTimeout(sb.from('ss_payments').insert({order_id:ord.id,amount:+f.paid_egp.value,method:'عربون',note:'عربون الحجز'}),30000,'pay');
+            dqBust();
         }
       }catch(e2){
         toast('الأوردر اتحفظ، بس في تفاصيل محتاجة مراجعة');
@@ -408,10 +428,10 @@ async function newScreen(){
 /* ===== order detail ===== */
 async function detailScreen(id){
   shell('تفاصيل الأوردر','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  const {data:o}=await sb.from('ss_orders').select('*,ss_order_items(*)').eq('id',id).single();
+  const [oList,paysAll]=await Promise.all([getOrdersAll(),getPayments(),loadBags()]);
+  const o=oList.find(x=>+x.id===+id);
   if(!o){document.querySelector('.wrap').innerHTML='<div class="empty">الأوردر مش موجود</div>';return;}
-  const {data:pays}=await sb.from('ss_payments').select('*').eq('order_id',id).order('created_at',{ascending:false});
-  await loadBags();
+  const pays=paysAll.filter(p=>+p.order_id===+id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
   const oBag=o.bag_id?bagById(o.bag_id):null;
   const t=orderTotals(o);
   const photos=await signedPhotos(o.photos);
@@ -488,26 +508,32 @@ async function detailScreen(id){
   document.getElementById('bagSave').onclick=async()=>{
     const v=document.getElementById('bagSel').value;
     await sb.from('ss_orders').update({bag_id:+v||null}).eq('id',id);
+    dqBust();
     toast('الباج اتحفظ ✅');detailScreen(id);
   };
   document.querySelectorAll('.steps button').forEach(b=>b.onclick=async()=>{
     await sb.from('ss_orders').update({status:b.dataset.s}).eq('id',id);
+    dqBust();
     toast('الحالة اتغيرت ✅');detailScreen(id);
   });
   document.getElementById('cancel')?.addEventListener('click',async()=>{
     if(!confirm('متأكدة إنك عايزة تلغي الأوردر ده؟'))return;
     await sb.from('ss_orders').update({status:'ملغي'}).eq('id',id);detailScreen(id);
+    dqBust();
   });
   document.getElementById('addPay').onclick=async()=>{
     const a=+document.getElementById('payAmt').value||0;
     if(a<=0){toast('اكتبي المبلغ الأول');return;}
     await sb.from('ss_payments').insert({order_id:+id,amount:a,method:'دفعة',note:document.getElementById('payNote').value.trim()});
+    dqBust();
     await sb.from('ss_orders').update({paid_egp:t.paid+a}).eq('id',id);
+    dqBust();
     toast('الدفعة اتسجلت ✅');detailScreen(id);
   };
   document.getElementById('del').onclick=async()=>{
     if(!confirm('هيمسح الأوردر نهائي. متأكدة؟'))return;
     await sb.from('ss_orders').delete().eq('id',id);
+    dqBust();
     toast('اتمسح');location.hash='#/orders';
   };
 }
@@ -515,7 +541,7 @@ async function detailScreen(id){
 /* ===== invoice ===== */
 async function invoiceScreen(id){
   shell('الفاتورة','جاهزة تتبعت للعميل','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  const {data:o}=await sb.from('ss_orders').select('*,ss_order_items(*)').eq('id',id).single();
+  const o=(await getOrdersAll()).find(x=>+x.id===+id);
   if(!o){document.querySelector('.wrap').innerHTML='<div class="empty">الأوردر مش موجود</div>';return;}
   const t=orderTotals(o);
   const invPhotos=await signedPhotos(o.photos);
@@ -585,9 +611,8 @@ let bagPick=new Set();
 async function bagsScreen(){
   bagPick=new Set([...bagPick]);
   shell('الباجات','علّمي على الأوردرات واعملي باج','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  await Promise.all([loadBags(),loadSellers()]);
-  const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي').order('created_at',{ascending:true});
-  const {data:supLed}=await sb.from('supplier_ledger').select('bag_id,amount_egp').eq('kind','paid').not('bag_id','is',null);
+  const [orders,supLedAll]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers()]);
+  const supLed=supLedAll.filter(r=>r.kind==='paid'&&r.bag_id!=null);
   const bagSupPaid={};
   (supLed||[]).forEach(r=>{bagSupPaid[r.bag_id]=(bagSupPaid[r.bag_id]||0)+(+r.amount_egp||0);});
   const all=orders||[];
@@ -662,6 +687,7 @@ async function bagsScreen(){
       const oid=+sel.dataset.id,v=sel.value;
       sel.disabled=true;
       await sb.from('ss_orders').update(v?{bag_id:+v,status:'اتطلب من شي إن'}:{bag_id:null}).eq('id',oid);
+      dqBust();
       toast(v?'الأوردر اتحط في الباج ✅':'اتشال من الباج');
       bagsScreen();
     };
@@ -672,6 +698,7 @@ async function bagsScreen(){
     const btn=document.getElementById('bMakeEmpty');btn.disabled=true;
     const dt=document.getElementById('bDate').value;
     const {error}=await sb.from('ss_bags').insert({name,confirm_date:dt||null,status:dt?'اتأكد':'مفتوح'});
+    dqBust();
     btn.disabled=false;
     if(error){toast('حصلت مشكلة، حاولي تاني');return;}
     toast('الباج اتعمل ✅');bagsScreen();
@@ -683,9 +710,11 @@ async function bagsScreen(){
     const btn=document.getElementById('bMake');btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
     const dt=document.getElementById('bDate').value;
     const {data:nb,error}=await sb.from('ss_bags').insert({name,confirm_date:dt||null,status:dt?'اتأكد':'مفتوح'}).select().single();
+    dqBust();
     if(error){toast('حصلت مشكلة، حاولي تاني');btn.disabled=false;btn.innerHTML='📦 انقلي المختار للباج';return;}
     for(const oid of bagPick){
       await sb.from('ss_orders').update({bag_id:nb.id,status:'اتطلب من شي إن'}).eq('id',oid);
+      dqBust();
     }
     bagPick=new Set();
     toast('الباج اتعمل والأوردرات اتنقلت ✅');
@@ -695,18 +724,16 @@ async function bagsScreen(){
 
 async function bagDetail(id){
   shell('الباج','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  const {data:b}=await sb.from('ss_bags').select('*').eq('id',id).single();
+  const [,,ordersAll,supAll]=await Promise.all([loadBags(),loadSellers(),getOrders(),getSupLedger()]);
+  const b=bagById(id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
-  await loadSellers();
-  const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').eq('bag_id',id).order('created_at',{ascending:true});
-  const list=(orders||[]).filter(o=>o.status!=='ملغي');
+  const list=ordersAll.filter(o=>+o.bag_id===+id).sort((a,c)=>String(a.created_at).localeCompare(String(c.created_at)));
   let tTotal=0,tPaid=0,supSuggest=0;
   list.forEach(o=>{const t=orderTotals(o);tTotal+=t.total;tPaid+=t.paid;supSuggest+=t.cost;});
-  const {data:supRowsAll}=await sb.from('supplier_ledger').select('*').eq('bag_id',id).eq('kind',"paid").order('created_at',{ascending:false});
-  const supRows=supRowsAll||[];
+  const supRows=supAll.filter(r=>+r.bag_id===+id&&r.kind==='paid').sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
   const supPaid=supRows.reduce((a,r)=>a+(+r.amount_egp||0),0);
   const photoMap={};
-  for(const o of list){photoMap[o.id]=await signedPhotos(o.photos);}
+  await Promise.all(list.map(async o=>{photoMap[o.id]=await signedPhotos(o.photos);}));
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
       <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
@@ -769,22 +796,26 @@ async function bagDetail(id){
     <a class="btn ghost" href="#/bags" style="text-decoration:none;display:flex">رجوع للباجات</a>`;
   document.querySelectorAll('#bSeg button').forEach(x=>x.onclick=async()=>{
     await sb.from('ss_bags').update({status:x.dataset.s}).eq('id',id);
+    dqBust();
     toast('حالة الباج اتغيرت ✅');bagDetail(id);
   });
   document.getElementById('bagSellerSave').onclick=async()=>{
     const v=document.getElementById('bagSeller').value;
     await sb.from('ss_bags').update({seller_id:+v||null}).eq('id',id);
+    dqBust();
     toast('السيلر اتحفظ ✅');bagDetail(id);
   };
   document.getElementById('supTotSave').onclick=async()=>{
     const v=document.getElementById('supTot').value.trim();
     await sb.from('ss_bags').update({supplier_total:v===''?null:+v}).eq('id',id);
+    dqBust();
     toast('المستحق للسيلر اتحفظ ✅');bagDetail(id);
   };
   document.getElementById('supPayAdd').onclick=async()=>{
     const a=+document.getElementById('supPayAmt').value||0;
     if(a<=0){toast('اكتبي المبلغ الأول');return;}
     await sb.from('supplier_ledger').insert({kind:'paid',amount_egp:a,note:document.getElementById('supPayNote').value.trim(),method:document.getElementById('supPayMethod').value,bag_id:id,seller_id:b.seller_id||null,entry_date:cairoDay(new Date())});
+    dqBust();
     toast('الدفعة اتسجلت ✅');bagDetail(id);
   };
 }
@@ -792,7 +823,7 @@ async function bagDetail(id){
 /* ===== money ===== */
 async function moneyScreen(){
   shell('الفلوس','مين لسه عليه فلوس','<div class="center" style="padding:40px"><span class="spin"></span></div>','money');
-  const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي').order('created_at',{ascending:false});
+  const orders=await getOrders();
   const owing=(orders||[]).map(o=>({o,t:orderTotals(o)})).filter(x=>x.t.rem>0);
   const totRem=owing.reduce((a,x)=>a+x.t.rem,0);
   const totPaid=(orders||[]).reduce((a,o)=>a+orderTotals(o).paid,0);
@@ -816,8 +847,7 @@ async function moneyScreen(){
 /* ===== supplier ===== */
 async function sellersScreen(){
   shell('حسابات السيلر','كل سيلر وباقي عليه','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  await Promise.all([loadBags(),loadSellers()]);
-  const {data:rows}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});
+  const [,,rows]=await Promise.all([loadBags(),loadSellers(),getSupLedger()]);
   const totFor=sid=>{
     const owed=(rows||[]).filter(r=>r.kind==='owed'&&String(r.seller_id)===String(sid)).reduce((a,r)=>a+(+r.amount_egp||0),0)
       +BAGS.filter(b=>String(b.seller_id)===String(sid)).reduce((a,b)=>a+(+b.supplier_total||0),0);
@@ -859,16 +889,16 @@ async function sellersScreen(){
     const name=document.getElementById('sName').value.trim();
     if(!name){toast('اكتبي اسم السيلر الأول');return;}
     await sb.from('ss_sellers').insert({name,phone:document.getElementById('sPhone').value.trim()||null});
+    dqBust();
     toast('السيلر اتسجل ✅');sellersScreen();
   };
 }
 
 async function sellerDetail(sid){
   shell('حساب السيلر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  await Promise.all([loadBags(),loadSellers()]);
+  const [,,rows]=await Promise.all([loadBags(),loadSellers(),getSupLedger()]);
   const seller=sid?sellerById(sid):null;
   if(sid&&!seller){document.querySelector('.wrap').innerHTML='<div class="empty">السيلر مش موجود</div>';return;}
-  const {data:rows}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});
   const mine=(rows||[]).filter(r=>sid?String(r.seller_id)===String(sid):!r.seller_id);
   const myBags=BAGS.filter(b=>sid?String(b.seller_id)===String(sid):!b.seller_id);
   const bagPaid=bid=>mine.filter(r=>r.kind==='paid'&&+r.bag_id===+bid).reduce((a,r)=>a+(+r.amount_egp||0),0);
@@ -925,6 +955,7 @@ async function sellerDetail(sid){
     const name=document.getElementById('sName').value.trim();
     if(!name){toast('اكتبي الاسم الأول');return;}
     await sb.from('ss_sellers').update({name,phone:document.getElementById('sPhone').value.trim()||null}).eq('id',sid);
+    dqBust();
     toast('اتحفظ ✅');sellerDetail(sid);
   };
   let kind='paid';
@@ -936,16 +967,16 @@ async function sellerDetail(sid){
     const a=+document.getElementById('lAmt').value||0;
     if(a<=0){toast('اكتبي المبلغ الأول');return;}
     await sb.from('supplier_ledger').insert({kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),method:kind==='paid'?document.getElementById('lMethod').value:null,seller_id:sid||null,entry_date:cairoDay(new Date())});
+    dqBust();
     toast('اتسجلت ✅');sellerDetail(sid);
   };
 }
 
 async function sellerStatementScreen(sid){
   shell('كشف حساب سيلر','جاهز يتبعت','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  await Promise.all([loadBags(),loadSellers()]);
+  const [,,rows]=await Promise.all([loadBags(),loadSellers(),getSupLedger()]);
   const seller=sid?sellerById(sid):null;
   if(sid&&!seller){document.querySelector('.wrap').innerHTML='<div class="empty">السيلر مش موجود</div>';return;}
-  const {data:rows}=await sb.from('supplier_ledger').select('*');
   const mine=(rows||[]).filter(r=>sid?String(r.seller_id)===String(sid):!r.seller_id);
   const myBags=BAGS.filter(b=>sid?String(b.seller_id)===String(sid):!b.seller_id);
   const bagPaid=bid=>mine.filter(r=>r.kind==='paid'&&+r.bag_id===+bid).reduce((a,r)=>a+(+r.amount_egp||0),0);
@@ -997,8 +1028,7 @@ async function sellerStatementScreen(sid){
 /* ===== traders (تجار الجملة) ===== *//* ===== traders (تجار الجملة) ===== */
 async function tradersScreen(){
   shell('تجار الجملة','حسابات التجار اللي بياخدوا مننا','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  const {data:trs}=await sb.from('ss_traders').select('*').order('name');
-  const {data:rows}=await sb.from('ss_trader_ledger').select('*');
+  const [trs,rows]=await Promise.all([getTraders(),getTraderLedger()]);
   const agg={};
   (rows||[]).forEach(r=>{
     agg[r.trader_id]=agg[r.trader_id]||{took:0,paid:0};
@@ -1024,15 +1054,16 @@ async function tradersScreen(){
     const name=document.getElementById('sName').value.trim();
     if(!name){toast('اكتبي اسم التاجر الأول');return;}
     await sb.from('ss_traders').insert({name,phone:document.getElementById('sPhone').value.trim()||null});
+    dqBust();
     toast('اتسجل ✅');tradersScreen();
   };
 }
 
 async function traderDetail(id){
   shell('حساب التاجر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  const {data:p}=await sb.from('ss_traders').select('*').eq('id',id).single();
+  const p=(await getTraders()).find(x=>+x.id===+id);
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
-  const {data:rows}=await sb.from('ss_trader_ledger').select('*').eq('trader_id',id).order('created_at',{ascending:false});
+  const rows=(await getTraderLedger()).filter(r=>+r.trader_id===+id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
   const took=(rows||[]).filter(r=>r.kind==='sale').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
   document.querySelector('.wrap').innerHTML=`
@@ -1097,6 +1128,7 @@ async function traderDetail(id){
     }
     if(a<=0){toast(kind==='sale'?'دخّلي القطع أو المبلغ الأول':'اكتبي المبلغ الأول');return;}
     await sb.from('ss_trader_ledger').insert({trader_id:id,kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),items,entry_date:cairoDay(new Date())});
+    dqBust();
     toast('اتسجلت ✅');traderDetail(id);
   };
 }
@@ -1132,7 +1164,7 @@ function invShare(invId,fileBase,phone,txt){
 
 async function traderInvoiceScreen(tid,lid){
   shell('فاتورة جملة','جاهزة تتبعت للتاجر','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  const {data:p}=await sb.from('ss_traders').select('*').eq('id',tid).single();
+  const p=(await getTraders()).find(x=>+x.id===+tid);
   const {data:r}=await sb.from('ss_trader_ledger').select('*').eq('id',lid).single();
   if(!p||!r){document.querySelector('.wrap').innerHTML='<div class="empty">الفاتورة مش موجودة</div>';return;}
   const items=Array.isArray(r.items)&&r.items.length?r.items:[{desc:r.note||'بضاعة',qty:1,price:+r.amount_egp||0}];
@@ -1169,9 +1201,9 @@ async function traderInvoiceScreen(tid,lid){
 
 async function traderStatementScreen(tid){
   shell('كشف حساب','جاهز يتبعت للتاجر','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  const {data:p}=await sb.from('ss_traders').select('*').eq('id',tid).single();
+  const p=(await getTraders()).find(x=>+x.id===+tid);
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
-  const {data:rows}=await sb.from('ss_trader_ledger').select('*').eq('trader_id',tid).order('created_at',{ascending:true});
+  const rows=(await getTraderLedger()).filter(r=>+r.trader_id===+tid).sort((a,c)=>String(a.created_at).localeCompare(String(c.created_at)));
   const took=(rows||[]).filter(r=>r.kind==='sale').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
   let bal=0;
@@ -1224,19 +1256,18 @@ function accountsScreen(){
 /* ===== bag photo sheet ===== */
 async function photoSheetScreen(id){
   shell('ورقة الصور','ترتيب القطع لما توصل','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  const {data:b}=await sb.from('ss_bags').select('*').eq('id',id).single();
+  const [,,ordersUn]=await Promise.all([loadBags(),loadSellers(),getOrders()]);
+  const b=bagById(id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
-  await loadSellers();
-  const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').order('customer_name');
-  const bo=(orders||[]).filter(o=>+o.bag_id===+id);
+  const bo=[...ordersUn].sort((a,c)=>String(a.customer_name||'').localeCompare(String(c.customer_name||''),'ar')).filter(o=>+o.bag_id===+id);
+  const urlsArr=await Promise.all(bo.map(o=>signedPhotos(o.photos)));
   const cards=[];
-  for(const o of bo){
-    const urls=await signedPhotos(o.photos);
+  bo.forEach((o,oi)=>{
     const itemsTxt=(o.ss_order_items||[]).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join('، ');
-    urls.forEach((u,i)=>{
+    urlsArr[oi].forEach((u,i)=>{
       cards.push(`<div class="phcard"><img src="${u}" loading="lazy"><div class="phcap"><b>${esc(o.customer_name)}</b>${i?' ('+(i+1)+')':''}<br><span>${esc(itemsTxt)}</span></div></div>`);
     });
-  }
+  });
   const seller=b.seller_id?sellerById(b.seller_id):null;
   const invId='photobag'+id;
   document.querySelector('.wrap').innerHTML=`
@@ -1266,11 +1297,11 @@ async function photoSheetScreen(id){
 /* ===== bag seller statement ===== */
 async function bagSellerStatementScreen(id){
   shell('كشف حساب السيلر','حساب الباج ده','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  const {data:b}=await sb.from('ss_bags').select('*').eq('id',id).single();
+  const [,,ledAll]=await Promise.all([loadBags(),loadSellers(),getSupLedger()]);
+  const b=bagById(id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
-  await loadSellers();
   const seller=b.seller_id?sellerById(b.seller_id):null;
-  const {data:led}=await sb.from('supplier_ledger').select('*').eq('bag_id',id).eq('kind','paid').order('entry_date').order('created_at');
+  const led=ledAll.filter(r=>+r.bag_id===+id&&r.kind==='paid').sort((a,c)=>String(a.entry_date||a.created_at).localeCompare(String(c.entry_date||c.created_at)));
   const tot=+b.supplier_total||0;
   const paid=(led||[]).reduce((a,r)=>a+(+r.amount_egp||0),0);
   const rem=tot-paid;
@@ -1349,11 +1380,8 @@ function calcScreen(){
 /* ===== summary ===== */
 async function summaryScreen(){
   shell('الملخص','الشغل بالأرقام','<div class="center" style="padding:40px"><span class="spin"></span></div>','summary');
-  const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي');
-  const {data:pays}=await sb.from('ss_payments').select('*');
-  const {data:led}=await sb.from('supplier_ledger').select('*');
-  const {data:sbags}=await sb.from('ss_bags').select('supplier_total');
-  const {data:tled}=await sb.from('ss_trader_ledger').select('*');
+  const [orders,pays,led,,tled]=await Promise.all([getOrders(),getPayments(),getSupLedger(),loadBags(),getTraderLedger()]);
+  const sbags=BAGS;
   const today=cairoDay(new Date());
   const modes=[
     {k:'day',t:'النهاردة',start:today},
@@ -1426,6 +1454,7 @@ function settingsScreen(){
   document.getElementById('sSave').onclick=async()=>{
     const dlv=+document.getElementById('sDlv').value||0;
     await sb.from('settings').update({value:String(dlv)}).eq('key','default_delivery_fee');
+    dqBust();
     settings={dlvFee:dlv};
     toast('الإعدادات اتحفظت ✅');
   };
