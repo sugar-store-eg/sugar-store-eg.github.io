@@ -67,7 +67,7 @@ async function compressPhoto(file){
   }catch(e){}
   return file;
 }
-async function uploadPhoto(path,blob,contentType){
+async function uploadPhotoOnce(path,blob,contentType){
   const {data:{session}}=await sb.auth.getSession();
   const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),60000);
   try{
@@ -77,6 +77,10 @@ async function uploadPhoto(path,blob,contentType){
       body:blob});
     if(!r.ok)throw new Error('upload '+r.status);
   }finally{clearTimeout(to);}
+}
+async function uploadPhoto(path,blob,contentType){
+  try{await uploadPhotoOnce(path,blob,contentType);}
+  catch(e){console.warn('photo upload retry',e);await uploadPhotoOnce(path,blob,contentType);}
 }
 
 /* shell */
@@ -350,6 +354,7 @@ async function newScreen(){
       toast('الأوردر اتحفظ ✅');
       location.hash='#/order/'+ord.id;
     }catch(err){
+      console.warn('save failed',err);
       toast('النت بطيء أو قطع - الأوردر متسجلش، دوسي حفظ تاني');
       reEnable();
     }
