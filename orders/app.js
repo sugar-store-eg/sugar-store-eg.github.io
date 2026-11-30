@@ -99,6 +99,7 @@ function shell(title,sub,body,tab){
   <div class="topbar">
     <img src="logo.jpg" alt="شوجر ستور">
     <div class="tt"><b>${title}</b><span>${sub||''}</span></div>
+    <button class="iconbtn" id="calcBtn" title="حاسبة السعر">🧮</button>
     <button class="iconbtn" id="themeBtn" title="المظهر">${getTheme()==='dark'?'☀️':'🌙'}</button>
   </div>
   <div class="wrap">${body}</div>
@@ -111,6 +112,7 @@ function shell(title,sub,body,tab){
     <a href="#/settings" class="${tab==='settings'?'on':''}"><span class="ic">⚙️</span>الإعدادات</a>
   </nav>`;
   document.getElementById('themeBtn').onclick=toggleTheme;
+  document.getElementById('calcBtn').onclick=()=>{location.hash='#/calc';};
 }
 
 /* ===== login ===== */
@@ -1303,6 +1305,47 @@ async function bagSellerStatementScreen(id){
   };
 }
 
+/* ===== price calculator ===== */
+function calcScreen(){
+  const saved=JSON.parse(localStorage.getItem('ss_calc')||'{}');
+  shell('حاسبة السعر','من الريال للمصري بضغطة',`
+    <div class="card">
+      <div class="mb"><b>🧮 حاسبة سعر القطعة</b></div>
+      <div class="row">
+        <div class="field" style="margin:0"><label style="font-size:11.5px">سعر شي إن (ريال)</label><input id="cPrice" inputmode="decimal" placeholder="مثال: 45" value="${saved.p??''}"></div>
+        <div class="field" style="margin:0"><label style="font-size:11.5px">سعر الصرف</label><input id="cRate" inputmode="decimal" placeholder="مثال: 12.90" value="${saved.r??''}"></div>
+      </div>
+      <div class="row">
+        <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">المكسب %</label><input id="cMargin" inputmode="decimal" placeholder="مثال: 35" value="${saved.m??''}"></div>
+      </div>
+    </div>
+    <div class="stats" id="cOut" style="display:none">
+      <div class="stat"><b id="cCost">—</b><span>تكلفة القطعة بالمصري</span></div>
+      <div class="stat"><b style="color:var(--pink)" id="cSell">—</b><span>سعر البيع المقترح</span></div>
+      <div class="stat"><b style="color:var(--green)" id="cGain">—</b><span>مكسبك من القطعة</span></div>
+    </div>
+    <div class="card">
+      <div class="muted" style="font-size:12.5px" id="cNote">تكلفة القطعة بالمصري = سعر شي إن × سعر الصرف، قبل المكسب. الشحن بيتحدد وقت الاستلام على حسب اتفاقك مع العميلة، فمش داخل في الحسبة هنا.</div>
+    </div>
+    <a class="btn ghost" href="#/orders" style="text-decoration:none;display:flex">رجوع للأوردرات</a>`,'orders');
+  const upd=()=>{
+    const p=+document.getElementById('cPrice').value||0;
+    const r=+document.getElementById('cRate').value||0;
+    const m=+document.getElementById('cMargin').value||0;
+    localStorage.setItem('ss_calc',JSON.stringify({p:p||'',r:r||'',m:m||''}));
+    const out=document.getElementById('cOut');
+    if(!(p>0&&r>0)){out.style.display='none';return;}
+    const cost=p*r, sell=cost*(1+m/100), gain=sell-cost;
+    out.style.display='';
+    document.getElementById('cCost').textContent=money(cost);
+    document.getElementById('cSell').textContent=money(sell);
+    document.getElementById('cGain').textContent=money(gain);
+    document.getElementById('cNote').textContent=`${fmt(p)} ريال × ${fmt(r)} = ${money(cost)} تكلفة القطعة بالمصري، وعليها مكسب ${fmt(m)}٪ يبقى البيع ${money(sell)} ومكسبك ${money(gain)}.`;
+  };
+  ['cPrice','cRate','cMargin'].forEach(i=>document.getElementById(i).addEventListener('input',upd));
+  upd();
+}
+
 /* ===== summary ===== */
 async function summaryScreen(){
   shell('الملخص','الشغل بالأرقام','<div class="center" style="padding:40px"><span class="spin"></span></div>','summary');
@@ -1401,6 +1444,7 @@ async function route(){
   const bg=h.match(/^#\/bags(?:\/(\d+))?$/);
   if(bg)return bg[1]?bagDetail(+bg[1]):bagsScreen();
   if(h==='#/money')return moneyScreen();
+  if(h==='#/calc')return calcScreen();
   if(h==='#/supplier'||h==='#/sellers')return sellersScreen();
   const slS=h.match(/^#\/sellers\/(\d+)\/statement$/);
   if(slS)return sellerStatementScreen(+slS[1]);
