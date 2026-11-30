@@ -618,6 +618,13 @@ async function invoiceScreen(id){
 }
 
 /* ===== bags (الباجات) ===== */
+function bagTotals(b,orders){
+  const bo=(orders||[]).filter(o=>+o.bag_id===+b.id);
+  let auto=0,paid=0;
+  bo.forEach(o=>{const t=orderTotals(o);auto+=t.total;paid+=t.paid;});
+  const val=b.value_override!=null?+b.value_override:auto;
+  return {orders:bo,value:val,auto,paid,rem:Math.max(0,val-paid),pct:val>0?Math.min(100,Math.round(paid/val*100)):0,over:b.value_override!=null};
+}
 let bagPick=new Set();
 async function bagsScreen(){
   bagPick=new Set([...bagPick]);
@@ -661,7 +668,7 @@ async function bagsScreen(){
     <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
     ${BAGS.length?`<div class="baggrid">${BAGS.map(b=>{
       const bo=ordered.filter(o=>+o.bag_id===b.id);
-      let bt=0,bp=0;bo.forEach(o=>{const t=orderTotals(o);bt+=t.total;bp+=t.paid;});
+      const btt=bagTotals(b,ordered);
       const sp=(bagSupPaid[b.id]||0), st=+b.supplier_total||0;
       return `<a class="bagtile" href="#/bags/${b.id}">
         <span class="bt-ic">👜</span>
@@ -670,7 +677,9 @@ async function bagsScreen(){
         <span class="st ${BAGSTC[b.status]||''}">${b.status}</span>
         <span class="muted">${bo.length} ${bo.length===1?'أوردر':'أوردرات'}</span>
         ${b.seller_id&&sellerById(b.seller_id)?`<span class="muted">💼 ${esc(sellerById(b.seller_id).name)}</span>`:''}
-        ${bt-bp>0?`<span style="font-size:11.5px;color:var(--red)">للعملاء: ${money(bt-bp)}</span>`:''}
+        <span class="muted">قيمة الباج: ${money(btt.value)}</span>
+        <div class="prog"><i style="width:${btt.pct}%"></i></div>
+        ${btt.rem>0?`<span style="font-size:11.5px;color:var(--red)">متبقي تحصيل: ${money(btt.rem)} (${btt.pct}%)</span>`:`<span style="font-size:11.5px;color:var(--green)">✅ اتحصل بالكامل</span>`}
         ${st||sp?`<span style="font-size:11.5px;color:${st-sp>0?'var(--red)':'var(--green)'}">💸 للسيلر: ${money(st-sp)}</span>`:''}
       </a>`;}).join('')}</div>`:'<div class="empty"><span class="ic">👜</span>مفيش باجات لسه — علّمي على أوردرات فوق واعملي أول باج</div>'}
     ${(()=>{const ub=ordered.filter(o=>!o.bag_id||!bagById(o.bag_id));
@@ -742,6 +751,7 @@ async function bagDetail(id){
   let tTotal=0,tPaid=0,supSuggest=0;
   list.forEach(o=>{const t=orderTotals(o);tTotal+=t.total;tPaid+=t.paid;supSuggest+=t.cost;});
   const supRows=supAll.filter(r=>+r.bag_id===+id&&r.kind==='paid').sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
+  const btt=bagTotals(b,ordersAll);
   const supPaid=supRows.reduce((a,r)=>a+(+r.amount_egp||0),0);
   const photoMap={};
   await Promise.all(list.map(async o=>{photoMap[o.id]=await signedPhotos(o.photos);}));
@@ -758,6 +768,18 @@ async function bagDetail(id){
     <div class="row noprint">
       <a class="btn ghost sm" style="text-decoration:none;flex:1" href="#/bags/${id}/photos">📸 ورقة الصور</a>
       <a class="btn ghost sm" style="text-decoration:none;flex:1" href="#/bags/${id}/seller-statement">📤 كشف حساب السيلر</a>
+    </div>
+    <div class="card">
+      <div class="mb"><b>💰 تحصيل الباج</b></div>
+      <div class="stats">
+        <div class="stat"><b>${money(btt.value)}</b><span>قيمة الباج</span></div>
+        <div class="stat"><b style="color:var(--green)">${money(btt.paid)}</b><span>اتحصل</span></div>
+        <div class="stat"><b style="color:${btt.rem>0?'var(--red)':'var(--green)'}">${money(btt.rem)}</b><span>لسه متحصلش</span></div>
+      </div>
+      <div class="prog mt"><i style="width:${btt.pct}%;background:${btt.rem>0?'var(--pink)':'var(--green)'}"></i></div>
+      <div class="muted mt" style="font-size:12px">${btt.pct}% اتحصل${btt.over?' · القيمة متعدلة يدويًا (الإجمالي التلقائي '+money(btt.auto)+')':' · محسوبة من إجمالي أوردرات الباج ('+btt.orders.length+' أوردر)'}</div>
+      ${btt.rem>0?`<div class="mt" style="color:${b.status!=='مفتوح'?'var(--red)':'var(--ink2)'};font-weight:700;font-size:13px">${b.status!=='مفتوح'?'⚠️ الباج '+esc(b.status)+' وفيه باقي متحصلش: '+money(btt.rem):'⏳ الباج لسه مش متحصل بالكامل — الباقي '+money(btt.rem)}</div>`:`<div class="mt" style="color:var(--green);font-weight:700;font-size:13px">✅ الباج اتحصل بالكامل</div>`}
+      <div class="field mt"><label style="font-size:11.5px">قيمة الباج يدويًا (اتركيه فاضي = تتحسب أوتوماتيك)</label><input id="bagVal" inputmode="decimal" placeholder="${btt.auto?fmt(btt.auto):'إجمالي أوردرات الباج'}" value="${b.value_override!=null?b.value_override:''}"></div>
     </div>
     <div class="card">
       <div class="mb"><b>💸 حسابي مع السيلر للباج ده</b></div>
@@ -827,6 +849,22 @@ async function bagDetail(id){
     if(showToast){toast('المستحق للسيلر اتحفظ ✅');bagDetail(id);}
     else{const st=document.querySelectorAll('.stat');if(st[0])st[0].querySelector('b').textContent=b.supplier_total!=null?money(b.supplier_total):'—';}
   };
+  const saveBagVal=async(showToast)=>{
+    const el=document.getElementById('bagVal');if(!el)return;
+    const v=el.value.trim();
+    if(v===(b.value_override!=null?String(b.value_override):''))return;
+    const {error}=await sb.from('ss_bags').update({value_override:v===''?null:+v}).eq('id',id);
+    dqBust();
+    if(error){toast('القيمة محصلتش حفظ، جرب تاني');return;}
+    b.value_override=v===''?null:+v;
+    if(showToast){toast('قيمة الباج اتحفظت ✅');bagDetail(id);}
+  };
+  const bagValEl=document.getElementById('bagVal');
+  if(bagValEl){
+    bagValEl.onchange=()=>saveBagVal(true);
+    let bvT=null;
+    bagValEl.oninput=()=>{clearTimeout(bvT);bvT=setTimeout(()=>saveBagVal(false),900);};
+  }
   const supTotEl=document.getElementById('supTot');
   supTotEl.onchange=()=>saveSupTot(true);
   let supT=null;
@@ -1488,7 +1526,12 @@ async function homeScreen(){
     const p=(led||[]).filter(r=>r.kind==='paid'&&String(r.seller_id)===String(s.id)).reduce((a,r)=>a+(+r.amount_egp||0),0);
     return {name:s.name,bal:o-p};
   }).filter(x=>x.bal>0.5);
+  const bagAlerts=(bagsL||[]).map(b=>{const x=bagTotals(b,all);return {b,...x};}).filter(x=>x.rem>0);
+  const lateBags=bagAlerts.filter(x=>x.b.status!=='مفتوح');
   const alerts=[];
+  if(lateBags.length)alerts.push({ic:'🚨',txt:`${lateBags.length} باج ${lateBags[0].b.status} وفيه باقي متحصلش (${money(lateBags.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags',color:'var(--red)'});
+  const openUnpaid=bagAlerts.filter(x=>x.b.status==='مفتوح');
+  if(openUnpaid.length)alerts.push({ic:'⏳',txt:`${openUnpaid.length} باج لسه متحصلش بالكامل (${money(openUnpaid.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags',color:'var(--ink2)'});
   if(unbagged.length)alerts.push({ic:'📦',txt:`${unbagged.length} أوردر مش في باج`,href:'#/bags',color:'var(--pink)'});
   if(owing.length)alerts.push({ic:'💰',txt:`${owing.length} عميلة عليها باقي (${money(owing.reduce((a,o)=>a+orderTotals(o).rem,0))})`,href:'#/dues',color:'var(--red)'});
   if(sellerBal.length)alerts.push({ic:'💸',txt:`${sellerBal.length} سيلر ليه فلوس (${money(sellerBal.reduce((a,x)=>a+x.bal,0))})`,href:'#/sellers',color:'var(--red)'});
@@ -1510,7 +1553,7 @@ async function homeScreen(){
     </div>
     <div class="card">
       <div class="mb"><b>👜 الباجات المفتوحة (${openBags.length})</b></div>
-      ${openBags.length?openBags.slice(0,4).map(b=>`<a href="#/bags/${b.id}" style="text-decoration:none;color:inherit"><div class="led"><span style="flex:1">${esc(b.name)}</span><span class="st">${esc(b.status)}</span><span class="muted">${all.filter(o=>+o.bag_id===+b.id).length} أوردر</span></div></a>`).join(''):'<div class="muted">مفيش باجات مفتوحة</div>'}
+      ${openBags.length?openBags.slice(0,4).map(b=>{const x=bagTotals(b,all);return `<a href="#/bags/${b.id}" style="text-decoration:none;color:inherit"><div class="led"><span style="flex:1">${esc(b.name)}<br><span class="muted" style="font-size:11.5px">${money(x.paid)} من ${money(x.value)}</span></span><span class="st">${esc(b.status)}</span>${x.rem>0?`<span class="muted" style="color:var(--red);font-size:12px">باقي ${money(x.rem)}</span>`:'<span style="font-size:12px;color:var(--green)">✅</span>'}</div></a>`;}).join(''):'<div class="muted">مفيش باجات مفتوحة</div>'}
       <a class="btn ghost sm mt" href="#/bags" style="text-decoration:none;display:flex">كل الباجات</a>
     </div>
     <div class="card">
