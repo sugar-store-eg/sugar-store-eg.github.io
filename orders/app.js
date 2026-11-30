@@ -63,6 +63,14 @@ function dqBust(){Object.keys(DC).forEach(k=>delete DC[k]);}
 async function dq(key,fn,ttl=45){
   const e=DC[key];
   if(e&&(Date.now()-e.t)<ttl*1000)return e.v;
+  if(e){
+    if(!e.r){e.r=1;fn().then(v=>{
+      const old=JSON.stringify(e.v),nw=JSON.stringify(v);
+      DC[key]={t:Date.now(),v};
+      if(old!==nw&&!document.querySelector('input:focus,textarea:focus,select:focus')&&!/^#\/(new|edit)/.test(location.hash))route();
+    }).catch(()=>{e.r=0;});}
+    return e.v;
+  }
   const v=await fn();DC[key]={t:Date.now(),v};return v;
 }
 const getOrders=()=>dq('orders',async()=>{const {data}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي').order('created_at',{ascending:false});return data||[];});
@@ -1496,6 +1504,8 @@ async function route(){
   return ordersScreen();
 }
 window.addEventListener('hashchange',route);
+// warm caches in the background so the first taps are instant
+setTimeout(()=>{Promise.allSettled([getOrdersAll(),getPayments(),getSupLedger(),getTraderLedger(),loadBags(),loadSellers()]);},1200);
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){me=null;route();}});
 route();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
