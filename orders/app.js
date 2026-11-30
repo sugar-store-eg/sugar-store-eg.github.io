@@ -820,11 +820,6 @@ async function supplierScreen(){
         <button data-k="owed">🧾 تكلفة أوردر</button>
       </div>
       <div class="muted mt" style="font-size:12px">تكلفة الباجات بتتسجل من شاشة الباج نفسها — هنا للحاجات اللي بره الباجات بس عشان متحسبش مرتين</div>
-    <div class="card noprint">
-      <div class="seg" id="kSeg">
-        <button data-k="paid" class="on">💵 دفعنا للمورد</button>
-        <button data-k="owed">🧾 تكلفة أوردر</button>
-      </div>
       <div class="row mt">
         <div class="field" style="margin:0"><input id="lAmt" inputmode="decimal" placeholder="المبلغ بالجنيه"></div>
         <div class="field" style="margin:0"><input id="lNote" placeholder="ملاحظة"></div>
