@@ -470,8 +470,8 @@ async function moneyScreen(){
 async function supplierScreen(){
   shell('حساب المورد','الفلوس بالريال السعودي','<div class="center" style="padding:40px"><span class="spin"></span></div>','supplier');
   const {data:rows}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});
-  const cost=(rows||[]).filter(r=>r.kind==='cost').reduce((a,r)=>a+(+r.amount_sar||0),0);
-  const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_sar||0),0);
+  const cost=(rows||[]).filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_sar||0),0);
+  const paid=(rows||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_sar||0),0);
   document.querySelector('.wrap').innerHTML=`
     <div class="stats">
       <div class="stat"><b>${sarM(cost)}</b><span>تكلفة أوردرات</span></div>
@@ -480,8 +480,8 @@ async function supplierScreen(){
     </div>
     <div class="card noprint">
       <div class="seg" id="kSeg">
-        <button data-k="payment" class="on">💵 دفعنا للمورد</button>
-        <button data-k="cost">🧾 تكلفة أوردر</button>
+        <button data-k="paid" class="on">💵 دفعنا للمورد</button>
+        <button data-k="owed">🧾 تكلفة أوردر</button>
       </div>
       <div class="row mt">
         <div class="field" style="margin:0"><input id="lAmt" inputmode="decimal" placeholder="المبلغ بالريال"></div>
@@ -493,12 +493,12 @@ async function supplierScreen(){
       <div class="mb"><b>الحركات</b></div>
       ${(rows||[]).map(r=>`
         <div class="led">
-          <span class="a ${r.kind==='payment'?'in':'out'}">${r.kind==='payment'?'+':'−'}${sarM(r.amount_sar)}</span>
-          <span style="flex:1">${r.kind==='payment'?'دفعة للمورد':'تكلفة'}${r.note?' · '+esc(r.note):''}</span>
+          <span class="a ${r.kind==='paid'?'in':'out'}">${r.kind==='paid'?'+':'−'}${sarM(r.amount_sar)}</span>
+          <span style="flex:1">${r.kind==='paid'?'دفعة للمورد':'تكلفة'}${r.note?' · '+esc(r.note):''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>`;
-  let kind='payment';
+  let kind='paid';
   document.querySelectorAll('#kSeg button').forEach(b=>b.onclick=()=>{
     kind=b.dataset.k;document.querySelectorAll('#kSeg button').forEach(x=>x.classList.toggle('on',x===b));
   });

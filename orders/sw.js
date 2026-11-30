@@ -1,4 +1,4 @@
-const CACHE='sugar-orders-v2';
+const CACHE='sugar-orders-v3';
 const ASSETS=[
   './','index.html','styles.css','app.js','manifest.webmanifest','fa-tajawal.css','logo.jpg',
   'icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png',
