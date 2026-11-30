@@ -579,6 +579,9 @@ async function bagsScreen(){
   shell('الباجات','علّمي على الأوردرات واعملي باج','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
   await loadBags();
   const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي').order('created_at',{ascending:true});
+  const {data:supLed}=await sb.from('supplier_ledger').select('bag_id,amount_egp').eq('kind','paid').not('bag_id','is',null);
+  const bagSupPaid={};
+  (supLed||[]).forEach(r=>{bagSupPaid[r.bag_id]=(bagSupPaid[r.bag_id]||0)+(+r.amount_egp||0);});
   const all=orders||[];
   const pending=all.filter(o=>o.status==='جديد');
   const ordered=all.filter(o=>o.status!=='جديد');
@@ -617,7 +620,8 @@ async function bagsScreen(){
       return `
       <a class="card ocard" href="#/bags/${b.id}" style="text-decoration:none;color:inherit;display:block;border-color:var(--pink)">
         <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
-        <div class="muted">${b.confirm_date?'اتأكد: '+fmtD(b.confirm_date)+' · ':''}${bo.length} ${bo.length===1?'أوردر':'أوردرات'} · الباقي <b style="color:${bt-bp>0?'var(--red)':'var(--green)'}">${money(bt-bp)}</b></div>
+        <div class="muted">${b.confirm_date?'اتأكد: '+fmtD(b.confirm_date)+' · ':''}${bo.length} ${bo.length===1?'أوردر':'أوردرات'} · عربون العملاء باقي <b style="color:${bt-bp>0?'var(--red)':'var(--green)'}">${money(bt-bp)}</b></div>
+        ${(+b.supplier_total||bagSupPaid[b.id])?`<div class="muted" style="font-size:12.5px">💸 المورد: مستحق ${money(+b.supplier_total||0)} · دفعتي ${money(bagSupPaid[b.id]||0)} · <b style="color:${(+b.supplier_total||0)-(bagSupPaid[b.id]||0)>0?'var(--red)':'var(--green)'}">باقي عليا ${money((+b.supplier_total||0)-(bagSupPaid[b.id]||0))}</b></div>`:''}
       </a>
       ${bo.map(o=>{const r=ordRow(o);return `
       <div class="card" style="margin-top:-6px">
@@ -683,8 +687,11 @@ async function bagDetail(id){
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
   const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').eq('bag_id',id).order('created_at',{ascending:true});
   const list=(orders||[]).filter(o=>o.status!=='ملغي');
-  let tTotal=0,tPaid=0;
-  list.forEach(o=>{const t=orderTotals(o);tTotal+=t.total;tPaid+=t.paid;});
+  let tTotal=0,tPaid=0,supSuggest=0;
+  list.forEach(o=>{const t=orderTotals(o);tTotal+=t.total;tPaid+=t.paid;supSuggest+=t.cost;});
+  const {data:supRowsAll}=await sb.from('supplier_ledger').select('*').eq('bag_id',id).eq('kind',"paid").order('created_at',{ascending:false});
+  const supRows=supRowsAll||[];
+  const supPaid=supRows.reduce((a,r)=>a+(+r.amount_egp||0),0);
   const photoMap={};
   for(const o of list){photoMap[o.id]=await signedPhotos(o.photos);}
   document.querySelector('.wrap').innerHTML=`
@@ -693,9 +700,29 @@ async function bagDetail(id){
       <div class="muted">${b.confirm_date?'اتأكد: '+fmtD(b.confirm_date):'لسه ماتأكدش'} · ${list.length} ${list.length===1?'أوردر':'أوردرات'}</div>
     </div>
     <div class="stats">
-      <div class="stat"><b>${money(tTotal)}</b><span>إجمالي الباج</span></div>
-      <div class="stat"><b style="color:var(--green)">${money(tPaid)}</b><span>العربون اللي اتحصل</span></div>
-      <div class="stat"><b style="color:${tTotal-tPaid>0?'var(--red)':'var(--green)'}">${money(tTotal-tPaid)}</b><span>الباقي على العملا</span></div>
+      <div class="stat"><b>${money(tTotal)}</b><span>إجمالي أوردرات العملاء</span></div>
+      <div class="stat"><b style="color:var(--green)">${money(tPaid)}</b><span>عربون العملاء</span></div>
+      <div class="stat"><b style="color:${tTotal-tPaid>0?'var(--red)':'var(--green)'}">${money(tTotal-tPaid)}</b><span>الباقي على العملاء</span></div>
+    </div>
+    <div class="card">
+      <div class="mb"><b>💸 حسابي مع المورد للباج ده</b></div>
+      <div class="row">
+        <div class="field" style="margin:0;flex:1"><input id="supTot" inputmode="decimal" placeholder="إجمالي المستحق للمورد${supSuggest?' (اقتراح: '+fmt(supSuggest)+')':''}" value="${b.supplier_total!=null?b.supplier_total:''}"></div>
+        <button class="btn sm" id="supTotSave" style="flex:none;width:auto">حفظ</button>
+      </div>
+      <div class="stats mt">
+        <div class="stat"><b>${b.supplier_total!=null?money(b.supplier_total):'—'}</b><span>المستحق للمورد</span></div>
+        <div class="stat"><b style="color:var(--green)">${money(supPaid)}</b><span>دفعتي للمورد</span></div>
+        <div class="stat"><b style="color:${(+b.supplier_total||0)-supPaid>0?'var(--red)':'var(--green)'}">${b.supplier_total!=null?money((+b.supplier_total||0)-supPaid):'—'}</b><span>الباقي عليا للمورد</span></div>
+      </div>
+      <div class="row noprint">
+        <div class="field" style="margin:0"><input id="supPayAmt" inputmode="decimal" placeholder="دفعة بالجنيه"></div>
+        <div class="field" style="margin:0"><input id="supPayNote" placeholder="ملاحظة (اختياري)"></div>
+      </div>
+      <button class="btn green sm mt noprint" id="supPayAdd">💵 سجّلي دفعة للمورد</button>
+      <div class="mt">
+        ${supRows.length?supRows.map(r=>`<div class="led"><span class="a in">+${money(r.amount_egp)}</span><span style="flex:1">دفعتي للمورد${r.note?' · '+esc(r.note):''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span></div>`).join(''):'<div class="muted">مفيش دفعات للمورد لسه</div>'}
+      </div>
     </div>
     <div class="card noprint">
       <div class="mb"><b>حالة الباج</b></div>
@@ -722,6 +749,17 @@ async function bagDetail(id){
     await sb.from('ss_bags').update({status:x.dataset.s}).eq('id',id);
     toast('حالة الباج اتغيرت ✅');bagDetail(id);
   });
+  document.getElementById('supTotSave').onclick=async()=>{
+    const v=document.getElementById('supTot').value.trim();
+    await sb.from('ss_bags').update({supplier_total:v===''?null:+v}).eq('id',id);
+    toast('المستحق للمورد اتحفظ ✅');bagDetail(id);
+  };
+  document.getElementById('supPayAdd').onclick=async()=>{
+    const a=+document.getElementById('supPayAmt').value||0;
+    if(a<=0){toast('اكتبي المبلغ الأول');return;}
+    await sb.from('supplier_ledger').insert({kind:'paid',amount_egp:a,note:document.getElementById('supPayNote').value.trim(),bag_id:id,entry_date:cairoDay(new Date())});
+    toast('الدفعة اتسجلت ✅');bagDetail(id);
+  };
 }
 
 /* ===== money ===== */
@@ -752,14 +790,36 @@ async function moneyScreen(){
 async function supplierScreen(){
   shell('حساب المورد','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
   const {data:rows}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});
-  const cost=(rows||[]).filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  await loadBags();
+  const owedManual=(rows||[]).filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const paid=(rows||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const bagTot=BAGS.reduce((a,b)=>a+(+b.supplier_total||0),0);
+  const bagPaid=(rows||[]).filter(r=>r.kind==='paid'&&r.bag_id).reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const cost=owedManual+bagTot;
+  const bagName=id=>{const b=BAGS.find(x=>x.id===+id);return b?b.name:'';};
   document.querySelector('.wrap').innerHTML=`
     <div class="stats">
-      <div class="stat"><b>${money(cost)}</b><span>تكلفة أوردرات</span></div>
+      <div class="stat"><b>${money(cost)}</b><span>إجمالي المستحق للمورد</span></div>
       <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>اللي دفعناه</span></div>
-      <div class="stat"><b style="color:var(--red)">${money(cost-paid)}</b><span>الباقي للمورد</span></div>
+      <div class="stat"><b style="color:${cost-paid>0?'var(--red)':'var(--green)'}">${money(cost-paid)}</b><span>الباقي للمورد</span></div>
     </div>
+    <div class="muted" style="font-size:12.5px;margin:-4px 0 10px">منها الباجات: مستحق ${money(bagTot)} · مدفوع ${money(bagPaid)} · باقي ${money(bagTot-bagPaid)}</div>
+    ${(BAGS.some(b=>+b.supplier_total>0)||bagPaid)?`<div class="card">
+      <div class="mb"><b>👜 حساب الباجات مع المورد</b></div>
+      ${BAGS.map(b=>{
+        const bp=(rows||[]).filter(r=>r.kind==='paid'&&+r.bag_id===b.id).reduce((a,r)=>a+(+r.amount_egp||0),0);
+        if(!+b.supplier_total&&!bp)return '';
+        return `<a class="led" href="#/bags/${b.id}" style="text-decoration:none;color:inherit">
+          <span style="flex:1">👜 ${esc(b.name)}</span>
+          <span class="muted">مستحق ${money(+b.supplier_total||0)} · مدفوع ${money(bp)} · <b style="color:${(+b.supplier_total||0)-bp>0?'var(--red)':'var(--green)'}">باقي ${money((+b.supplier_total||0)-bp)}</b></span>
+        </a>`;}).join('')}
+    </div>`:''}
+    <div class="card noprint">
+      <div class="seg" id="kSeg">
+        <button data-k="paid" class="on">💵 دفعنا للمورد</button>
+        <button data-k="owed">🧾 تكلفة أوردر</button>
+      </div>
+      <div class="muted mt" style="font-size:12px">تكلفة الباجات بتتسجل من شاشة الباج نفسها — هنا للحاجات اللي بره الباجات بس عشان متحسبش مرتين</div>
     <div class="card noprint">
       <div class="seg" id="kSeg">
         <button data-k="paid" class="on">💵 دفعنا للمورد</button>
@@ -776,7 +836,7 @@ async function supplierScreen(){
       ${(rows||[]).map(r=>`
         <div class="led">
           <span class="a ${r.kind==='paid'?'in':'out'}">${r.kind==='paid'?'+':'−'}${money(r.amount_egp)}</span>
-          <span style="flex:1">${r.kind==='paid'?'دفعة للمورد':'تكلفة'}${r.note?' · '+esc(r.note):''}</span>
+          <span style="flex:1">${r.kind==='paid'?'دفعة للمورد':'تكلفة'}${r.bag_id?' · 👜 '+esc(bagName(r.bag_id)):''}${r.note?' · '+esc(r.note):''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>
