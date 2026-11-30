@@ -12,6 +12,11 @@ const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const fmtD=iso=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',year:'numeric'}).format(new Date(iso));
 const STATUSES=['جديد','اتطلب من شي إن','وصل','اتسلم'];
+const BAGST=['مفتوح','اتأكد','وصل'];
+const BAGSTC={'مفتوح':'st-جديد','اتأكد':'st-وصل','وصل':'st-اتسلم'};
+let BAGS=[];
+async function loadBags(){const {data}=await sb.from('ss_bags').select('*').order('created_at',{ascending:false});BAGS=data||[];return BAGS;}
+const bagById=id=>BAGS.find(b=>b.id===+id);
 const STC={'جديد':'st-جديد','اتطلب من شي إن':'st-اتطلب','وصل':'st-وصل','اتسلم':'st-اتسلم','ملغي':'st-ملغي'};
 const USERS=[{email:'zeinab@sugarstore.app',name:'زينب',ic:'👩🏻'},{email:'mohamed@sugarstore.app',name:'محمد',ic:'🧔🏻'}];
 
@@ -141,6 +146,7 @@ async function ordersScreen(){
   shell('الأوردرات','كل طلبات العملا',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
   const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').order('created_at',{ascending:false});
   const {data:formNew}=await sb.from('orders').select('id').eq('status','جديد');
+  await loadBags();
   const counts={'الكل':(orders||[]).length};
   STATUSES.concat(['ملغي']).forEach(s=>counts[s]=(orders||[]).filter(o=>o.status===s).length);
   const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
@@ -151,12 +157,12 @@ async function ordersScreen(){
   wrap.innerHTML=`
     ${(formNew||[]).length?`<div class="card" style="border-color:var(--pink)"><b>📨 في ${formNew.length} طلب من فورم العملاء</b><div class="muted mb">لسه متضافش هنا</div><a class="btn sm" href="#/import" style="text-decoration:none;color:#fff;display:flex">راجعيهم وضيفيهم</a></div>`:''}
     <div class="field"><input id="q" placeholder="🔍 دوّر بالاسم أو الموبايل" value="${esc(listQ)}"></div>
-    <div class="chips">${['الكل'].concat(STATUSES,['ملغي']).map(s=>`<button class="chip ${listFilter===s?'on':''}" data-s="${s}">${s} ${counts[s]?'('+counts[s]+')':''}</button>`).join('')}</div>
+    <div class="chips"><a class="chip" href="#/bags" style="text-decoration:none">👜 الباجات</a>${['الكل'].concat(STATUSES,['ملغي']).map(s=>`<button class="chip ${listFilter===s?'on':''}" data-s="${s}">${s} ${counts[s]?'('+counts[s]+')':''}</button>`).join('')}</div>
     <div id="lst">
     ${list.length?list.map(o=>{const t=orderTotals(o);return `
       <a class="card ocard" href="#/order/${o.id}">
         <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
-        <div class="muted">${esc(o.customer_phone||'')} · ${fmtD(o.created_at)}</div>
+        <div class="muted">${esc(o.customer_phone||'')} · ${fmtD(o.created_at)}${o.bag_id&&bagById(o.bag_id)?' · 👜 '+esc(bagById(o.bag_id).name):''}</div>
         <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
       </a>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات هنا</div>'}
     </div>`;
@@ -199,6 +205,8 @@ async function importScreen(){
 let draftItems=[];
 async function newScreen(){
   draftItems=[{description:'',size:'',qty:1,price_egp:'',cost_egp:''}];
+  await loadBags();
+  const openBags=BAGS.filter(b=>b.status!=='وصل');
   shell('أوردر جديد','يتكتب في نص دقيقة ⚡',`
   <form id="f">
     <div class="card">
@@ -211,6 +219,9 @@ async function newScreen(){
         <div class="ppick" id="pp"><label class="add">＋<input type="file" id="pfile" accept="image/*" multiple hidden></label></div>
       </div>
       <div class="field"><label>لينك شي إن (اختياري)</label><input name="link" inputmode="url" placeholder="https://..."></div>
+      <div class="field"><label>👜 الباج (اختياري)</label>
+        <select name="bag_id"><option value="">من غير باج</option>${openBags.map(b=>`<option value="${b.id}">${esc(b.name)}${b.confirm_date?' · '+fmtD(b.confirm_date):''} (${b.status})</option>`).join('')}</select>
+      </div>
     </div>
     <div id="custBox"></div>
     <div class="card">
@@ -349,7 +360,7 @@ async function newScreen(){
         customer_name:f.customer_name.value.trim(),customer_phone:f.customer_phone.value.trim(),
         address:f.address.value.trim(),delivery:dlv,delivery_fee:+f.delivery_fee.value||0,
         paid_egp:+f.paid_egp.value||0,notes:f.notes.value.trim(),link:f.link.value.trim(),
-        photos:photos.paths||[],entered_by:me.name,client_token:draftToken};
+        photos:photos.paths||[],entered_by:me.name,client_token:draftToken,bag_id:+f.bag_id.value||null};
       try{
         const {data:o2,error}=await withTimeout(sb.from('ss_orders').insert(payload).select().single(),30000,'order');
         if(error)throw error;
@@ -393,6 +404,8 @@ async function detailScreen(id){
   const {data:o}=await sb.from('ss_orders').select('*,ss_order_items(*)').eq('id',id).single();
   if(!o){document.querySelector('.wrap').innerHTML='<div class="empty">الأوردر مش موجود</div>';return;}
   const {data:pays}=await sb.from('ss_payments').select('*').eq('order_id',id).order('created_at',{ascending:false});
+  await loadBags();
+  const oBag=o.bag_id?bagById(o.bag_id):null;
   const t=orderTotals(o);
   const photos=await signedPhotos(o.photos);
   const curIdx=STATUSES.indexOf(o.status);
@@ -407,10 +420,18 @@ async function detailScreen(id){
         ${o.customer_phone?`<div>📞 <a href="tel:${esc(o.customer_phone)}" style="color:var(--pink);font-weight:800">${esc(o.customer_phone)}</a></div>`:''}
         ${o.address?`<div>📍 ${esc(o.address)}</div>`:''}
         <div>${o.delivery==='توصيل'?'🛵 توصيل':'🙋‍♀️ العميل يستلم'}</div>
+        ${oBag?`<div>👜 <a href="#/bags/${oBag.id}" style="color:var(--pink);font-weight:800;text-decoration:none">${esc(oBag.name)}</a>${oBag.confirm_date?' · تأكيد '+fmtD(oBag.confirm_date):''} · ${oBag.status}</div>`:''}
         ${o.link?`<div style="direction:ltr;text-align:right"><a href="${esc(o.link)}" target="_blank" style="color:var(--pink);font-size:13px;word-break:break-all">🔗 لينك شي إن</a></div>`:''}
         ${o.notes?`<div class="muted mt">📝 ${esc(o.notes)}</div>`:''}
       </div>
       ${photos.length?`<div class="photos mt">${photos.map(u=>`<a href="${u}" target="_blank"><img src="${u}"></a>`).join('')}</div>`:''}
+    </div>
+    <div class="card noprint">
+      <div class="mb"><b>👜 الباج</b></div>
+      <div class="row">
+        <div class="field" style="margin:0;flex:1"><select id="bagSel"><option value="">من غير باج</option>${BAGS.map(b=>`<option value="${b.id}" ${+o.bag_id===b.id?'selected':''}>${esc(b.name)} (${b.status})</option>`).join('')}</select></div>
+        <button class="btn sm" id="bagSave" style="flex:none;width:auto">حفظ</button>
+      </div>
     </div>
     <div class="card noprint">
       <div class="mb"><b>حالة الأوردر</b></div>
@@ -457,6 +478,11 @@ async function detailScreen(id){
       <a class="btn" href="#/order/${o.id}/invoice" style="text-decoration:none;color:#fff">🧾 الفاتورة</a>
       <button class="btn line" id="del">🗑 حذف</button>
     </div>`;
+  document.getElementById('bagSave').onclick=async()=>{
+    const v=document.getElementById('bagSel').value;
+    await sb.from('ss_orders').update({bag_id:+v||null}).eq('id',id);
+    toast('الباج اتحفظ ✅');detailScreen(id);
+  };
   document.querySelectorAll('.steps button').forEach(b=>b.onclick=async()=>{
     await sb.from('ss_orders').update({status:b.dataset.s}).eq('id',id);
     toast('الحالة اتغيرت ✅');detailScreen(id);
@@ -544,6 +570,85 @@ async function invoiceScreen(id){
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`فاتورة-${o.id}.png`;a.click();
   };
   document.getElementById('pdf').onclick=()=>window.print();
+}
+
+/* ===== bags (الباجات) ===== */
+async function bagsScreen(){
+  shell('الباجات','قسّمي شحنات شي إن على باجات','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  await loadBags();
+  const {data:orders}=await sb.from('ss_orders').select('id,bag_id,status,delivery_fee,paid_egp,ss_order_items(price_egp,qty)').neq('status','ملغي');
+  const agg={};
+  (orders||[]).forEach(o=>{if(!o.bag_id)return;const a=agg[o.bag_id]=agg[o.bag_id]||{n:0,total:0,paid:0};a.n++;const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;});
+  document.querySelector('.wrap').innerHTML=`
+    ${BAGS.map(b=>{const a=agg[b.id]||{n:0,total:0,paid:0};return `
+      <a class="card ocard" href="#/bags/${b.id}" style="text-decoration:none;color:inherit;display:block">
+        <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
+        <div class="muted">${b.confirm_date?'اتأكد: '+fmtD(b.confirm_date):'لسه ماتأكدش'}</div>
+        <div class="nums"><span>${a.n} ${a.n===1?'أوردر':'أوردرات'}</span><span>الإجمالي <b>${money(a.total)}</b></span><span>الباقي <b style="color:${a.total-a.paid>0?'var(--red)':'var(--green)'}">${money(a.total-a.paid)}</b></span></div>
+      </a>`;}).join('')||'<div class="empty"><span class="ic">👜</span>مفيش باجات لسه — اعملي أول باج تحت</div>'}
+    <div class="card noprint">
+      <div class="mb"><b>➕ باج جديد</b></div>
+      <div class="row">
+        <div class="field" style="margin:0"><input id="bName" placeholder="اسم الباج (مثال: باج ٧ أكتوبر)"></div>
+        <div class="field" style="margin:0"><input id="bDate" type="date" title="تاريخ التأكيد"></div>
+      </div>
+      <button class="btn sm mt" id="bAdd">سجّلي الباج</button>
+    </div>
+    <a class="btn ghost" href="#/orders" style="text-decoration:none;display:flex">رجوع للأوردرات</a>`;
+  document.getElementById('bAdd').onclick=async()=>{
+    const name=document.getElementById('bName').value.trim();
+    if(!name){toast('اكتبي اسم الباج الأول');return;}
+    const {data:nb}=await sb.from('ss_bags').insert({name,confirm_date:document.getElementById('bDate').value||null,status:document.getElementById('bDate').value?'اتأكد':'مفتوح'}).select().single();
+    toast('الباج اتسجل ✅');
+    location.hash='#/bags/'+nb.id;
+  };
+}
+
+async function bagDetail(id){
+  shell('الباج','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  const {data:b}=await sb.from('ss_bags').select('*').eq('id',id).single();
+  if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
+  const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').eq('bag_id',id).order('created_at',{ascending:true});
+  const list=(orders||[]).filter(o=>o.status!=='ملغي');
+  let tTotal=0,tPaid=0;
+  list.forEach(o=>{const t=orderTotals(o);tTotal+=t.total;tPaid+=t.paid;});
+  const photoMap={};
+  for(const o of list){photoMap[o.id]=await signedPhotos(o.photos);}
+  document.querySelector('.wrap').innerHTML=`
+    <div class="card">
+      <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
+      <div class="muted">${b.confirm_date?'اتأكد: '+fmtD(b.confirm_date):'لسه ماتأكدش'} · ${list.length} ${list.length===1?'أوردر':'أوردرات'}</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>${money(tTotal)}</b><span>إجمالي الباج</span></div>
+      <div class="stat"><b style="color:var(--green)">${money(tPaid)}</b><span>العربون اللي اتحصل</span></div>
+      <div class="stat"><b style="color:${tTotal-tPaid>0?'var(--red)':'var(--green)'}">${money(tTotal-tPaid)}</b><span>الباقي على العملا</span></div>
+    </div>
+    <div class="card noprint">
+      <div class="mb"><b>حالة الباج</b></div>
+      <div class="seg" id="bSeg">
+        ${BAGST.map(st=>`<button data-s="${st}" class="${b.status===st?'on':''}">${st==='مفتوح'?'📝 مفتوح':st==='اتأكد'?'✅ اتأكد':'📦 وصل'}</button>`).join('')}
+      </div>
+    </div>
+    ${list.length?list.map(o=>{const t=orderTotals(o);const ph=photoMap[o.id]||[];return `
+      <div class="card">
+        <a href="#/order/${o.id}" style="text-decoration:none;color:inherit">
+          <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
+          <div class="muted">${o.customer_phone?esc(o.customer_phone)+' · ':''}أوردر #${o.id}</div>
+        </a>
+        ${ph.length?`<div class="photos mt">${ph.map(u=>`<a href="${u}" target="_blank"><img src="${u}"></a>`).join('')}</div>`:''}
+        <div class="mt">${(o.ss_order_items||[]).map(i=>`<div class="itm"><div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}×${i.qty}</span></div><div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div></div>`).join('')}</div>
+        <div class="nums mt"><span>الإجمالي <b>${money(t.total)}</b></span><span>العربون <b style="color:var(--green)">${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
+        ${o.customer_phone?`<div class="row mt noprint">
+          <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} 🌸\nطلبك من شوجر ستور وصل 🎉\nهنكلمك للتسليم قريب 💕`)}">📦 الأوردر وصل</a>
+          ${t.rem>0?`<a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(t.rem)}\nوشكرًا ليكي دايمًا`)}">💰 الباقي (${money(t.rem)})</a>`:''}
+        </div>`:''}
+      </div>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات في الباج ده لسه — ضيفيها من الأوردر نفسه</div>'}
+    <a class="btn ghost" href="#/bags" style="text-decoration:none;display:flex">رجوع للباجات</a>`;
+  document.querySelectorAll('#bSeg button').forEach(x=>x.onclick=async()=>{
+    await sb.from('ss_bags').update({status:x.dataset.s}).eq('id',id);
+    toast('حالة الباج اتغيرت ✅');bagDetail(id);
+  });
 }
 
 /* ===== money ===== */
@@ -933,6 +1038,8 @@ async function route(){
   const m=h.match(/^#\/order\/(\d+)(\/invoice)?$/);
   if(m){m[2]?invoiceScreen(m[1]):detailScreen(m[1]);return;}
   if(h==='#/new')return newScreen();
+  const bg=h.match(/^#\/bags(?:\/(\d+))?$/);
+  if(bg)return bg[1]?bagDetail(+bg[1]):bagsScreen();
   if(h==='#/money')return moneyScreen();
   if(h==='#/supplier')return supplierScreen();
   const trI=h.match(/^#\/traders\/(\d+)\/inv\/(\d+)$/);
