@@ -665,10 +665,17 @@ async function traderDetail(id){
       <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>اللي دفعه</span></div>
       <div class="stat"><b style="color:${took-paid>0?'var(--red)':'var(--green)'}">${money(took-paid)}</b><span>الباقي عليه</span></div>
     </div>
+    <a class="btn" href="#/traders/${id}/statement" style="text-decoration:none;color:#fff">🧾 كشف حساب يتبعت للتاجر</a>
     <div class="card noprint">
       <div class="seg" id="kSeg">
         <button data-k="sale" class="on">🧾 بضاعة اتاخدت</button>
         <button data-k="payment">💵 دفعة منه</button>
+      </div>
+      <div id="itBox" class="mt">
+        <div class="mb"><b>القطع اللي خدها</b> <span class="muted" style="font-size:12px">(اختياري — لو اتدخلت الفاتورة تطلع مفصلة)</span></div>
+        <div id="itRows"></div>
+        <button class="btn sm line" id="itAdd" type="button">＋ قطعة تانية</button>
+        <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:14px"><span class="muted">إجمالي البضاعة</span><b id="itTot">0 ج.م</b></div>
       </div>
       <div class="row mt">
         <div class="field" style="margin:0"><input id="lAmt" inputmode="decimal" placeholder="المبلغ بالجنيه"></div>
@@ -681,21 +688,145 @@ async function traderDetail(id){
       ${(rows||[]).map(r=>`
         <div class="led">
           <span class="a ${r.kind==='payment'?'in':'out'}">${r.kind==='payment'?'+':'−'}${money(r.amount_egp)}</span>
-          <span style="flex:1">${r.kind==='payment'?'دفعة':'بضاعة'}${r.note?' · '+esc(r.note):''}</span>
+          <span style="flex:1">${r.kind==='payment'?'دفعة':'بضاعة'}${r.kind==='sale'&&Array.isArray(r.items)&&r.items.length?` (${r.items.length} صنف)`:''}${r.note?' · '+esc(r.note):''}${r.kind==='sale'?` · <a href="#/traders/${id}/inv/${r.id}" style="color:var(--pink,#d6336c)">🧾 فاتورة</a>`:''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>
     <a class="btn ghost" href="#/traders" style="text-decoration:none;display:flex">رجوع للتجار</a>`;
   let kind='sale';
+  const itRows=document.getElementById('itRows');
+  const updItTot=()=>{let t=0;itRows.querySelectorAll('.itr').forEach(r=>{const ins=r.querySelectorAll('input');t+=(+ins[1].value||1)*(+ins[2].value||0);});document.getElementById('itTot').textContent=money(t);};
+  const addItRow=()=>{
+    const d=document.createElement('div');d.className='row mt itr';
+    d.innerHTML=`<div class="field" style="margin:0;flex:2"><input placeholder="وصف القطعة"></div>
+      <div class="field" style="margin:0;width:64px;flex:none"><input inputmode="numeric" placeholder="العدد"></div>
+      <div class="field" style="margin:0;width:96px;flex:none"><input inputmode="decimal" placeholder="السعر"></div>`;
+    d.querySelectorAll('input').forEach(i=>i.oninput=updItTot);
+    itRows.appendChild(d);
+  };
+  addItRow();
+  document.getElementById('itAdd').onclick=addItRow;
+  const syncKind=()=>{document.getElementById('itBox').style.display=kind==='sale'?'':'none';};
   document.querySelectorAll('#kSeg button').forEach(b=>b.onclick=()=>{
-    kind=b.dataset.k;document.querySelectorAll('#kSeg button').forEach(x=>x.classList.toggle('on',x===b));
+    kind=b.dataset.k;document.querySelectorAll('#kSeg button').forEach(x=>x.classList.toggle('on',x===b));syncKind();
   });
   document.getElementById('lAdd').onclick=async()=>{
-    const a=+document.getElementById('lAmt').value||0;
-    if(a<=0){toast('اكتبي المبلغ الأول');return;}
-    await sb.from('ss_trader_ledger').insert({trader_id:id,kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),entry_date:cairoDay(new Date())});
+    let a=+document.getElementById('lAmt').value||0,items=null;
+    if(kind==='sale'){
+      items=[...itRows.querySelectorAll('.itr')].map(r=>{const ins=r.querySelectorAll('input');return {desc:ins[0].value.trim(),qty:+ins[1].value||1,price:+ins[2].value||0};}).filter(i=>i.desc||i.price>0);
+      if(items.length){a=items.reduce((t,i)=>t+i.qty*i.price,0);}else items=null;
+    }
+    if(a<=0){toast(kind==='sale'?'دخّلي القطع أو المبلغ الأول':'اكتبي المبلغ الأول');return;}
+    await sb.from('ss_trader_ledger').insert({trader_id:id,kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),items,entry_date:cairoDay(new Date())});
     toast('اتسجلت ✅');traderDetail(id);
   };
+}
+
+/* ===== trader invoice & statement ===== */
+function invShare(invId,fileBase,phone,txt){
+  const makePNG=async()=>{
+    const el=document.getElementById(invId);
+    const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});
+    return new Promise(res=>canvas.toBlob(res,'image/png'));
+  };
+  document.getElementById('wa').onclick=async()=>{
+    const b=document.getElementById('wa');const lbl=b.innerHTML;b.innerHTML='<span class="spin"></span>';b.disabled=true;
+    try{
+      const blob=await makePNG();
+      const file=new File([blob],`${fileBase}.png`,{type:'image/png'});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],title:'شوجر ستور'});
+      }else{
+        const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${fileBase}.png`;a.click();
+        const ph=normPhone(phone);
+        window.open(ph?`https://wa.me/${ph}?text=${encodeURIComponent(txt)}`:`https://wa.me/?text=${encodeURIComponent(txt)}`,'_blank');
+      }
+    }catch(e){if(e.name!=='AbortError')toast('معرفتش أجهز الصورة');}
+    b.innerHTML=lbl;b.disabled=false;
+  };
+  document.getElementById('img').onclick=async()=>{
+    const blob=await makePNG();
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${fileBase}.png`;a.click();
+  };
+  document.getElementById('pdf').onclick=()=>window.print();
+}
+
+async function traderInvoiceScreen(tid,lid){
+  shell('فاتورة جملة','جاهزة تتبعت للتاجر','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  const {data:p}=await sb.from('ss_traders').select('*').eq('id',tid).single();
+  const {data:r}=await sb.from('ss_trader_ledger').select('*').eq('id',lid).single();
+  if(!p||!r){document.querySelector('.wrap').innerHTML='<div class="empty">الفاتورة مش موجودة</div>';return;}
+  const items=Array.isArray(r.items)&&r.items.length?r.items:[{desc:r.note||'بضاعة',qty:1,price:+r.amount_egp||0}];
+  document.querySelector('.wrap').innerHTML=`
+  <div class="invwrap">
+    <div class="inv" id="inv">
+      <div class="head">
+        <img src="logo.jpg">
+        <div class="t"><b>شوجر ستور</b><span>فاتورة جملة</span></div>
+        <div class="no">#${r.id}<br>${fmtD(r.entry_date||r.created_at)}</div>
+      </div>
+      <div class="cl"><span>التاجر</span><b>${esc(p.name)}</b></div>
+      ${p.phone?`<div class="cl"><span>الموبايل</span><b style="direction:ltr">${esc(p.phone)}</b></div>`:''}
+      <table>
+        <tr><th>القطعة</th><th>العدد</th><th>سعر القطعة</th><th>الإجمالي</th></tr>
+        ${items.map(i=>`<tr><td>${esc(i.desc||'قطعة')}</td><td>${i.qty||1}</td><td>${fmt(+i.price||0)}</td><td>${fmt((+i.price||0)*(i.qty||1))}</td></tr>`).join('')}
+      </table>
+      <div class="sums">
+        <div class="cl tot"><span>إجمالي الفاتورة</span><b>${money(r.amount_egp)}</b></div>
+      </div>
+      <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕<br>الدفع: فودافون كاش · اتصالات كاش · انستاباي</div>
+    </div>
+    <div class="invbtns">
+      <button class="btn" id="wa">📤 ابعتيها واتساب</button>
+      <div class="row">
+        <button class="btn line" id="img">🖼 حفظ صورة</button>
+        <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
+      </div>
+      <a class="btn ghost" href="#/traders/${tid}" style="text-decoration:none;display:flex">رجوع لحساب التاجر</a>
+    </div>
+  </div>`;
+  invShare('inv',`فاتورة-جملة-${r.id}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم: #${r.id}\nالإجمالي: ${money(r.amount_egp)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
+}
+
+async function traderStatementScreen(tid){
+  shell('كشف حساب','جاهز يتبعت للتاجر','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  const {data:p}=await sb.from('ss_traders').select('*').eq('id',tid).single();
+  if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
+  const {data:rows}=await sb.from('ss_trader_ledger').select('*').eq('trader_id',tid).order('created_at',{ascending:true});
+  const took=(rows||[]).filter(r=>r.kind==='sale').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  let bal=0;
+  document.querySelector('.wrap').innerHTML=`
+  <div class="invwrap">
+    <div class="inv" id="inv">
+      <div class="head">
+        <img src="logo.jpg">
+        <div class="t"><b>شوجر ستور</b><span>كشف حساب تاجر جملة</span></div>
+        <div class="no">${fmtD(new Date())}</div>
+      </div>
+      <div class="cl"><span>التاجر</span><b>${esc(p.name)}</b></div>
+      ${p.phone?`<div class="cl"><span>الموبايل</span><b style="direction:ltr">${esc(p.phone)}</b></div>`:''}
+      <table>
+        <tr><th>التاريخ</th><th>البيان</th><th>المبلغ</th><th>الباقي</th></tr>
+        ${(rows||[]).map(r=>{bal+=(r.kind==='sale'?1:-1)*(+r.amount_egp||0);return `<tr><td>${fmtD(r.entry_date||r.created_at)}</td><td>${r.kind==='sale'?'بضاعة':'دفعة'}${r.note?' · '+esc(r.note):''}</td><td>${r.kind==='sale'?'':'−'}${fmt(r.amount_egp)}</td><td>${fmt(bal)}</td></tr>`;}).join('')||'<tr><td colspan="4">مفيش حركات لسه</td></tr>'}
+      </table>
+      <div class="sums">
+        <div class="cl"><span>إجمالي البضاعة</span><b>${money(took)}</b></div>
+        <div class="cl"><span>إجمالي المدفوع</span><b>${money(paid)}</b></div>
+        <div class="cl tot rem"><span>الباقي على التاجر</span><b>${money(took-paid)}</b></div>
+      </div>
+      <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕</div>
+    </div>
+    <div class="invbtns">
+      <button class="btn" id="wa">📤 ابعتيه واتساب</button>
+      <div class="row">
+        <button class="btn line" id="img">🖼 حفظ صورة</button>
+        <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
+      </div>
+      <a class="btn ghost" href="#/traders/${tid}" style="text-decoration:none;display:flex">رجوع لحساب التاجر</a>
+    </div>
+  </div>`;
+  invShare('inv',`كشف-حساب-${p.id}`,p.phone,`كشف حسابك من شوجر ستور 💕\nإجمالي البضاعة: ${money(took)}\nالمدفوع: ${money(paid)}\nالباقي: ${money(took-paid)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
 }
 
 /* ===== accounts hub ===== */
@@ -804,6 +935,10 @@ async function route(){
   if(h==='#/new')return newScreen();
   if(h==='#/money')return moneyScreen();
   if(h==='#/supplier')return supplierScreen();
+  const trI=h.match(/^#\/traders\/(\d+)\/inv\/(\d+)$/);
+  if(trI)return traderInvoiceScreen(+trI[1],+trI[2]);
+  const trS=h.match(/^#\/traders\/(\d+)\/statement$/);
+  if(trS)return traderStatementScreen(+trS[1]);
   const tr=h.match(/^#\/traders(?:\/(\d+))?$/);
   if(tr)return tr[1]?traderDetail(+tr[1]):tradersScreen();
   if(h==='#/accounts')return accountsScreen();
