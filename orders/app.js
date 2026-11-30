@@ -451,7 +451,7 @@ async function moneyScreen(){
   const {data:orders}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي').order('created_at',{ascending:false});
   const owing=(orders||[]).map(o=>({o,t:orderTotals(o)})).filter(x=>x.t.rem>0);
   const totRem=owing.reduce((a,x)=>a+x.t.rem,0);
-  const totPaid=(orders||[]).reduce((a,x)=>a+x.t.paid,0);
+  const totPaid=(orders||[]).reduce((a,o)=>a+orderTotals(o).paid,0);
   document.querySelector('.wrap').innerHTML=`
     <div class="stats">
       <div class="stat"><b style="color:var(--red)">${money(totRem)}</b><span>فلوس لسه بره</span></div>
