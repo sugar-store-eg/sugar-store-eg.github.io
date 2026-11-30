@@ -1216,7 +1216,7 @@ async function photoSheetScreen(id){
   const cards=[];
   for(const o of bo){
     const urls=await signedPhotos(o.photos);
-    const itemsTxt=(o.ss_order_items||[]).map(i=>i.qty+'× '+i.name).join('، ');
+    const itemsTxt=(o.ss_order_items||[]).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join('، ');
     urls.forEach((u,i)=>{
       cards.push(`<div class="phcard"><img src="${u}" loading="lazy"><div class="phcap"><b>${esc(o.customer_name)}</b>${i?' ('+(i+1)+')':''}<br><span>${esc(itemsTxt)}</span></div></div>`);
     });
