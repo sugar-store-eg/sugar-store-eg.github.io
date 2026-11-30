@@ -1215,7 +1215,7 @@ async function photoSheetScreen(id){
   const bo=(orders||[]).filter(o=>+o.bag_id===+id);
   const cards=[];
   for(const o of bo){
-    const urls=await signedPhotos(o);
+    const urls=await signedPhotos(o.photos);
     const itemsTxt=(o.ss_order_items||[]).map(i=>i.qty+'× '+i.name).join('، ');
     urls.forEach((u,i)=>{
       cards.push(`<div class="phcard"><img src="${u}" loading="lazy"><div class="phcap"><b>${esc(o.customer_name)}</b>${i?' ('+(i+1)+')':''}<br><span>${esc(itemsTxt)}</span></div></div>`);
