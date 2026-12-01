@@ -1683,7 +1683,8 @@ function calcScreen(){
 /* ===== home / dashboard ===== */
 async function homeScreen(){
   shell('الرئيسية','كل حاجة في نظرة واحدة',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'home');
-  const [orders,pays,led,bagsL,sellersL]=await Promise.all([getOrders(),getPayments(),getSupLedger(),loadBags(),loadSellers()]);
+  const [orders,pays,led,bagsL,sellersL,notesAll]=await Promise.all([getOrders(),getPayments(),getSupLedger(),loadBags(),loadSellers(),getNotes()]);
+  const notesDue=(notesAll||[]).filter(noteDue);
   const all=orders||[];
   const tot=all.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);return a;},{total:0,paid:0,rem:0});
   const cnt=st=>all.filter(o=>o.status===st).length;
@@ -1713,6 +1714,7 @@ async function homeScreen(){
   owing.forEach(o=>{const k=custKey(o);if(!odCust[k]||String(o.created_at)<String(odCust[k]))odCust[k]=o.created_at;});
   const overdue=Object.values(odCust).filter(d=>daysSince(d)>=(settings.dueDays||7));
   if(overdue.length)alerts.push({ic:'⏰',txt:`${overdue.length} عميلة متأخرة أكتر من ${settings.dueDays||7} أيام`,href:'#/dues',color:'var(--red)'});
+  if(notesDue.length)alerts.unshift({ic:'📝',txt:`${notesDue.length} ملاحظة مستنية تتفكر (${notesDue[0].body.slice(0,40)})`,href:'#/notes',color:'var(--red)'});
   if(sellerBal.length)alerts.push({ic:'💸',txt:`${sellerBal.length} سيلر ليه فلوس (${money(sellerBal.reduce((a,x)=>a+x.bal,0))})`,href:'#/sellers',color:'var(--red)'});
   if(!(bagsL||[]).length)alerts.push({ic:'👜',txt:'لسه مفيش باجات — اعملي أول باج',href:'#/bags',color:'var(--ink2)'});
   document.querySelector('.wrap').innerHTML=`
@@ -1759,6 +1761,7 @@ async function homeScreen(){
         <a class="btn ghost sm" href="#/money" style="text-decoration:none;flex:1;min-width:44%">💰 الفلوس</a>
       </div>
       <div class="row mt" style="flex-wrap:wrap">
+        <a class="btn ghost sm" href="#/notes" style="text-decoration:none;flex:1;min-width:44%;position:relative">📝 الملاحظات${notesDue.length?`<span style="background:var(--red);color:#fff;border-radius:99px;padding:1px 7px;font-size:11px;font-weight:800">${notesDue.length}</span>`:''}</a>
         <a class="btn ghost sm" href="#/search" style="text-decoration:none;flex:1;min-width:44%">🔍 بحث سريع</a>
         <a class="btn ghost sm" href="#/dues" style="text-decoration:none;flex:1;min-width:44%">🧾 المتأخرات</a>
       </div>
@@ -1883,6 +1886,88 @@ async function exportBackup(){
   toast('النسخة الاحتياطية اتنزلت ✅');
 }
 
+/* ===== notes ===== */
+async function getNotes(){
+  const {data,error}=await sb.from('ss_notes').select('*').order('done',{ascending:true}).order('created_at',{ascending:false});
+  if(error)return [];
+  return data||[];
+}
+const noteDue=n=>!n.done&&n.remind_at&&new Date(n.remind_at).getTime()<=Date.now();
+const noteSoon=n=>!n.done&&n.remind_at&&new Date(n.remind_at).getTime()>Date.now();
+function fmtRemind(x){
+  if(!x)return '';
+  const d=new Date(x);
+  return d.toLocaleString('ar-EG',{day:'numeric',month:'long',hour:'numeric',minute:'2-digit'});
+}
+function fmtAgo(x){
+  if(!x)return '';
+  const m=Math.floor((Date.now()-new Date(x).getTime())/60000);
+  if(m<1)return 'دلوقتي';
+  if(m<60)return 'من '+m+' دقيقة';
+  const h=Math.floor(m/60);
+  if(h<24)return 'من '+h+' ساعة';
+  return 'من '+Math.floor(h/24)+' يوم';
+}
+async function notesScreen(){
+  shell('الملاحظات','أي حاجة عايز تفتكرها','<div class="center" style="padding:40px"><span class="spin"></span></div>','notes');
+  const notes=await getNotes();
+  const due=notes.filter(noteDue).sort((a,b)=>new Date(a.remind_at)-new Date(b.remind_at));
+  const soon=notes.filter(noteSoon).sort((a,b)=>new Date(a.remind_at)-new Date(b.remind_at));
+  const plain=notes.filter(n=>!n.done&&!n.remind_at);
+  const doneL=notes.filter(n=>n.done);
+  const item=(n,kind)=>`
+    <div class="card" style="${kind==='due'?'border:2px solid var(--red)':''}">
+      <div class="h" style="align-items:flex-start">
+        <div style="flex:1;font-size:15px;font-weight:800;line-height:1.6;white-space:pre-wrap">${esc(n.body)}</div>
+      </div>
+      ${n.remind_at?`<div class="muted" style="font-size:12.5px;margin-top:6px">${kind==='due'?'⏰ كان المفروض '+fmtAgo(n.remind_at):'🕒 '+fmtRemind(n.remind_at)}</div>`:''}
+      <div class="row mt">
+        <button class="btn green sm" data-done="${n.id}" style="flex:1">✅ خلصت</button>
+        <button class="btn ghost sm" data-del="${n.id}" style="flex:none;width:auto">🗑</button>
+      </div>
+    </div>`;
+  document.querySelector('.wrap').innerHTML=`
+    <div class="card">
+      <div class="mb"><b>📝 ملاحظة جديدة</b></div>
+      <div class="field"><textarea id="nBody" rows="2" placeholder="اكتب أي حاجة عايز تفكرني بيها..."></textarea></div>
+      <div class="row">
+        <div class="field" style="margin:0"><label style="font-size:11.5px">تذكير في يوم</label><input type="date" id="nDate"></div>
+        <div class="field" style="margin:0"><label style="font-size:11.5px">الساعة</label><input type="time" id="nTime" value=""></div>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:6px">سيب التاريخ فاضي لو مش عايز تذكير بوقت.</div>
+      <button class="btn mt" id="nAdd">➕ احفظي الملاحظة</button>
+    </div>
+    ${due.length?`<div class="mb mt" style="color:var(--red)"><b>⏰ مستنية منك (${due.length})</b></div>${due.map(n=>item(n,'due')).join('')}`:''}
+    ${soon.length?`<div class="mb mt"><b>🕒 جاية بعدين (${soon.length})</b></div>${soon.map(n=>item(n,'soon')).join('')}`:''}
+    ${plain.length?`<div class="mb mt"><b>📌 من غير معاد (${plain.length})</b></div>${plain.map(n=>item(n,'plain')).join('')}`:''}
+    ${doneL.length?`<div class="mb mt"><b>✅ خلصت (${doneL.length})</b></div>${doneL.map(n=>`<div class="card"><div class="h"><div style="flex:1" class="muted">${esc(n.body)}</div><button class="btn ghost sm" data-del="${n.id}" style="flex:none;width:auto">🗑</button></div></div>`).join('')}`:''}
+    ${(!due.length&&!soon.length&&!plain.length&&!doneL.length)?'<div class="empty"><span class="ic">📝</span>مفيش ملاحظات لسه</div>':''}`;
+  const bodyEl=document.getElementById('nBody');
+  document.getElementById('nAdd').onclick=async()=>{
+    const txt=(bodyEl.value||'').trim();
+    if(!txt){toast('اكتبي الملاحظة الأول');bodyEl.focus();return;}
+    const d=document.getElementById('nDate').value,t=document.getElementById('nTime').value||'09:00';
+    let remind=null;
+    if(d)remind=new Date(d+'T'+t+':00').toISOString();
+    const btn=document.getElementById('nAdd');
+    btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+    const {error}=await sb.from('ss_notes').insert({body:txt,remind_at:remind,created_by:me?me.name:null});
+    if(error){toast('حصلت مشكلة، حاولي تاني');btn.disabled=false;btn.textContent='➕ احفظي الملاحظة';return;}
+    dqBust();toast('اتحفظت ✅');notesScreen();
+  };
+  document.querySelectorAll('[data-done]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true;
+    await sb.from('ss_notes').update({done:true,done_at:new Date().toISOString()}).eq('id',+b.dataset.done);
+    dqBust();toast('تمام ✅');notesScreen();
+  });
+  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
+    if(!confirm('تتشال الملاحظة؟'))return;
+    b.disabled=true;
+    await sb.from('ss_notes').delete().eq('id',+b.dataset.del);
+    dqBust();toast('اتشالت');notesScreen();
+  });
+}
+
 /* ===== settings ===== */
 function settingsScreen(){
   shell('الإعدادات','التفضيلات',`
@@ -1935,6 +2020,7 @@ async function route(){
   if(h==='#/money')return moneyScreen();
   if(h==='#/calc')return calcScreen();
   if(h==='#/search')return searchScreen();
+  if(h==='#/notes')return notesScreen();
   const cu=h.match(/^#\/customer\/(.+)$/);
   if(cu)return customerScreen(decodeURIComponent(cu[1]));
   if(h==='#/home'||h==='#/'||h==='')return homeScreen();
