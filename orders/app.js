@@ -275,7 +275,7 @@ async function ordersScreen(){
     <div class="chips"><a class="chip" href="#/bags" style="text-decoration:none">👜 الباجات</a>${['الكل'].concat(STATUSES,['ملغي']).map(s=>`<button class="chip ${listFilter===s?'on':''}" data-s="${s}">${s} ${counts[s]?'('+counts[s]+')':''}</button>`).join('')}</div>
     <div id="lst">
     ${list.length?list.map(o=>{const t=orderTotals(o);return `
-      <a class="card ocard" href="#/order/${o.id}">
+      <a class="card ocard ${t.rem>0?'tint-red':'tint-green'}" href="#/order/${o.id}">
         <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
         <div class="muted">${esc(o.customer_phone||'')} · ${fmtD(o.created_at)}${o.bag_id&&bagById(o.bag_id)?' · 👜 '+esc(bagById(o.bag_id).name):''}</div>
         <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
@@ -1097,7 +1097,7 @@ async function moneyScreen(){
       <div class="stat"><b>${owing.length}</b><span>عميل عليه باقي</span></div>
     </div>
     ${owing.length?owing.map(({o,t})=>`
-      <div class="card ocard">
+      <div class="card ocard tint-red">
         <a href="#/order/${o.id}" style="text-decoration:none;color:inherit;display:block">
           <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
           <div class="muted">${esc(o.customer_phone||'')}</div>
@@ -1833,7 +1833,7 @@ async function customerScreen(key){
   const tot=mine.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);a.items+=(o.ss_order_items||[]).length;return a;},{total:0,paid:0,rem:0,items:0});
   const last=mine[0].created_at;
   document.querySelector('.wrap').innerHTML=`
-    <div class="card">
+    <div class="card ${tot.rem>0?'tint-red':'tint-green'}">
       <div class="h"><b class="big">${esc(name)}</b></div>
       ${phone?`<div class="muted" style="direction:ltr;text-align:right">${esc(phone)}</div>`:''}
       <div class="muted">آخر أوردر: ${fmtD(last)} · ${mine.length} أوردر</div>
@@ -2097,7 +2097,7 @@ async function duesScreen(){
       <div class="stat"><b style="color:var(--red)">${money(total)}</b><span>إجمالي المتأخرات</span></div>
     </div>
     ${list.length?list.map(x=>`
-      <div class="card">
+      <div class="card tint-red">
         <div class="h"><a href="#/customer/${encodeURIComponent(x.k)}" style="flex:1;text-decoration:none;color:inherit"><b>${esc(x.name)}</b></a><b style="color:var(--red)">${money(x.rem)}</b></div>
         <div class="muted">${x.phone?esc(x.phone)+' · ':''}${x.orders.length} أوردر · أقدم أوردر ${fmtD(x.oldest)}</div>
         ${daysSince(x.oldest)>=(settings.dueDays||7)?`<div class="mt"><span style="background:var(--red-soft);color:var(--red);font-weight:800;font-size:12px;padding:3px 10px;border-radius:99px">⏰ متأخر ${daysSince(x.oldest)} يوم</span></div>`:''}
