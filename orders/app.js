@@ -160,6 +160,50 @@ function notAllowedScreen(email){
   document.getElementById('outNow').onclick=async()=>{await sb.auth.signOut();me=null;location.hash='';loginScreen();};
 }
 
+/* ===== password recovery ===== */
+async function handleRecovery(){
+  const h=location.hash||'';
+  if(!/type=recovery/.test(h))return false;
+  const p=new URLSearchParams(h.replace(/^#/,''));
+  const at=p.get('access_token'),rt=p.get('refresh_token');
+  const emsg=p.get('error_description')||p.get('error');
+  history.replaceState(null,'',location.pathname);
+  if(emsg||!at){toast('اللينك مش شغال، اطلبي واحد جديد');loginScreen();return true;}
+  const {error}=await sb.auth.setSession({access_token:at,refresh_token:rt||''});
+  if(error){toast('اللينك انتهت صلاحيته، اطلبي واحد جديد');loginScreen();return true;}
+  resetPasswordScreen();
+  return true;
+}
+function resetPasswordScreen(){
+  root.innerHTML=`
+  <div class="login">
+    <img src="logo.jpg" alt="شوجر ستور">
+    <h1>باسورد جديد</h1>
+    <p>اكتبي الباسورد الجديد (١٢ حرف على الأقل)</p>
+    <div class="field"><input type="password" id="np" placeholder="الباسورد الجديد" autocomplete="new-password"></div>
+    <div class="field"><input type="password" id="np2" placeholder="تاني مرة" autocomplete="new-password"></div>
+    <button class="btn" id="ns">💾 احفظي الباسورد</button>
+    <div id="err"></div>
+    <p class="mt"><button class="chip" id="th">${getTheme()==='dark'?'☀️ وش فاتح':'🌙 وش غامق'}</button></p>
+  </div>`;
+  document.getElementById('th').onclick=toggleTheme;
+  const err=document.getElementById('err');
+  document.getElementById('ns').onclick=async()=>{
+    const a=document.getElementById('np').value,b=document.getElementById('np2').value;
+    err.innerHTML='';
+    if(a.length<12){err.innerHTML='<div class="err">الباسورد لازم ١٢ حرف على الأقل</div>';return;}
+    if(a!==b){err.innerHTML='<div class="err">الباسوردين مش زي بعض</div>';return;}
+    const btn=document.getElementById('ns');
+    btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+    const {error}=await sb.auth.updateUser({password:a});
+    btn.disabled=false;btn.textContent='💾 احفظي الباسورد';
+    if(error){err.innerHTML='<div class="err">'+esc(error.message||'حصلت مشكلة، حاولي تاني')+'</div>';return;}
+    await sb.auth.signOut();me=null;
+    toast('الباسورد اتغير ✅ ادخلي بيه');
+    loginScreen();
+  };
+}
+
 /* ===== login ===== */
 function loginScreen(picked){
   picked=picked||USERS[0];
@@ -174,6 +218,11 @@ function loginScreen(picked){
     <div class="field"><input type="password" id="pw" inputmode="text" placeholder="الباسورد" autocomplete="current-password"></div>
     <button class="btn" id="go">دخول</button>
     <div id="err"></div>
+    <p class="mt"><button class="chip" id="fp">نسيت الباسورد؟</button></p>
+    <div id="fpBox" style="display:none">
+      <div class="field"><input id="fpEm" inputmode="email" dir="ltr" style="text-align:left" placeholder="الإيميل" value="${esc(picked.email)}"></div>
+      <button class="btn ghost" id="fpGo">📧 ابعتيلي لينك استعادة</button>
+    </div>
     <p class="mt"><button class="chip" id="th">${getTheme()==='dark'?'☀️ وش فاتح':'🌙 وش غامق'}</button></p>
   </div>`;
   root.querySelectorAll('.userpick button').forEach(b=>b.onclick=()=>loginScreen(USERS.find(u=>u.email===b.dataset.e)));
@@ -188,6 +237,22 @@ function loginScreen(picked){
     me=picked; await loadSettings(); location.hash='#/home'; route();
   };
   document.getElementById('go').onclick=go;
+  document.getElementById('fp').onclick=()=>{
+    const b=document.getElementById('fpBox');
+    b.style.display=b.style.display==='none'?'':'none';
+  };
+  document.getElementById('fpGo').onclick=async()=>{
+    const em=(document.getElementById('fpEm').value||'').trim().toLowerCase();
+    const err=document.getElementById('err');
+    if(!em||!em.includes('@')||em.length<5){err.innerHTML='<div class="err">اكتبي الإيميل صح</div>';return;}
+    const btn=document.getElementById('fpGo');
+    btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+    const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});
+    btn.disabled=false;btn.textContent='📧 ابعتيلي لينك استعادة';
+    err.innerHTML=error
+      ? '<div class="err">مش عارفين نبعت دلوقتي، حاولي تاني بعد شوية</div>'
+      : '<div class="muted" style="color:var(--green);font-weight:800;margin-top:10px">لو الإيميل ده مسجل، لينك تغيير الباسورد هيوصله خلال دقيقة. بصي في الرسايل والسبام.</div>';
+  };
   pw.onkeydown=e=>{if(e.key==='Enter')go();};
   pw.focus();
 }
@@ -1856,6 +1921,7 @@ function settingsScreen(){
 
 /* ===== router ===== */
 async function route(){
+  if(await handleRecovery())return;
   const {data:{session}}=await sb.auth.getSession();
   if(!session){loginScreen();return;}
   if(!SUGAR_EMAILS.includes((session.user.email||'').toLowerCase())){notAllowedScreen(session.user.email);return;}
