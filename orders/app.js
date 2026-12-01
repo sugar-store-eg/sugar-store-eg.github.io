@@ -295,7 +295,7 @@ async function newScreen(){
         </div>
       </div>
       <div class="row">
-        <div class="field"><label>الشحن (ج.م)</label><input name="delivery_fee" inputmode="decimal" placeholder="0"></div>
+        <div class="field" id="dlvFeeF" style="display:none"><label>الشحن (ج.م)</label><input name="delivery_fee" inputmode="decimal" placeholder="0"></div>
         <div class="field"><label>العربون المدفوع (ج.م)</label><input name="paid_egp" inputmode="decimal" placeholder="0"></div>
       </div>
       <div class="field"><label>ملاحظات</label><textarea name="notes" placeholder="أي حاجة زيادة..."></textarea></div>
@@ -391,9 +391,10 @@ async function newScreen(){
   };
   const persistCalc=()=>{const c=JSON.parse(localStorage.getItem('ss_calc')||'{}');c.r=document.getElementById('rateIn').value;c.m=document.getElementById('margIn').value;localStorage.setItem('ss_calc',JSON.stringify(c));};
   ['rateIn','margIn'].forEach(id=>document.getElementById(id).oninput=()=>{persistCalc();draftItems.forEach((it,idx)=>{if(+it.riyal>0)fromRiyal(idx,'riyal');});calc();});
+  let delvMode='استلام';
   const calc=()=>{
     const items=draftItems.reduce((a,it)=>a+(+it.price_egp||0)*(+it.qty||1),0);
-    const dlv=+f.delivery_fee.value||0;
+    const dlv=delvMode==='توصيل'?(+f.delivery_fee.value||0):0;
     const paid=+f.paid_egp.value||0;
     const total=items+dlv;
     liveTot.innerHTML=`
@@ -406,10 +407,12 @@ async function newScreen(){
   drawItems();calc();
   ['delivery_fee','paid_egp'].forEach(n=>f[n].oninput=calc);
   document.getElementById('addItem').onclick=()=>{draftItems.push({description:'',size:'',qty:1,price_egp:'',cost_egp:'',riyal:'',margin:''});drawItems();calc();};
-  let dlv='استلام';
   document.querySelectorAll('#dlvSeg button').forEach(b=>b.onclick=()=>{
-    dlv=b.dataset.v;
+    delvMode=b.dataset.v;
     document.querySelectorAll('#dlvSeg button').forEach(x=>x.classList.toggle('on',x===b));
+    const feeF=document.getElementById('dlvFeeF');
+    if(delvMode==='توصيل'){feeF.style.display='';}
+    else{feeF.style.display='none';f.delivery_fee.value='';}
     calc();
   });
 
@@ -436,7 +439,7 @@ async function newScreen(){
       sv.innerHTML='<span class="spin"></span> بيتحفظ...';
       const payload={
         customer_name:f.customer_name.value.trim(),customer_phone:f.customer_phone.value.trim(),
-        address:f.address.value.trim(),delivery:dlv,delivery_fee:+f.delivery_fee.value||0,
+        address:f.address.value.trim(),delivery:delvMode,delivery_fee:delvMode==='توصيل'?(+f.delivery_fee.value||0):0,
         paid_egp:+f.paid_egp.value||0,notes:f.notes.value.trim(),link:f.link.value.trim(),
         photos:photos.paths||[],entered_by:me.name,client_token:draftToken,bag_id:+f.bag_id.value||null};
       try{
