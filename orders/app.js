@@ -623,7 +623,9 @@ function bagTotals(b,orders){
   let auto=0,paid=0;
   bo.forEach(o=>{const t=orderTotals(o);auto+=t.total;paid+=t.paid;});
   const val=b.value_override!=null?+b.value_override:auto;
-  return {orders:bo,value:val,auto,paid,rem:Math.max(0,val-paid),pct:val>0?Math.min(100,Math.round(paid/val*100)):0,over:b.value_override!=null};
+  const rem=Math.max(0,val-paid), excess=Math.max(0,paid-val);
+  const state=excess>0?'over':(val>0&&rem===0?'done':'due');
+  return {orders:bo,value:val,auto,paid,rem,excess,state,pct:val>0?Math.min(100,Math.round(paid/val*100)):0,manual:b.value_override!=null};
 }
 let bagPick=new Set();
 async function bagsScreen(){
@@ -679,7 +681,7 @@ async function bagsScreen(){
         ${b.seller_id&&sellerById(b.seller_id)?`<span class="muted">💼 ${esc(sellerById(b.seller_id).name)}</span>`:''}
         <span class="muted">قيمة الباج: ${money(btt.value)}</span>
         <div class="prog"><i style="width:${btt.pct}%"></i></div>
-        ${btt.rem>0?`<span style="font-size:11.5px;color:var(--red)">متبقي تحصيل: ${money(btt.rem)} (${btt.pct}%)</span>`:`<span style="font-size:11.5px;color:var(--green)">✅ اتحصل بالكامل</span>`}
+        ${btt.state==='over'?`<span style="font-size:11.5px;color:var(--violet);font-weight:700">⬆️ زيادة تحصيل: ${money(btt.excess)}</span>`:btt.state==='done'?`<span style="font-size:11.5px;color:var(--green)">✅ اتحصل بالكامل</span>`:`<span style="font-size:11.5px;color:var(--red)">متبقي تحصيل: ${money(btt.rem)} (${btt.pct}%)</span>`}
         ${st-sp<0?`<span style="font-size:11.5px;color:var(--green)">💸 دفعت للسيلر: ${money(sp)}</span>`:(st||sp)?`<span style="font-size:11.5px;color:${st-sp>0?'var(--red)':'var(--green)'}">💸 للسيلر: ${money(st-sp)}</span>`:''}
       </a>`;}).join('')}</div>`:'<div class="empty"><span class="ic">👜</span>مفيش باجات لسه — علّمي على أوردرات فوق واعملي أول باج</div>'}
     ${(()=>{const ub=ordered.filter(o=>!o.bag_id||!bagById(o.bag_id));
@@ -776,9 +778,9 @@ async function bagDetail(id){
         <div class="stat"><b style="color:var(--green)">${money(btt.paid)}</b><span>اتحصل</span></div>
         <div class="stat"><b style="color:${btt.rem>0?'var(--red)':'var(--green)'}">${money(btt.rem)}</b><span>لسه متحصلش</span></div>
       </div>
-      <div class="prog mt"><i style="width:${btt.pct}%;background:${btt.rem>0?'var(--pink)':'var(--green)'}"></i></div>
-      <div class="muted mt" style="font-size:12px">${btt.pct}% اتحصل${btt.over?' · القيمة متعدلة يدويًا (الإجمالي التلقائي '+money(btt.auto)+')':' · محسوبة من إجمالي أوردرات الباج ('+btt.orders.length+' أوردر)'}</div>
-      ${btt.rem>0?`<div class="mt" style="color:${b.status!=='مفتوح'?'var(--red)':'var(--ink2)'};font-weight:700;font-size:13px">${b.status!=='مفتوح'?'⚠️ الباج '+esc(b.status)+' وفيه باقي متحصلش: '+money(btt.rem):'⏳ الباج لسه مش متحصل بالكامل — الباقي '+money(btt.rem)}</div>`:`<div class="mt" style="color:var(--green);font-weight:700;font-size:13px">✅ الباج اتحصل بالكامل</div>`}
+      <div class="prog mt"><i style="width:${btt.pct}%;background:${btt.state==='over'?'var(--violet)':btt.state==='done'?'var(--green)':'var(--pink)'}"></i></div>
+      <div class="muted mt" style="font-size:12px">${btt.pct}% اتحصل${btt.manual?' · القيمة متعدلة يدويًا (الإجمالي التلقائي '+money(btt.auto)+')':' · محسوبة من إجمالي أوردرات الباج ('+btt.orders.length+' أوردر)'}</div>
+      ${btt.state==='over'?`<div class="mt" style="color:var(--violet);font-weight:700;font-size:13px">⬆️ المحصل زاد عن قيمة الباج بـ ${money(btt.excess)} — راجعي الدفعات أو عدّلي قيمة الباج</div>`:btt.state==='done'?`<div class="mt" style="color:var(--green);font-weight:700;font-size:13px">✅ الباج اتحصل بالكامل</div>`:`<div class="mt" style="color:${b.status!=='مفتوح'?'var(--red)':'var(--ink2)'};font-weight:700;font-size:13px">${b.status!=='مفتوح'?'⚠️ الباج '+esc(b.status)+' وفيه باقي متحصلش: '+money(btt.rem):'⏳ الباج لسه مش متحصل بالكامل — الباقي '+money(btt.rem)}</div>`}
       <div class="field mt"><label style="font-size:11.5px">قيمة الباج يدويًا (اتركيه فاضي = تتحسب أوتوماتيك)</label><input id="bagVal" inputmode="decimal" placeholder="${btt.auto?fmt(btt.auto):'إجمالي أوردرات الباج'}" value="${b.value_override!=null?b.value_override:''}"></div>
     </div>
     <div class="card">
@@ -1526,12 +1528,15 @@ async function homeScreen(){
     const p=(led||[]).filter(r=>r.kind==='paid'&&String(r.seller_id)===String(s.id)).reduce((a,r)=>a+(+r.amount_egp||0),0);
     return {name:s.name,bal:o-p};
   }).filter(x=>x.bal>0.5);
-  const bagAlerts=(bagsL||[]).map(b=>{const x=bagTotals(b,all);return {b,...x};}).filter(x=>x.rem>0);
+  const bagStatsAll=(bagsL||[]).map(b=>{const x=bagTotals(b,all);return {b,...x};});
+  const bagAlerts=bagStatsAll.filter(x=>x.state==='due');
+  const overBags=bagStatsAll.filter(x=>x.state==='over');
   const lateBags=bagAlerts.filter(x=>x.b.status!=='مفتوح');
   const alerts=[];
   if(lateBags.length)alerts.push({ic:'🚨',txt:`${lateBags.length} باج ${lateBags[0].b.status} وفيه باقي متحصلش (${money(lateBags.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags',color:'var(--red)'});
   const openUnpaid=bagAlerts.filter(x=>x.b.status==='مفتوح');
   if(openUnpaid.length)alerts.push({ic:'⏳',txt:`${openUnpaid.length} باج لسه متحصلش بالكامل (${money(openUnpaid.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags',color:'var(--ink2)'});
+  if(overBags.length)alerts.push({ic:'⬆️',txt:`${overBags.length} باج المحصل فيه زاد عن قيمته بـ ${money(overBags.reduce((a,x)=>a+x.excess,0))}`,href:'#/bags',color:'var(--violet)'});
   if(unbagged.length)alerts.push({ic:'📦',txt:`${unbagged.length} أوردر مش في باج`,href:'#/bags',color:'var(--pink)'});
   if(owing.length)alerts.push({ic:'💰',txt:`${owing.length} عميلة عليها باقي (${money(owing.reduce((a,o)=>a+orderTotals(o).rem,0))})`,href:'#/dues',color:'var(--red)'});
   if(sellerBal.length)alerts.push({ic:'💸',txt:`${sellerBal.length} سيلر ليه فلوس (${money(sellerBal.reduce((a,x)=>a+x.bal,0))})`,href:'#/sellers',color:'var(--red)'});
@@ -1553,7 +1558,7 @@ async function homeScreen(){
     </div>
     <div class="card">
       <div class="mb"><b>👜 الباجات المفتوحة (${openBags.length})</b></div>
-      ${openBags.length?openBags.slice(0,4).map(b=>{const x=bagTotals(b,all);return `<a href="#/bags/${b.id}" style="text-decoration:none;color:inherit"><div class="led"><span style="flex:1">${esc(b.name)}<br><span class="muted" style="font-size:11.5px">${money(x.paid)} من ${money(x.value)}</span></span><span class="st">${esc(b.status)}</span>${x.rem>0?`<span class="muted" style="color:var(--red);font-size:12px">باقي ${money(x.rem)}</span>`:'<span style="font-size:12px;color:var(--green)">✅</span>'}</div></a>`;}).join(''):'<div class="muted">مفيش باجات مفتوحة</div>'}
+      ${openBags.length?openBags.slice(0,4).map(b=>{const x=bagTotals(b,all);return `<a href="#/bags/${b.id}" style="text-decoration:none;color:inherit"><div class="led"><span style="flex:1">${esc(b.name)}<br><span class="muted" style="font-size:11.5px">${money(x.paid)} من ${money(x.value)}</span></span><span class="st">${esc(b.status)}</span>${x.state==='over'?`<span class="muted" style="color:var(--violet);font-size:12px">زيادة ${money(x.excess)}</span>`:x.state==='done'?'<span style="font-size:12px;color:var(--green)">✅</span>':`<span class="muted" style="color:var(--red);font-size:12px">باقي ${money(x.rem)}</span>`}</div></a>`;}).join(''):'<div class="muted">مفيش باجات مفتوحة</div>'}
       <a class="btn ghost sm mt" href="#/bags" style="text-decoration:none;display:flex">كل الباجات</a>
     </div>
     <div class="card">
