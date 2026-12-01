@@ -4,7 +4,8 @@ const SUPA_KEY='sb_publishable_k7Z5ugAwF0YVybO9xYjkTQ_JnlfWLf2';
 const sb=supabase.createClient(SUPA_URL,SUPA_KEY);
 const root=document.getElementById('root');
 
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>{const v=String(u||'').trim();return /^https?:\/\//i.test(v)?v:'';};
 const normPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(d.startsWith('0020'))d=d.slice(2);if(d.startsWith('0'))d='2'+d;return d;};
 const waLink=(p,t)=>`https://wa.me/${normPhone(p)}?text=${encodeURIComponent(t)}`;
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
@@ -459,10 +460,10 @@ async function detailScreen(id){
         ${o.address?`<div>📍 ${esc(o.address)}</div>`:''}
         <div>${o.delivery==='توصيل'?'🛵 توصيل':'🙋‍♀️ العميل يستلم'}</div>
         ${oBag?`<div>👜 <a href="#/bags/${oBag.id}" style="color:var(--pink);font-weight:800;text-decoration:none">${esc(oBag.name)}</a>${oBag.confirm_date?' · تأكيد '+fmtD(oBag.confirm_date):''} · ${oBag.status}</div>`:''}
-        ${o.link?`<div style="direction:ltr;text-align:right"><a href="${esc(o.link)}" target="_blank" style="color:var(--pink);font-size:13px;word-break:break-all">🔗 لينك شي إن</a></div>`:''}
+        ${safeUrl(o.link)?`<div style="direction:ltr;text-align:right"><a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener noreferrer" style="color:var(--pink);font-size:13px;word-break:break-all">🔗 لينك شي إن</a></div>`:''}
         ${o.notes?`<div class="muted mt">📝 ${esc(o.notes)}</div>`:''}
       </div>
-      ${photos.length?`<div class="photos mt">${photos.map(u=>`<a href="${u}" target="_blank"><img src="${u}"></a>`).join('')}</div>`:''}
+      ${photos.length?`<div class="photos mt">${photos.map(u=>`<a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a>`).join('')}</div>`:''}
     </div>
     <div class="card noprint">
       <div class="mb"><b>👜 الباج</b></div>
@@ -498,10 +499,10 @@ async function detailScreen(id){
     ${o.customer_phone?`<div class="card noprint">
       <div class="mb"><b>📤 رسايل واتساب للعميلة</b></div>
       <div class="row">
-        <a class="btn ghost sm" style="text-decoration:none" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} 🌸\nطلبك من شوجر ستور وصل 🎉\nهنكلمك للتسليم قريب 💕`)}">📦 الأوردر وصل</a>
-        <a class="btn ghost sm" style="text-decoration:none" target="_blank" href="${waLink(o.customer_phone,`شكرًا يا ${o.customer_name} 💕\nطلبك اتسلم — يارب يعجبك 🌸\nولو محتاجة أي حاجة إحنا موجودين`)}">✅ الأوردر اتسلم</a>
+        <a class="btn ghost sm" style="text-decoration:none" target="_blank" rel="noopener noreferrer" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} 🌸\nطلبك من شوجر ستور وصل 🎉\nهنكلمك للتسليم قريب 💕`)}">📦 الأوردر وصل</a>
+        <a class="btn ghost sm" style="text-decoration:none" target="_blank" rel="noopener noreferrer" href="${waLink(o.customer_phone,`شكرًا يا ${o.customer_name} 💕\nطلبك اتسلم — يارب يعجبك 🌸\nولو محتاجة أي حاجة إحنا موجودين`)}">✅ الأوردر اتسلم</a>
       </div>
-      ${t.rem>0?`<a class="btn sm mt" style="text-decoration:none" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(t.rem)}\nوشكرًا ليكي دايمًا`)}">💰 فاكرها بالباقي (${money(t.rem)})</a>`:''}
+      ${t.rem>0?`<a class="btn sm mt" style="text-decoration:none" target="_blank" rel="noopener noreferrer" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(t.rem)}\nوشكرًا ليكي دايمًا`)}">💰 فاكرها بالباقي (${money(t.rem)})</a>`:''}
     </div>`:''}
     <div class="card noprint">
       <div class="mb"><b>الدفعات</b></div>
@@ -819,12 +820,12 @@ async function bagDetail(id){
           <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
           <div class="muted">${o.customer_phone?esc(o.customer_phone)+' · ':''}أوردر #${o.id}</div>
         </a>
-        ${ph.length?`<div class="photos mt">${ph.map(u=>`<a href="${u}" target="_blank"><img src="${u}"></a>`).join('')}</div>`:''}
+        ${ph.length?`<div class="photos mt">${ph.map(u=>`<a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a>`).join('')}</div>`:''}
         <div class="mt">${(o.ss_order_items||[]).map(i=>`<div class="itm"><div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}×${i.qty}</span></div><div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div></div>`).join('')}</div>
         <div class="nums mt"><span>الإجمالي <b>${money(t.total)}</b></span><span>العربون <b style="color:var(--green)">${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
         ${o.customer_phone?`<div class="row mt noprint">
-          <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} 🌸\nطلبك من شوجر ستور وصل 🎉\nهنكلمك للتسليم قريب 💕`)}">📦 الأوردر وصل</a>
-          ${t.rem>0?`<a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(t.rem)}\nوشكرًا ليكي دايمًا`)}">💰 الباقي (${money(t.rem)})</a>`:''}
+          <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" rel="noopener noreferrer" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} 🌸\nطلبك من شوجر ستور وصل 🎉\nهنكلمك للتسليم قريب 💕`)}">📦 الأوردر وصل</a>
+          ${t.rem>0?`<a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" rel="noopener noreferrer" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(t.rem)}\nوشكرًا ليكي دايمًا`)}">💰 الباقي (${money(t.rem)})</a>`:''}
         </div>`:''}
       </div>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات في الباج ده لسه — ضيفيها من الأوردر نفسه</div>'}
     <a class="btn ghost" href="#/bags" style="text-decoration:none;display:flex">رجوع للباجات</a>`;
@@ -906,7 +907,7 @@ async function moneyScreen(){
           <div class="muted">${esc(o.customer_phone||'')}</div>
           <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span><span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span></div>
         </a>
-        ${o.customer_phone?`<a class="btn sm mt" style="text-decoration:none" target="_blank" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(t.rem)}\nوشكرًا ليكي دايمًا`)}">📨 فاكريها بالباقي</a>`:''}
+        ${o.customer_phone?`<a class="btn sm mt" style="text-decoration:none" target="_blank" rel="noopener noreferrer" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(t.rem)}\nوشكرًا ليكي دايمًا`)}">📨 فاكريها بالباقي</a>`:''}
       </div>`).join(''):'<div class="empty"><span class="ic">🎉</span>كل العملا خلصانين</div>'}`;
 }
 
@@ -1419,8 +1420,8 @@ async function customerScreen(key){
       ${phone?`<div class="muted" style="direction:ltr;text-align:right">${esc(phone)}</div>`:''}
       <div class="muted">آخر أوردر: ${fmtD(last)} · ${mine.length} أوردر</div>
       ${phone?`<div class="row mt noprint">
-        <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" href="${waLink(phone,`أهلًا ${name} يا قمر 🌸\nمعاكي شوجر ستور 💕`)}">💬 واتساب</a>
-        <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" href="tel:${phone}">📞 اتصال</a>
+        <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" rel="noopener noreferrer" href="${waLink(phone,`أهلًا ${name} يا قمر 🌸\nمعاكي شوجر ستور 💕`)}">💬 واتساب</a>
+        <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" rel="noopener noreferrer" href="tel:${phone}">📞 اتصال</a>
       </div>`:''}
     </div>
     <div class="stats">
@@ -1673,7 +1674,7 @@ async function duesScreen(){
         <div class="h"><a href="#/customer/${encodeURIComponent(x.k)}" style="flex:1;text-decoration:none;color:inherit"><b>${esc(x.name)}</b></a><b style="color:var(--red)">${money(x.rem)}</b></div>
         <div class="muted">${x.phone?esc(x.phone)+' · ':''}${x.orders.length} أوردر · أقدم أوردر ${fmtD(x.oldest)}</div>
         <div class="muted mt">${x.orders.map(o=>`#${o.id} (${money(orderTotals(o).rem)})`).join(' · ')}</div>
-        ${x.phone?`<a class="btn sm mt" style="text-decoration:none;color:#fff" target="_blank" href="${waLink(x.phone,`أهلًا ${x.name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكرة طلباتك: الباقي عليكي ${money(x.rem)}\nلو تحبي تسددي دلوقتي أنا موجودة، وشكرًا ليكي 🌷`)}">💬 فاكريها بالباقي على واتساب</a>`:''}
+        ${x.phone?`<a class="btn sm mt" style="text-decoration:none;color:#fff" target="_blank" rel="noopener noreferrer" href="${waLink(x.phone,`أهلًا ${x.name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكرة طلباتك: الباقي عليكي ${money(x.rem)}\nلو تحبي تسددي دلوقتي أنا موجودة، وشكرًا ليكي 🌷`)}">💬 فاكريها بالباقي على واتساب</a>`:''}
       </div>`).join(''):'<div class="empty"><span class="ic">✅</span>مفيش متأخرات — كله متحصل</div>'}`;
 }
 
