@@ -765,7 +765,7 @@ async function bagDetail(id){
     <div class="stats">
       <div class="stat"><b>${money(tTotal)}</b><span>إجمالي أوردرات العملاء</span></div>
       <div class="stat"><b style="color:var(--green)">${money(tPaid)}</b><span>عربون العملاء</span></div>
-      <div class="stat"><b style="color:${tTotal-tPaid>0?'var(--red)':'var(--green)'}">${money(tTotal-tPaid)}</b><span>الباقي على العملاء</span></div>
+      ${tTotal-tPaid<0?`<div class="stat"><b style="color:var(--violet)">${money(tPaid-tTotal)}</b><span>زيادة عن المطلوب</span></div>`:`<div class="stat"><b style="color:${tTotal-tPaid>0?'var(--red)':'var(--green)'}">${money(tTotal-tPaid)}</b><span>الباقي على العملاء</span></div>`}
     </div>
     <div class="row noprint">
       <a class="btn ghost sm" style="text-decoration:none;flex:1" href="#/bags/${id}/photos">📸 ورقة الصور</a>

@@ -1,6 +1,6 @@
-const CACHE='sugar-orders-v35';
+const CACHE='sugar-orders-v36';
 const ASSETS=[
-  './','index.html','styles.css?v=35','app.js?v=35','manifest.webmanifest','fa-tajawal.css','logo.jpg',
+  './','index.html','styles.css?v=36','app.js?v=36','manifest.webmanifest','fa-tajawal.css','logo.jpg',
   'icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js',
   'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'
