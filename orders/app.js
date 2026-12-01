@@ -277,6 +277,11 @@ async function newScreen(){
     <div id="custBox"></div>
     <div class="card">
       <div class="mb"><b>القطع المطلوبة</b></div>
+      <div class="row" style="margin-bottom:8px">
+        <div class="field" style="margin:0"><label style="font-size:11.5px">سعر الصرف (ريال ← جنيه)</label><input id="rateIn" inputmode="decimal" placeholder="مثال: 12.90" value="${(JSON.parse(localStorage.getItem('ss_calc')||'{}').r)||''}"></div>
+        <div class="field" style="margin:0"><label style="font-size:11.5px">المكسب الافتراضي %</label><input id="margIn" inputmode="decimal" placeholder="مثال: 35" value="${(JSON.parse(localStorage.getItem('ss_calc')||'{}').m)||''}"></div>
+      </div>
+      <div class="muted" style="font-size:11.5px;margin-bottom:8px">مش لازم: اكتبي سعر القطعة بالمصري على طول، أو اكتبي سعر شي إن بالريال وهو يتحسب لوحده.</div>
       <div id="items"></div>
       <button type="button" class="btn ghost sm" id="addItem">＋ قطعة تانية</button>
     </div>
@@ -355,14 +360,35 @@ async function newScreen(){
           <div class="field" style="margin:0"><input data-k="price_egp" data-i="${i}" inputmode="decimal" placeholder="السعر بالجنيه" value="${it.price_egp}"></div>
           <div class="field" style="margin:0"><input data-k="cost_egp" data-i="${i}" inputmode="decimal" placeholder="تكلفتها (اختياري)" value="${it.cost_egp||''}"></div>
         </div>
+        <div class="g mt">
+          <div class="field" style="margin:0"><input data-k="riyal" data-i="${i}" inputmode="decimal" placeholder="سعر شي إن (ريال) — اختياري" value="${it.riyal||''}"></div>
+          <div class="field" style="margin:0"><input data-k="margin" data-i="${i}" inputmode="decimal" placeholder="مكسب % (اختياري)" value="${it.margin!=null?it.margin:''}"></div>
+        </div>
       </div>`).join('');
     itemsEl.querySelectorAll('input').forEach(inp=>inp.oninput=()=>{
       const i=+inp.dataset.i,k=inp.dataset.k;
       draftItems[i][k]=k==='qty'?(+inp.value||1):inp.value;
+      if(k==='riyal'||k==='margin'||k==='price_egp')fromRiyal(i,k);
       calc();
     });
     itemsEl.querySelectorAll('.del').forEach(d=>d.onclick=()=>{draftItems.splice(+d.dataset.i,1);drawItems();calc();});
   };
+  const rateVal=()=>+document.getElementById('rateIn').value||0;
+  const margVal=()=>{const m=document.getElementById('margIn').value;return m===''?(+JSON.parse(localStorage.getItem('ss_calc')||'{}').m||0):+m;};
+  const fromRiyal=(i,src)=>{
+    const it=draftItems[i];if(!it)return;
+    const r=+it.riyal||0, rate=rateVal();
+    if(src==='price_egp')return; // typed the EGP price by hand: leave it
+    if(r>0&&rate>0){
+      const m=it.margin!==''&&it.margin!=null?+it.margin:margVal();
+      const egp=Math.round(r*rate*(1+m/100)*100)/100;
+      it.price_egp=egp;
+      const el=itemsEl.querySelector(`input[data-k="price_egp"][data-i="${i}"]`);
+      if(el)el.value=egp;
+    }
+  };
+  const persistCalc=()=>{const c=JSON.parse(localStorage.getItem('ss_calc')||'{}');c.r=document.getElementById('rateIn').value;c.m=document.getElementById('margIn').value;localStorage.setItem('ss_calc',JSON.stringify(c));};
+  ['rateIn','margIn'].forEach(id=>document.getElementById(id).oninput=()=>{persistCalc();draftItems.forEach((it,idx)=>{if(+it.riyal>0)fromRiyal(idx,'riyal');});calc();});
   const calc=()=>{
     const items=draftItems.reduce((a,it)=>a+(+it.price_egp||0)*(+it.qty||1),0);
     const dlv=+f.delivery_fee.value||0;
@@ -377,7 +403,7 @@ async function newScreen(){
   };
   drawItems();calc();
   ['delivery_fee','paid_egp'].forEach(n=>f[n].oninput=calc);
-  document.getElementById('addItem').onclick=()=>{draftItems.push({description:'',size:'',qty:1,price_egp:'',cost_egp:''});drawItems();calc();};
+  document.getElementById('addItem').onclick=()=>{draftItems.push({description:'',size:'',qty:1,price_egp:'',cost_egp:'',riyal:'',margin:''});drawItems();calc();};
   let dlv='استلام';
   document.querySelectorAll('#dlvSeg button').forEach(b=>b.onclick=()=>{
     dlv=b.dataset.v;
