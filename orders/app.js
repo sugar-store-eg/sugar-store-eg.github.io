@@ -752,11 +752,62 @@ function bagTotals(b,orders){
   const state=excess>0?'over':(val>0&&rem===0?'done':'due');
   return {orders:bo,value:val,auto,paid,rem,excess,state,pct:val>0?Math.min(100,Math.round(paid/val*100)):0,manual:b.value_override!=null};
 }
+/* ===== seller pricing per bag (سعر السيلر لكل منتج) ===== */
+let BAGPRICES={};
+async function loadBagPrices(){
+  const rows=await dq('bagprices',async()=>{const {data,error}=await sb.from('ss_bag_prices').select('*');if(error)return [];return data||[];});
+  const map={};
+  (rows||[]).forEach(r=>{(map[r.bag_id]=map[r.bag_id]||{})[r.item_key]=r;});
+  BAGPRICES=map;return map;
+}
+const itemKeyOf=it=>((String(it.description||'').trim().toLowerCase().replace(/\s+/g,' '))||'بدون اسم')+'|'+String(it.size||'').trim().toLowerCase();
+function bagProducts(bagId,orders,prices){
+  const g={};
+  (orders||[]).filter(o=>+o.bag_id===+bagId).forEach(o=>(o.ss_order_items||[]).forEach(i=>{
+    const k=itemKeyOf(i);
+    const r=g[k]||(g[k]={key:k,label:String(i.description||'').trim()||'قطعة',size:i.size||'',qty:0,minSale:null,costHint:null});
+    const q=+i.qty||1,sp=+i.price_egp||0,cp=+i.cost_egp||0;
+    r.qty+=q;
+    if(sp>0&&(r.minSale===null||sp<r.minSale))r.minSale=sp;
+    if(cp>0&&(r.costHint===null||cp<r.costHint))r.costHint=cp;
+  }));
+  const list=Object.values(g);
+  list.forEach(r=>{
+    const pr=(prices||{})[r.key];
+    r.explicit=!!pr;
+    r.unit=pr?(+pr.seller_price||0):(r.costHint!=null?r.costHint:null);
+    r.line=r.unit!=null?r.unit*r.qty:null;
+    r.bad=r.unit!=null&&r.minSale!=null&&r.unit>=r.minSale;
+  });
+  return list;
+}
+function bagPricing(bagId,orders,prices,bagValue){
+  const rows=bagProducts(bagId,orders,prices);
+  const due=rows.reduce((a,r)=>a+(r.line||0),0);
+  const unpriced=rows.filter(r=>r.unit==null).length;
+  const badRows=rows.filter(r=>r.bad);
+  const allPriced=rows.length>0&&unpriced===0;
+  const value=+bagValue||0;
+  return {rows,due,unpriced,badRows,allPriced,value,over:value>0&&due>value};
+}
+async function syncBagSellerTotal(bagId){
+  const orders=await getOrders();
+  const prices=await loadBagPrices();
+  const b=bagById(bagId);if(!b)return false;
+  const pc=bagPricing(bagId,orders,prices,bagTotals(b,orders).value);
+  if(!pc.allPriced||pc.due<=0)return false;
+  if(Math.abs((+b.supplier_total||0)-pc.due)<0.01)return true;
+  const {error}=await sb.from('ss_bags').update({supplier_total:pc.due}).eq('id',bagId);
+  if(error)return false;
+  b.supplier_total=pc.due;dqBust();
+  return true;
+}
+function pmsg(card,msg){const el=card?card.querySelector('.pmsg'):null;if(!el)return;el.style.color='var(--red)';el.style.fontWeight='800';el.style.fontSize='12.5px';el.textContent=msg;}
 let bagPick=new Set();
 async function bagsScreen(){
   bagPick=new Set([...bagPick]);
   shell('الباجات','علّمي على الأوردرات واعملي باج','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  const [orders,supLedAll]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers()]);
+  const [orders,supLedAll,,,PRICES]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),loadBagPrices()]);
   const supLed=supLedAll.filter(r=>r.kind==='paid'&&r.bag_id!=null);
   const bagSupPaid={};
   (supLed||[]).forEach(r=>{bagSupPaid[r.bag_id]=(bagSupPaid[r.bag_id]||0)+(+r.amount_egp||0);});
@@ -772,6 +823,7 @@ async function bagsScreen(){
         <div class="field" style="margin:0"><input id="bName" placeholder="اسم الباج (مثال: باج ٧ أكتوبر)"></div>
         <div class="field" style="margin:0"><label style="font-size:11.5px">تاريخ التأكيد</label><input id="bDate" type="date"></div>
       </div>
+      <div class="field mt" style="margin-bottom:0"><label style="font-size:11.5px">السيلر اللي جبتي منه الباج</label><select id="bSeller"><option value="">اختاري السيلر...</option>${SELLERS.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
       <button class="btn sm mt" id="bMake">📦 انقلي المختار للباج (<span id="bCount">0</span>)</button>
       <button class="btn line sm mt" id="bMakeEmpty">➕ اعملي باج فاضي (من غير أوردرات)</button>
     </div>
@@ -803,7 +855,8 @@ async function bagsScreen(){
         ${b.confirm_date?`<span class="muted">${fmtD(b.confirm_date)}</span>`:''}
         <span class="st ${BAGSTC[b.status]||''}">${b.status}</span>
         <span class="muted">${bo.length} ${bo.length===1?'أوردر':'أوردرات'}</span>
-        ${b.seller_id&&sellerById(b.seller_id)?`<span class="muted">💼 ${esc(sellerById(b.seller_id).name)}</span>`:''}
+        ${b.seller_id&&sellerById(b.seller_id)?`<span class="muted">💼 ${esc(sellerById(b.seller_id).name)}</span>`:`<span style="font-size:11.5px;color:var(--red);font-weight:700">⚠️ من غير سيلر</span>`}
+        ${(()=>{const pc=bagPricing(b.id,ordered,PRICES,btt.value);return pc.over?`<span style="font-size:11.5px;color:var(--red);font-weight:800">⛔ مشكلة تسعير</span>`:(pc.unpriced?`<span style="font-size:11.5px;color:var(--ink2)">💼 ${pc.unpriced} منتج مش مسعّر</span>`:'');})()}
         <span class="muted">قيمة الباج: ${money(btt.value)}</span>
         <div class="prog"><i style="width:${btt.pct}%"></i></div>
         ${btt.state==='over'?`<span style="font-size:11.5px;color:var(--violet);font-weight:700">⬆️ زيادة تحصيل: ${money(btt.excess)}</span>`:btt.state==='done'?`<span style="font-size:11.5px;color:var(--green)">✅ اتحصل بالكامل</span>`:`<span style="font-size:11.5px;color:var(--red)">متبقي تحصيل: ${money(btt.rem)} (${btt.pct}%)</span>`}
@@ -844,7 +897,7 @@ async function bagsScreen(){
     if(!name){toast('اكتبي اسم الباج الأول');return;}
     const btn=document.getElementById('bMakeEmpty');btn.disabled=true;
     const dt=document.getElementById('bDate').value;
-    const {error}=await sb.from('ss_bags').insert({name,confirm_date:dt||null,status:dt?'اتأكد':'مفتوح'});
+    const {error}=await sb.from('ss_bags').insert({name,confirm_date:dt||null,status:dt?'اتأكد':'مفتوح',seller_id:+document.getElementById('bSeller').value||null});
     dqBust();
     btn.disabled=false;
     if(error){toast('حصلت مشكلة، حاولي تاني');return;}
@@ -856,7 +909,7 @@ async function bagsScreen(){
     if(!bagPick.size){toast('علّمي على أوردر واحد على الأقل');return;}
     const btn=document.getElementById('bMake');btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
     const dt=document.getElementById('bDate').value;
-    const {data:nb,error}=await sb.from('ss_bags').insert({name,confirm_date:dt||null,status:dt?'اتأكد':'مفتوح'}).select().single();
+    const {data:nb,error}=await sb.from('ss_bags').insert({name,confirm_date:dt||null,status:dt?'اتأكد':'مفتوح',seller_id:+document.getElementById('bSeller').value||null}).select().single();
     dqBust();
     if(error){toast('حصلت مشكلة، حاولي تاني');btn.disabled=false;btn.innerHTML='📦 انقلي المختار للباج';return;}
     for(const oid of bagPick){
@@ -871,7 +924,7 @@ async function bagsScreen(){
 
 async function bagDetail(id){
   shell('الباج','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  const [,,ordersAll,supAll]=await Promise.all([loadBags(),loadSellers(),getOrders(),getSupLedger()]);
+  const [,,ordersAll,supAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getOrders(),getSupLedger(),loadBagPrices()]);
   const b=bagById(id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
   const list=ordersAll.filter(o=>+o.bag_id===+id).sort((a,c)=>String(a.created_at).localeCompare(String(c.created_at)));
@@ -879,14 +932,25 @@ async function bagDetail(id){
   list.forEach(o=>{const t=orderTotals(o);tTotal+=t.total;tPaid+=t.paid;supSuggest+=t.cost;});
   const supRows=supAll.filter(r=>+r.bag_id===+id&&r.kind==='paid').sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
   const btt=bagTotals(b,ordersAll);
+  const pc=bagPricing(id,ordersAll,PRICES,btt.value);
   const supPaid=supRows.reduce((a,r)=>a+(+r.amount_egp||0),0);
   const photoMap={};
   await Promise.all(list.map(async o=>{photoMap[o.id]=await signedPhotos(o.photos);}));
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
       <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
-      <div class="muted">${b.confirm_date?'اتأكد: '+fmtD(b.confirm_date):'لسه ماتأكدش'} · ${list.length} ${list.length===1?'أوردر':'أوردرات'}</div>
+      <div class="muted">${b.confirm_date?'اتأكد: '+fmtD(b.confirm_date):'لسه ماتأكدش'} · ${list.length} ${list.length===1?'أوردر':'أوردرات'}${b.seller_id&&sellerById(b.seller_id)?' · 💼 '+esc(sellerById(b.seller_id).name):''}</div>
     </div>
+    ${pc.over?`<div class="card" style="border:2px solid var(--red);background:rgba(214,51,108,.07)">
+      <div style="font-weight:800;color:var(--red);font-size:15px">⛔ مشكلة تسعير: المستحق للسيلر أكبر من إجمالي الباج</div>
+      <div class="mt" style="font-size:13px">المستحق للسيلر: <b>${money(pc.due)}</b><br>إجمالي الباج: <b>${money(pc.value)}</b><br>الفرق: <b style="color:var(--red)">${money(pc.due-pc.value)}</b></div>
+      <div class="muted mt" style="font-size:12.5px">سعر السيلر لازم يكون أقل من سعر البيع. راجعي أسعار المنتجات.</div>
+      <a class="btn sm mt" href="#/bags/${id}/seller" style="text-decoration:none;color:#fff;display:flex">💼 افتحي صفحة السيلر</a>
+    </div>`:''}
+    ${!pc.over&&pc.unpriced?`<div class="card" style="border-color:var(--pink)">
+      <div style="font-weight:700">💼 ${pc.unpriced} منتج لسه مش مسعّر عند السيلر — المستحق محتاج تسعير</div>
+      <a class="btn sm line mt" href="#/bags/${id}/seller" style="text-decoration:none;display:flex">اكتبي أسعار السيلر</a>
+    </div>`:''}
     <div class="stats">
       <div class="stat"><b>${money(tTotal)}</b><span>إجمالي أوردرات العملاء</span></div>
       <div class="stat"><b style="color:var(--green)">${money(tPaid)}</b><span>عربون العملاء</span></div>
@@ -897,6 +961,7 @@ async function bagDetail(id){
       <a class="btn ghost sm" style="text-decoration:none;flex:1" href="#/bags/${id}/labels">🏷️ ملصقات</a>
       <a class="btn ghost sm" style="text-decoration:none;flex:1" href="#/bags/${id}/seller-statement">📤 كشف حساب السيلر</a>
     </div>
+    <a class="btn sm noprint" href="#/bags/${id}/seller" style="text-decoration:none;color:#fff;display:flex;margin-bottom:12px">💼 الباج عند السيلر (تسعير + فاتورة)</a>
     <div class="card">
       <div class="mb"><b>💰 تحصيل الباج</b></div>
       <div class="stats">
@@ -917,6 +982,7 @@ async function bagDetail(id){
       <div class="row">
         <div class="field" style="margin:0;flex:1"><input id="supTot" inputmode="decimal" placeholder="إجمالي المستحق للسيلر${supSuggest?' (اقتراح: '+fmt(supSuggest)+')':''}" value="${b.supplier_total!=null?b.supplier_total:''}"></div>
       </div>
+      ${pc.rows.length?`<div class="muted mt" style="font-size:12.5px">من أسعار المنتجات: <b style="color:${pc.over?'var(--red)':'var(--ink)'}">${money(pc.due)}</b>${pc.unpriced?' · ناقص '+pc.unpriced+' منتج مش مسعّر':''}${!pc.unpriced&&Math.abs(pc.due-(+b.supplier_total||0))>0.5?` · <a href="#/bags/${id}/seller" style="color:var(--pink)">راجعي التسعير</a>`:(!pc.unpriced?' ✅':'')}</div>`:''}
       ${!b.seller_id?`<div class="muted mt" style="color:var(--red)">⚠️ السيلر مش متسجل للباج ده — الحساب والدفعات بيتسجلوا على الباج، لكن مش هيظهروا في كشف حساب سيلر. ${SELLERS.length?'اختاري السيلر من فوق.':'ضيفي السيلر الأول من حسابات ← السيلرز.'}</div>`:''}
       <div class="stats mt">
         <div class="stat"><b>${b.supplier_total!=null?money(b.supplier_total):'—'}</b><span>المستحق للسيلر</span></div>
@@ -970,6 +1036,11 @@ async function bagDetail(id){
     const el=document.getElementById('supTot');if(!el)return;
     const v=el.value.trim();
     if(v===(b.supplier_total!=null?String(b.supplier_total):''))return;
+    if(v!==''&&btt.value>0&&+v>btt.value){
+      toast('⛔ المستحق للسيلر مينفعش يعدي إجمالي الباج ('+money(btt.value)+')');
+      el.value=b.supplier_total!=null?b.supplier_total:'';
+      return;
+    }
     const {error}=await sb.from('ss_bags').update({supplier_total:v===''?null:+v}).eq('id',id);
     dqBust();
     if(error){toast('المستحق محصلش حفظ، جرب تاني');return;}
@@ -1088,7 +1159,7 @@ async function sellersScreen(){
 
 async function sellerDetail(sid){
   shell('حساب السيلر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  const [,,rows]=await Promise.all([loadBags(),loadSellers(),getSupLedger()]);
+  const [,,rows,ordersAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getSupLedger(),getOrders(),loadBagPrices()]);
   const seller=sid?sellerById(sid):null;
   if(sid&&!seller){document.querySelector('.wrap').innerHTML='<div class="empty">السيلر مش موجود</div>';return;}
   const mine=(rows||[]).filter(r=>sid?String(r.seller_id)===String(sid):!r.seller_id);
@@ -1115,8 +1186,8 @@ async function sellerDetail(sid){
     <a class="btn" href="#/sellers/${sid}/statement" style="text-decoration:none;color:#fff">📤 كشف حساب يتبعت للسيلر</a>
     ${myBags.length?`<div class="card">
       <div class="mb"><b>👜 باجات السيلر ده</b></div>
-      ${myBags.map(b=>{const bp=bagPaid(b.id);return `<a class="led" href="#/bags/${b.id}" style="text-decoration:none;color:inherit">
-        <span style="flex:1">👜 ${esc(b.name)}</span>
+      ${myBags.map(b=>{const bp=bagPaid(b.id);const pc=bagPricing(b.id,ordersAll,PRICES,bagTotals(b,ordersAll).value);return `<a class="led" href="#/bags/${b.id}/seller" style="text-decoration:none;color:inherit">
+        <span style="flex:1">👜 ${esc(b.name)}${pc.over?' <span style="color:var(--red);font-weight:800;font-size:12px">⛔ مشكلة تسعير</span>':''}</span>
         <span class="muted">مستحق ${money(+b.supplier_total||0)} · مدفوع ${money(bp)} · <b style="color:${(+b.supplier_total||0)-bp>0?'var(--red)':'var(--green)'}">باقي ${money((+b.supplier_total||0)-bp)}</b></span>
       </a>`;}).join('')}
     </div>`:''}
@@ -1267,7 +1338,7 @@ async function traderDetail(id){
       <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>اللي دفعه</span></div>
       <div class="stat"><b style="color:${took-paid>0?'var(--red)':'var(--green)'}">${money(took-paid)}</b><span>الباقي عليه</span></div>
     </div>
-    <a class="btn" href="#/traders/${id}/statement" style="text-decoration:none;color:#fff">🧾 كشف حساب يتبعت للتاجر</a>
+    <a class="btn" href="#/traders/${id}/statement" style="text-decoration:none;color:#fff">🧾 فاتورة التاجر (منتجات وصور ودفعات)</a>
     <div class="card noprint">
       <div class="seg" id="kSeg">
         <button data-k="sale" class="on">🧾 بضاعة اتاخدت</button>
@@ -1279,9 +1350,15 @@ async function traderDetail(id){
         <button class="btn sm line" id="itAdd" type="button">＋ قطعة تانية</button>
         <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:14px"><span class="muted">إجمالي البضاعة</span><b id="itTot">0 ج.م</b></div>
       </div>
+      <div id="phWrap" class="mt">
+        <div class="field" style="margin:0"><label style="font-size:11.5px">صور البضاعة (اختياري — بتظهر في فاتورته)</label><input type="file" id="tPhotos" accept="image/*" multiple></div>
+      </div>
       <div class="row mt">
         <div class="field" style="margin:0"><input id="lAmt" inputmode="decimal" placeholder="المبلغ بالجنيه"></div>
         <div class="field" style="margin:0"><input id="lNote" placeholder="ملاحظة"></div>
+      </div>
+      <div class="row mt">
+        <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">التاريخ</label><input id="tDate" type="date" value="${cairoDay(new Date())}"></div>
       </div>
       <button class="btn sm mt" id="lAdd">سجّلي</button>
     </div>
@@ -1308,20 +1385,41 @@ async function traderDetail(id){
   };
   addItRow();
   document.getElementById('itAdd').onclick=addItRow;
-  const syncKind=()=>{document.getElementById('itBox').style.display=kind==='sale'?'':'none';};
+  const syncKind=()=>{document.getElementById('itBox').style.display=kind==='sale'?'':'none';document.getElementById('phWrap').style.display=kind==='sale'?'':'none';};
   document.querySelectorAll('#kSeg button').forEach(b=>b.onclick=()=>{
     kind=b.dataset.k;document.querySelectorAll('#kSeg button').forEach(x=>x.classList.toggle('on',x===b));syncKind();
   });
   document.getElementById('lAdd').onclick=async()=>{
-    let a=+document.getElementById('lAmt').value||0,items=null;
+    const btn=document.getElementById('lAdd');
+    let a=+document.getElementById('lAmt').value||0,items=null,photos=[];
     if(kind==='sale'){
       items=[...itRows.querySelectorAll('.itr')].map(r=>{const ins=r.querySelectorAll('input');return {desc:ins[0].value.trim(),qty:+ins[1].value||1,price:+ins[2].value||0};}).filter(i=>i.desc||i.price>0);
       if(items.length){a=items.reduce((t,i)=>t+i.qty*i.price,0);}else items=null;
     }
     if(a<=0){toast(kind==='sale'?'دخّلي القطع أو المبلغ الأول':'اكتبي المبلغ الأول');return;}
-    await sb.from('ss_trader_ledger').insert({trader_id:id,kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),items,entry_date:cairoDay(new Date())});
-    dqBust();
-    toast('اتسجلت ✅');traderDetail(id);
+    btn.disabled=true;
+    try{
+      const files=[...(document.getElementById('tPhotos')?.files||[])].slice(0,8);
+      if(kind==='sale'&&files.length){
+        let i=0;
+        for(const f of files){
+          i++;btn.innerHTML=`<span class="spin"></span> بترفع الصور (${i}/${files.length})...`;
+          const blob=await withTimeout(compressPhoto(f),30000,'compress');
+          const ext=blob===f?((f.name.split('.').pop()||'jpg').toLowerCase()):'jpg';
+          const path=`ss/tr-${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+          await uploadPhoto(path,blob,blob.type||'image/jpeg');
+          photos.push(path);
+        }
+      }
+      btn.innerHTML='<span class="spin"></span> بيتحفظ...';
+      const {error}=await sb.from('ss_trader_ledger').insert({trader_id:id,kind,amount_egp:a,note:document.getElementById('lNote').value.trim(),items,photos,entry_date:document.getElementById('tDate').value||cairoDay(new Date())});
+      dqBust();
+      if(error){toast('ماحصلش حفظ، جربي تاني');btn.disabled=false;btn.innerHTML='سجّلي';return;}
+      toast('اتسجلت ✅');traderDetail(id);
+    }catch(e){
+      console.warn(e);toast('في مشكلة في الصور، جربي تاني');
+      btn.disabled=false;btn.innerHTML='سجّلي';
+    }
   };
 }
 
@@ -1399,16 +1497,25 @@ async function traderStatementScreen(tid){
   const took=(rows||[]).filter(r=>r.kind==='sale').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
   let bal=0;
+  const sales=rows.filter(r=>r.kind==='sale');
+  const pays=rows.filter(r=>r.kind==='payment');
+  const phPaths=[...new Set(sales.flatMap(r=>r.photos||[]))];
+  const phUrls=await signedPhotos(phPaths);
   document.querySelector('.wrap').innerHTML=`
   <div class="invwrap">
     <div class="inv" id="inv">
       <div class="head">
         <img src="logo.jpg">
-        <div class="t"><b>شوجر ستور</b><span>كشف حساب تاجر جملة</span></div>
+        <div class="t"><b>شوجر ستور</b><span>فاتورة تاجر جملة</span></div>
         <div class="no">${fmtD(new Date())}</div>
       </div>
       <div class="cl"><span>التاجر</span><b>${esc(p.name)}</b></div>
       ${p.phone?`<div class="cl"><span>الموبايل</span><b style="direction:ltr">${esc(p.phone)}</b></div>`:''}
+      ${sales.some(r=>Array.isArray(r.items)&&r.items.length)?`<div class="cl" style="margin-top:6px"><span><b>المنتجات</b></span></div>
+      <table><tr><th>المنتج</th><th>العدد</th><th>السعر</th><th>الإجمالي</th></tr>
+      ${sales.flatMap(r=>Array.isArray(r.items)?r.items:[]).map(i=>`<tr><td>${esc(i.desc||'قطعة')}</td><td>${i.qty||1}</td><td>${fmt(+i.price||0)}</td><td>${fmt((+i.price||0)*(i.qty||1))}</td></tr>`).join('')}</table>`:''}
+      ${phUrls.length?`<div class="photos" style="flex-wrap:wrap;margin:8px 0">${phUrls.map(u=>`<img src="${u}" crossorigin="anonymous" style="width:84px;height:84px">`).join('')}</div>`:''}
+      <div class="cl" style="margin-top:6px"><span><b>الحساب والدفعات</b></span></div>
       <table>
         <tr><th>التاريخ</th><th>البيان</th><th>المبلغ</th><th>الباقي</th></tr>
         ${(rows||[]).map(r=>{bal+=(r.kind==='sale'?1:-1)*(+r.amount_egp||0);return `<tr><td>${fmtD(r.entry_date||r.created_at)}</td><td>${r.kind==='sale'?'بضاعة':'دفعة'}${r.note?' · '+esc(r.note):''}</td><td>${r.kind==='sale'?'':'−'}${fmt(r.amount_egp)}</td><td>${fmt(bal)}</td></tr>`;}).join('')||'<tr><td colspan="4">مفيش حركات لسه</td></tr>'}
@@ -1537,6 +1644,135 @@ async function bagSellerStatementScreen(id){
     window.open(waLink(ph,txt),'_blank');
     invShare(invId,base,ph,txt);
   };
+}
+
+/* ===== bag at the seller: pricing + invoice (من غير أي بيانات عملاء) ===== */
+async function sellerBagScreen(bagId){
+  shell('الباج عند السيلر','منتجات وصور وفاتورة السيلر بس',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
+  const [,,ordersAll,PRICES,ledAll]=await Promise.all([loadBags(),loadSellers(),getOrders(),loadBagPrices(),getSupLedger()]);
+  const b=bagById(bagId);
+  if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
+  const seller=b.seller_id?sellerById(b.seller_id):null;
+  const btt=bagTotals(b,ordersAll);
+  const pc=bagPricing(bagId,ordersAll,PRICES,btt.value);
+  const paid=(ledAll||[]).filter(r=>+r.bag_id===+bagId&&r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const rem=pc.due-paid;
+  document.querySelector('.wrap').innerHTML=`
+    <div class="card" style="border-color:var(--pink)">
+      <div class="h"><b>💼 ${seller?esc(seller.name):'من غير سيلر محدد'}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
+      <div class="muted">👜 ${esc(b.name)}${b.confirm_date?' · '+fmtD(b.confirm_date):''} · ${pc.rows.length} منتج</div>
+      ${!seller?`<div class="mt" style="color:var(--red);font-weight:700;font-size:12.5px">⚠️ الباج مش متسجل على سيلر — اختاري السيلر من صفحة الباج عشان الحساب يظهر في كشفه.</div>`:''}
+    </div>
+    ${pc.over?`<div class="card" style="border:2px solid var(--red);background:rgba(214,51,108,.07)">
+      <div style="font-weight:800;color:var(--red);font-size:15px">⛔ المستحق للسيلر أكبر من إجمالي الباج</div>
+      <div class="mt" style="font-size:13.5px">المستحق للسيلر: <b>${money(pc.due)}</b><br>إجمالي الباج: <b>${money(pc.value)}</b><br>الفرق: <b style="color:var(--red)">${money(pc.due-pc.value)}</b></div>
+      <div class="muted mt" style="font-size:12.5px">ده مستحيل في البيع العادي: سعر السيلر لازم يكون أقل من سعر البيع. عدّلي أسعار المنتجات تحت.</div>
+    </div>`:''}
+    <div class="card">
+      <div class="mb"><b>🧾 تسعير المنتجات</b> <span class="muted" style="font-size:12px">سعر السيلر = اللي بتدفعيه له للقطعة</span></div>
+      ${pc.rows.length?pc.rows.map(r=>`
+        <div class="pcard" data-key="${esc(r.key)}" style="border:1.5px solid ${r.bad?'var(--red)':'var(--line)'};border-radius:14px;padding:10px;margin-bottom:10px">
+          <div class="h"><b>${esc(r.label)}</b><span class="muted">${r.size?esc(r.size)+' · ':''}${r.qty} قطعة</span></div>
+          <div class="muted" style="font-size:12px">سعر البيع للقطعة: ${r.minSale!=null?money(r.minSale):'—'}</div>
+          <div class="row mt">
+            <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">سعر السيلر للقطعة</label><input class="pin" data-key="${esc(r.key)}" inputmode="decimal" placeholder="اكتبي السعر" value="${r.unit!=null?r.unit:''}"></div>
+            <div style="flex:none;text-align:left"><div class="muted" style="font-size:11.5px">إجمالي السطر</div><b>${r.line!=null?money(r.line):'—'}</b></div>
+          </div>
+          ${!r.explicit&&r.unit!=null?`<div class="muted" style="font-size:11.5px">ماخد من تكلفة الأوردر — اكتبي سعر السيلر هنا عشان يتثبت للباج</div>`:''}
+          ${r.bad?`<div style="color:var(--red);font-weight:800;font-size:12.5px">⛔ سعر السيلر أكبر من أو يساوي سعر البيع</div>`:''}
+          <div class="pmsg"></div>
+        </div>`).join(''):'<div class="muted">الباج مفيهوش منتجات لسه</div>'}
+    </div>
+    <div class="card">
+      <div class="mb"><b>💸 فاتورة السيلر</b></div>
+      <div class="stats">
+        <div class="stat"><b style="color:${pc.over?'var(--red)':'var(--ink)'}">${money(pc.due)}</b><span>المستحق للسيلر</span></div>
+        <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>مدفوع</span></div>
+        <div class="stat"><b style="color:${rem>0?'var(--red)':'var(--green)'}">${money(rem)}</b><span>الباقي</span></div>
+      </div>
+      ${pc.unpriced?`<div class="mt" style="color:var(--red);font-weight:700;font-size:12.5px">⚠️ ${pc.unpriced} منتج لسه مش مسعّر — الحساب ناقص</div>`:''}
+      <div class="row noprint mt">
+        <a class="btn ghost sm" href="#/bags/${bagId}/seller-view" style="text-decoration:none;flex:1">👁 نسخة تتبعت للسيلر</a>
+        <a class="btn ghost sm" href="#/bags/${bagId}" style="text-decoration:none;flex:1">👜 صفحة الباج</a>
+      </div>
+    </div>
+    <a class="btn ghost" href="#/sellers/${seller?seller.id:0}" style="text-decoration:none;display:flex">رجوع لحساب السيلر</a>`;
+  document.querySelectorAll('.pin').forEach(inp=>{
+    inp.onchange=async()=>{
+      const key=inp.dataset.key,card=inp.closest('.pcard');
+      const row=pc.rows.find(x=>x.key===key);if(!row)return;
+      const raw=inp.value.trim();
+      const revert=()=>{inp.value=row.explicit?row.unit:'';};
+      if(raw===''){
+        const {error}=await sb.from('ss_bag_prices').delete().eq('bag_id',bagId).eq('item_key',key);
+        if(error){pmsg(card,'السعر محصلش حفظ، جربي تاني');return;}
+        dqBust();await syncBagSellerTotal(bagId);
+        toast('اتشال سعر المنتج');sellerBagScreen(bagId);return;
+      }
+      const v=+raw;
+      if(!isFinite(v)||v<=0){pmsg(card,'اكتبي سعر أكبر من صفر');revert();return;}
+      if(row.minSale!=null&&v>=row.minSale){pmsg(card,'⛔ سعر السيلر لازم يكون أقل من سعر البيع ('+money(row.minSale)+')');revert();return;}
+      const newDue=pc.rows.reduce((a,x)=>a+(x.key===key?v*x.qty:(x.line||0)),0);
+      if(pc.value>0&&newDue>pc.value){pmsg(card,'⛔ كده المستحق ('+money(newDue)+') هيعدي إجمالي الباج ('+money(pc.value)+')');revert();return;}
+      const {error}=await sb.from('ss_bag_prices').upsert({bag_id:bagId,item_key:key,label:row.label,size:row.size||null,seller_price:v,updated_at:new Date().toISOString()},{onConflict:'bag_id,item_key'});
+      if(error){pmsg(card,'السعر محصلش حفظ، جربي تاني');return;}
+      dqBust();
+      const synced=await syncBagSellerTotal(bagId);
+      toast(synced?'السعر اتحفظ والمستحق اتحدّث ✅':'السعر اتحفظ ✅');
+      sellerBagScreen(bagId);
+    };
+  });
+}
+
+async function sellerBagViewScreen(bagId){
+  shell('الباج عند السيلر','منتجات وصور وفاتورة بس — من غير أي بيانات عملاء',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
+  const [,,ordersAll,PRICES,ledAll]=await Promise.all([loadBags(),loadSellers(),getOrders(),loadBagPrices(),getSupLedger()]);
+  const b=bagById(bagId);
+  if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
+  const seller=b.seller_id?sellerById(b.seller_id):null;
+  const btt=bagTotals(b,ordersAll);
+  const pc=bagPricing(bagId,ordersAll,PRICES,btt.value);
+  const pays=(ledAll||[]).filter(r=>+r.bag_id===+bagId&&r.kind==='paid').sort((a,c)=>String(a.entry_date||a.created_at).localeCompare(String(c.entry_date||c.created_at)));
+  const paid=pays.reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const bagOrders=ordersAll.filter(o=>+o.bag_id===+bagId);
+  const paths=[...new Set(bagOrders.flatMap(o=>o.photos||[]))];
+  const urls=await signedPhotos(paths);
+  document.querySelector('.wrap').innerHTML=`
+  <div class="invwrap">
+    <div class="inv" id="svinv">
+      <div class="head">
+        <img src="logo.jpg">
+        <div class="t"><b>شوجر ستور</b><span>باج السيلر</span></div>
+        <div class="no">${fmtD(b.confirm_date||b.created_at)}</div>
+      </div>
+      <div class="cl"><span>السيلر</span><b>${seller?esc(seller.name):'—'}</b></div>
+      <div class="cl"><span>الباج</span><b>${esc(b.name)}</b></div>
+      <table>
+        <tr><th>المنتج</th><th>العدد</th><th>سعر القطعة</th><th>الإجمالي</th></tr>
+        ${pc.rows.map(r=>`<tr><td>${esc(r.label)}${r.size?' ('+esc(r.size)+')':''}</td><td>${r.qty}</td><td>${r.unit!=null?fmt(r.unit):'—'}</td><td>${r.line!=null?fmt(r.line):'—'}</td></tr>`).join('')||'<tr><td colspan="4">مفيش منتجات</td></tr>'}
+      </table>
+      <div class="sums">
+        <div class="cl"><span>إجمالي الباج</span><b>${money(pc.due)}</b></div>
+        <div class="cl"><span>اتدفع</span><b>${money(paid)}</b></div>
+        <div class="cl tot rem"><span>الباقي</span><b>${money(pc.due-paid)}</b></div>
+      </div>
+      ${pays.length?`<div class="cl" style="margin-top:10px"><span><b>الدفعات</b></span></div>
+      <table><tr><th>التاريخ</th><th>الطريقة</th><th>المبلغ</th></tr>
+      ${pays.map(r=>`<tr><td>${fmtD(r.entry_date||r.created_at)}</td><td>${esc(r.method||'-')}</td><td>${fmt(r.amount_egp)}</td></tr>`).join('')}</table>`:''}
+      <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕</div>
+    </div>
+    ${urls.length?`<div class="card noprint"><div class="mb"><b>📸 صور المنتجات (${urls.length})</b></div><div class="photos" style="flex-wrap:wrap">${urls.map(u=>`<a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}" style="width:104px;height:104px"></a>`).join('')}</div></div>`:''}
+    <div class="invbtns">
+      <button class="btn" id="wa">📤 ابعتيه للسيلر واتساب</button>
+      <div class="row">
+        <button class="btn line" id="img">🖼 حفظ صورة</button>
+        <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
+      </div>
+      <a class="btn ghost" href="#/bags/${bagId}/seller" style="text-decoration:none;display:flex">رجوع للتسعير</a>
+    </div>
+  </div>`;
+  const txt=`باج ${b.name} 🌸\n`+pc.rows.map(r=>`• ${r.label}${r.size?' ('+r.size+')':''} × ${r.qty} — ${money(r.line||0)}`).join('\n')+`\n\nإجمالي الباج: ${money(pc.due)}\nاتدفع: ${money(paid)}\nالباقي: ${money(pc.due-paid)}\nشوجر ستور 💕`;
+  invShare('svinv','باج-سيلر-'+b.name,seller?seller.phone:null,txt);
 }
 
 /* ===== order label ===== */
@@ -1696,7 +1932,7 @@ function calcScreen(){
 /* ===== home / dashboard ===== */
 async function homeScreen(){
   shell('الرئيسية','كل حاجة في نظرة واحدة',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'home');
-  const [orders,pays,led,bagsL,sellersL,notesAll]=await Promise.all([getOrders(),getPayments(),getSupLedger(),loadBags(),loadSellers(),getNotes()]);
+  const [orders,pays,led,bagsL,sellersL,notesAll,PRICES]=await Promise.all([getOrders(),getPayments(),getSupLedger(),loadBags(),loadSellers(),getNotes(),loadBagPrices()]);
   const notesDue=(notesAll||[]).filter(noteDue);
   const all=orders||[];
   const tot=all.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);return a;},{total:0,paid:0,rem:0});
@@ -1715,12 +1951,14 @@ async function homeScreen(){
   const bagStatsAll=(bagsL||[]).map(b=>{const x=bagTotals(b,all);return {b,...x};});
   const bagAlerts=bagStatsAll.filter(x=>x.state==='due');
   const overBags=bagStatsAll.filter(x=>x.state==='over');
+  const badPricing=(bagsL||[]).map(b=>bagPricing(b.id,all,PRICES,bagTotals(b,all).value)).filter(x=>x.over);
   const lateBags=bagAlerts.filter(x=>x.b.status!=='مفتوح');
   const alerts=[];
   if(lateBags.length)alerts.push({ic:'🚨',txt:`${lateBags.length} باج ${lateBags[0].b.status} وفيه باقي متحصلش (${money(lateBags.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags',color:'var(--red)'});
   const openUnpaid=bagAlerts.filter(x=>x.b.status==='مفتوح');
   if(openUnpaid.length)alerts.push({ic:'⏳',txt:`${openUnpaid.length} باج لسه متحصلش بالكامل (${money(openUnpaid.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags',color:'var(--ink2)'});
   if(overBags.length)alerts.push({ic:'⬆️',txt:`${overBags.length} باج المحصل فيه زاد عن قيمته بـ ${money(overBags.reduce((a,x)=>a+x.excess,0))}`,href:'#/bags',color:'var(--violet)'});
+  if(badPricing.length)alerts.push({ic:'⛔',txt:`${badPricing.length} باج فيها مشكلة تسعير: المستحق للسيلر أكبر من إجمالي الباج`,href:'#/bags',color:'var(--red)'});
   if(unbagged.length)alerts.push({ic:'📦',txt:`${unbagged.length} أوردر مش في باج`,href:'#/bags',color:'var(--pink)'});
   if(owing.length)alerts.push({ic:'💰',txt:`${owing.length} عميلة عليها باقي (${money(owing.reduce((a,o)=>a+orderTotals(o).rem,0))})`,href:'#/dues',color:'var(--red)'});
   const odCust={};
@@ -2104,6 +2342,10 @@ async function route(){
   if(slS)return sellerStatementScreen(+slS[1]);
   const sl=h.match(/^#\/sellers\/(\d+)$/);
   if(sl){await sellerDetail(+sl[1]);await mountNotesForRoute();return;}
+  const bgSV=h.match(/^#\/bags\/(\d+)\/seller-view$/);
+  if(bgSV)return sellerBagViewScreen(+bgSV[1]);
+  const bgSE=h.match(/^#\/bags\/(\d+)\/seller$/);
+  if(bgSE)return sellerBagScreen(+bgSE[1]);
   const bgL=h.match(/^#\/bags\/(\d+)\/labels$/);
   if(bgL)return bagLabelsScreen(+bgL[1]);
   const bgP=h.match(/^#\/bags\/(\d+)\/photos$/);
