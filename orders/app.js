@@ -471,6 +471,19 @@ async function newScreen(){
   };
   drawItems();calc();
   ['delivery_fee','paid_egp'].forEach(n=>f[n].oninput=calc);
+  // small hint if the customer being typed already has a note
+  const notesAll=await getNotes();
+  const hint=document.createElement('div');
+  hint.id='custNoteHint';
+  hint.style.cssText='font-size:12.5px;margin-top:6px;color:var(--red);font-weight:800';
+  f.customer_phone.parentElement.insertAdjacentElement('afterend',hint);
+  const updHint=()=>{
+    const k='p'+String(f.customer_phone.value||'').replace(/\D/g,'');
+    if(k==='p'){hint.textContent='';return;}
+    const hits=(notesAll||[]).filter(n=>n.entity_kind==='customer'&&String(n.entity_key)===k&&!n.done);
+    hint.textContent=hits.length?'📝 عندها '+hits.length+' ملاحظة: '+hits[0].body.slice(0,50):'';
+  };
+  f.customer_phone.addEventListener('input',updHint);
   document.getElementById('addItem').onclick=()=>{draftItems.push({description:'',size:'',qty:1,price_egp:'',cost_egp:'',riyal:'',margin:''});drawItems();calc();};
   document.querySelectorAll('#dlvSeg button').forEach(b=>b.onclick=()=>{
     delvMode=b.dataset.v;
@@ -1714,7 +1727,7 @@ async function homeScreen(){
   owing.forEach(o=>{const k=custKey(o);if(!odCust[k]||String(o.created_at)<String(odCust[k]))odCust[k]=o.created_at;});
   const overdue=Object.values(odCust).filter(d=>daysSince(d)>=(settings.dueDays||7));
   if(overdue.length)alerts.push({ic:'⏰',txt:`${overdue.length} عميلة متأخرة أكتر من ${settings.dueDays||7} أيام`,href:'#/dues',color:'var(--red)'});
-  if(notesDue.length)alerts.unshift({ic:'📝',txt:`${notesDue.length} ملاحظة مستنية تتفكر (${notesDue[0].body.slice(0,40)})`,href:'#/notes',color:'var(--red)'});
+  if(notesDue.length)alerts.unshift({ic:'📝',txt:`${notesDue.length} ملاحظة مستنية تتفكر (${notesDue[0].body.slice(0,36)}${notesDue[0].entity_label?' — '+notesDue[0].entity_label:''})`,href:'#/notes',color:'var(--red)'});
   if(sellerBal.length)alerts.push({ic:'💸',txt:`${sellerBal.length} سيلر ليه فلوس (${money(sellerBal.reduce((a,x)=>a+x.bal,0))})`,href:'#/sellers',color:'var(--red)'});
   if(!(bagsL||[]).length)alerts.push({ic:'👜',txt:'لسه مفيش باجات — اعملي أول باج',href:'#/bags',color:'var(--ink2)'});
   document.querySelector('.wrap').innerHTML=`
@@ -1908,18 +1921,80 @@ function fmtAgo(x){
   if(h<24)return 'من '+h+' ساعة';
   return 'من '+Math.floor(h/24)+' يوم';
 }
+function notesFor(list,kind,key){return (list||[]).filter(n=>(n.entity_kind||'general')===kind&&String(n.entity_key||'')===String(key));}
+function notesCardMarkup(kind,key,label,notes){
+  const mine=notesFor(notes,kind,key);
+  const open=mine.filter(n=>!n.done), closed=mine.filter(n=>n.done);
+  return `<div class="card noprint" id="ntCard">
+    <div class="mb"><b>📝 ملاحظات${label?' عن '+esc(label):''}</b></div>
+    <div class="field"><textarea id="ntBody" rows="2" placeholder="اكتب ملاحظة..."></textarea></div>
+    <div class="row">
+      <div class="field" style="margin:0"><label style="font-size:11.5px">تذكير في يوم</label><input type="date" id="ntDate"></div>
+      <div class="field" style="margin:0"><label style="font-size:11.5px">الساعة</label><input type="time" id="ntTime"></div>
+    </div>
+    <button class="btn mt" id="ntAdd">➕ احفظي الملاحظة</button>
+    ${open.length?open.map(n=>`<div class="led" style="align-items:flex-start"><span style="flex:1;font-weight:700">${esc(n.body)}${n.remind_at?`<br><span class="muted" style="font-size:12px;font-weight:400">${noteDue(n)?'⏰ كان المفروض '+fmtAgo(n.remind_at):'🕒 '+fmtRemind(n.remind_at)}</span>`:''}</span><button class="btn green sm" data-ndone="${n.id}" style="flex:none;width:auto">✅</button><button class="btn ghost sm" data-ndel="${n.id}" style="flex:none;width:auto">🗑</button></div>`).join(''):'<div class="muted mt">مفيش ملاحظات</div>'}
+    ${closed.length?`<div class="muted mt" style="font-size:12px">خلصت: ${closed.map(n=>esc(n.body)).join(' · ')}</div>`:''}
+  </div>`;
+}
+async function mountNotes(kind,key,label,reload){
+  const wrap=document.querySelector('.wrap');
+  if(!wrap||!key)return;
+  const notes=await getNotes();
+  wrap.insertAdjacentHTML('beforeend',notesCardMarkup(kind,key,label,notes));
+  const add=document.getElementById('ntAdd');
+  if(!add)return;
+  add.onclick=async()=>{
+    const txt=(document.getElementById('ntBody').value||'').trim();
+    if(!txt){toast('اكتبي الملاحظة الأول');return;}
+    const d=document.getElementById('ntDate').value,t=document.getElementById('ntTime').value||'09:00';
+    const remind=d?new Date(d+'T'+t+':00').toISOString():null;
+    add.disabled=true;add.innerHTML='<span class="spin"></span>';
+    const {error}=await sb.from('ss_notes').insert({body:txt,remind_at:remind,entity_kind:kind,entity_key:String(key),entity_label:label||null,created_by:me?me.name:null});
+    if(error){toast('حصلت مشكلة، حاولي تاني');add.disabled=false;add.textContent='➕ احفظي الملاحظة';return;}
+    dqBust();toast('اتحفظت ✅');reload();
+  };
+  document.querySelectorAll('[data-ndone]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true;
+    await sb.from('ss_notes').update({done:true,done_at:new Date().toISOString()}).eq('id',+b.dataset.ndone);
+    dqBust();reload();
+  });
+  document.querySelectorAll('[data-ndel]').forEach(b=>b.onclick=async()=>{
+    if(!confirm('تتشال الملاحظة؟'))return;
+    b.disabled=true;
+    await sb.from('ss_notes').delete().eq('id',+b.dataset.ndel);
+    dqBust();reload();
+  });
+}
+async function mountNotesForRoute(){
+  const h=location.hash||'';
+  const cu=h.match(/^#\/customer\/(.+)$/);
+  if(cu){
+    const key=decodeURIComponent(cu[1]);
+    const orders=await getOrdersAll();
+    const one=orders.find(o=>custKey(o)===key);
+    return mountNotes('customer',key,one?(one.customer_name||'بدون اسم'):'العميلة',()=>{route();});
+  }
+  const sl=h.match(/^#\/sellers\/(\d+)$/);
+  if(sl){const s=sellerById(+sl[1]);return mountNotes('seller',sl[1],s?s.name:'السيلر',()=>{route();});}
+  const tr=h.match(/^#\/traders\/(\d+)$/);
+  if(tr){const p=(await getTraders()).find(x=>+x.id===+tr[1]);return mountNotes('trader',tr[1],p?p.name:'التاجر',()=>{route();});}
+}
+
 async function notesScreen(){
   shell('الملاحظات','أي حاجة عايز تفتكرها','<div class="center" style="padding:40px"><span class="spin"></span></div>','notes');
   const notes=await getNotes();
+  const gen=notes.filter(n=>(n.entity_kind||'general')==='general');
   const due=notes.filter(noteDue).sort((a,b)=>new Date(a.remind_at)-new Date(b.remind_at));
-  const soon=notes.filter(noteSoon).sort((a,b)=>new Date(a.remind_at)-new Date(b.remind_at));
-  const plain=notes.filter(n=>!n.done&&!n.remind_at);
+  const soon=gen.filter(noteSoon).sort((a,b)=>new Date(a.remind_at)-new Date(b.remind_at));
+  const plain=gen.filter(n=>!n.done&&!n.remind_at);
   const doneL=notes.filter(n=>n.done);
   const item=(n,kind)=>`
     <div class="card" style="${kind==='due'?'border:2px solid var(--red)':''}">
       <div class="h" style="align-items:flex-start">
         <div style="flex:1;font-size:15px;font-weight:800;line-height:1.6;white-space:pre-wrap">${esc(n.body)}</div>
       </div>
+      ${n.entity_label?`<div class="muted" style="font-size:12.5px;margin-top:4px">👤 ${esc(n.entity_label)}</div>`:''}
       ${n.remind_at?`<div class="muted" style="font-size:12.5px;margin-top:6px">${kind==='due'?'⏰ كان المفروض '+fmtAgo(n.remind_at):'🕒 '+fmtRemind(n.remind_at)}</div>`:''}
       <div class="row mt">
         <button class="btn green sm" data-done="${n.id}" style="flex:1">✅ خلصت</button>
@@ -1951,7 +2026,7 @@ async function notesScreen(){
     if(d)remind=new Date(d+'T'+t+':00').toISOString();
     const btn=document.getElementById('nAdd');
     btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
-    const {error}=await sb.from('ss_notes').insert({body:txt,remind_at:remind,created_by:me?me.name:null});
+    const {error}=await sb.from('ss_notes').insert({body:txt,remind_at:remind,entity_kind:'general',created_by:me?me.name:null});
     if(error){toast('حصلت مشكلة، حاولي تاني');btn.disabled=false;btn.textContent='➕ احفظي الملاحظة';return;}
     dqBust();toast('اتحفظت ✅');notesScreen();
   };
@@ -2022,13 +2097,13 @@ async function route(){
   if(h==='#/search')return searchScreen();
   if(h==='#/notes')return notesScreen();
   const cu=h.match(/^#\/customer\/(.+)$/);
-  if(cu)return customerScreen(decodeURIComponent(cu[1]));
+  if(cu){await customerScreen(decodeURIComponent(cu[1]));await mountNotesForRoute();return;}
   if(h==='#/home'||h==='#/'||h==='')return homeScreen();
   if(h==='#/supplier'||h==='#/sellers')return sellersScreen();
   const slS=h.match(/^#\/sellers\/(\d+)\/statement$/);
   if(slS)return sellerStatementScreen(+slS[1]);
   const sl=h.match(/^#\/sellers\/(\d+)$/);
-  if(sl)return sellerDetail(+sl[1]);
+  if(sl){await sellerDetail(+sl[1]);await mountNotesForRoute();return;}
   const bgL=h.match(/^#\/bags\/(\d+)\/labels$/);
   if(bgL)return bagLabelsScreen(+bgL[1]);
   const bgP=h.match(/^#\/bags\/(\d+)\/photos$/);
@@ -2040,7 +2115,7 @@ async function route(){
   const trS=h.match(/^#\/traders\/(\d+)\/statement$/);
   if(trS)return traderStatementScreen(+trS[1]);
   const tr=h.match(/^#\/traders(?:\/(\d+))?$/);
-  if(tr)return tr[1]?traderDetail(+tr[1]):tradersScreen();
+  if(tr){if(!tr[1])return tradersScreen();await traderDetail(+tr[1]);await mountNotesForRoute();return;}
   if(h==='#/accounts')return accountsScreen();
   if(h==='#/summary')return summaryScreen();
   if(h==='#/dues')return duesScreen();
