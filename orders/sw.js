@@ -1,8 +1,8 @@
-const CACHE='sugar-orders-v41';
+const CACHE='sugar-orders-v42';
 const ASSETS=[
-  './','index.html','styles.css?v=41','app.js?v=41','manifest.webmanifest','fa-tajawal.css','logo.jpg',
+  './','index.html','styles.css?v=42','app.js?v=42','manifest.webmanifest','fa-tajawal.css','logo.jpg',
   'icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js',
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js',
   'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'
 ];
 self.addEventListener('install',e=>{

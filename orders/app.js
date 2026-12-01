@@ -25,9 +25,10 @@ async function loadSellers(){SELLERS=await dq('sellers',async()=>{const {data}=a
 const sellerById=id=>SELLERS.find(x=>x.id===+id);
 const STC={'جديد':'st-جديد','اتطلب من شي إن':'st-اتطلب','وصل':'st-وصل','اتسلم':'st-اتسلم','ملغي':'st-ملغي'};
 const USERS=[{email:'zeinab@sugarstore.app',name:'زينب',ic:'👩🏻'},{email:'mohamed@sugarstore.app',name:'محمد',ic:'🧔🏻'}];
-const SUGAR_EMAILS=['zeinab@sugarstore.app','mohamed@sugarstore.app','mohamedabdelmonemezzplusmember@gmail.com'];
+const SUGAR_EMAILS=['zeinab@sugarstore.app','mohamed@sugarstore.app'];
 
 let me=null, settings={dueDays:7}, photoCache={};
+const telHref=p=>'tel:'+String(p||'').replace(/[^0-9+]/g,'');
 const daysSince=d=>{const t=new Date(d).getTime();if(!t)return 0;return Math.max(0,Math.floor((Date.now()-t)/86400000));};
 
 /* theme */
@@ -498,7 +499,7 @@ async function detailScreen(id){
       <div class="muted">أوردر #${o.id} · ${fmtD(o.created_at)}${o.entered_by?' · سجّله '+esc(o.entered_by):''}${o.source&&o.source!=='app'?' · '+esc(o.source):''}</div>
       <a class="btn ghost sm mt noprint" href="#/order/${o.id}/label" style="text-decoration:none;display:flex">🏷️ ملصق الأوردر (للطباعة)</a>
       <div class="mt">
-        ${o.customer_phone?`<div>📞 <a href="tel:${esc(o.customer_phone)}" style="color:var(--pink);font-weight:800">${esc(o.customer_phone)}</a></div>`:''}
+        ${o.customer_phone?`<div>📞 <a href="${esc(telHref(o.customer_phone))}" style="color:var(--pink);font-weight:800">${esc(o.customer_phone)}</a></div>`:''}
         ${o.address?`<div>📍 ${esc(o.address)}</div>`:''}
         <div>${o.delivery==='توصيل'?'🛵 توصيل':'🙋‍♀️ العميل يستلم'}</div>
         ${oBag?`<div>👜 <a href="#/bags/${oBag.id}" style="color:var(--pink);font-weight:800;text-decoration:none">${esc(oBag.name)}</a>${oBag.confirm_date?' · تأكيد '+fmtD(oBag.confirm_date):''} · ${oBag.status}</div>`:''}
@@ -705,7 +706,7 @@ async function bagsScreen(){
           <div class="muted" style="font-size:12.5px">${itms||'—'}</div>
           <div class="muted" style="font-size:12.5px">${o.customer_phone?esc(o.customer_phone)+' · ':''}${money(t.total)}</div>
         </div>
-        <select class="bagrowpick" data-id="${o.id}" style="flex:none;width:104px;font-size:12px;padding:6px 4px" onclick="event.stopPropagation()">
+        <select class="bagrowpick" data-id="${o.id}" style="flex:none;width:104px;font-size:12px;padding:6px 4px">
           <option value="">👜 باج...</option>
           ${BAGS.map(b=>`<option value="${b.id}" ${+o.bag_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}
         </select>
@@ -1178,7 +1179,7 @@ async function traderDetail(id){
   const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
-      <div class="h"><b>${esc(p.name)}</b>${p.phone?`<a href="tel:${esc(p.phone)}" style="text-decoration:none">📞 <span style="direction:ltr;unicode-bidi:embed">${esc(p.phone)}</span></a>`:''}</div>
+      <div class="h"><b>${esc(p.name)}</b>${p.phone?`<a href="${esc(telHref(p.phone))}" style="text-decoration:none">📞 <span style="direction:ltr;unicode-bidi:embed">${esc(p.phone)}</span></a>`:''}</div>
     </div>
     <div class="stats">
       <div class="stat"><b>${money(took)}</b><span>بضاعة اتاخدت</span></div>
@@ -1521,7 +1522,7 @@ async function customerScreen(key){
       <div class="muted">آخر أوردر: ${fmtD(last)} · ${mine.length} أوردر</div>
       ${phone?`<div class="row mt noprint">
         <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" rel="noopener noreferrer" href="${waLink(phone,`أهلًا ${name} يا قمر 🌸\nمعاكي شوجر ستور 💕`)}">💬 واتساب</a>
-        <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" rel="noopener noreferrer" href="tel:${phone}">📞 اتصال</a>
+        <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" rel="noopener noreferrer" href="${esc(telHref(phone))}">📞 اتصال</a>
       </div>`:''}
     </div>
     <div class="stats">
@@ -1799,7 +1800,7 @@ function ordersCsv(orders){
     const b=o.bag_id&&bagById(o.bag_id)?bagById(o.bag_id).name:'';
     return [o.id,fmtD(o.created_at),o.customer_name||'',o.customer_phone||'',o.status||'',its,(+o.delivery_fee||0),t.total,t.paid,Math.max(0,t.rem),b,o.notes||''];
   });
-  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const q=v=>{let x=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"';};
   return '\ufeff'+[head,...rows].map(r=>r.map(q).join(',')).join('\r\n');
 }
 async function exportOrders(){
