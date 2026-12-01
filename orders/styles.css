@@ -243,3 +243,13 @@ input[type=date]{color-scheme:light}
 /* progress bar */
 .prog{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:6px}
 .prog i{display:block;height:100%;background:var(--pink);border-radius:99px}
+
+/* order label */
+.label{border:2px dashed var(--pink);border-radius:14px;padding:14px;margin:10px 0;background:var(--card);page-break-inside:avoid}
+.label .lb-head{display:flex;justify-content:space-between;align-items:center;font-weight:800;color:var(--pink)}
+.label .lb-name{font-size:20px;font-weight:800;margin-top:6px}
+.label .lb-ph{font-size:14px;color:var(--ink2);direction:ltr;text-align:right}
+.label .lb-bag{font-size:13px;font-weight:700;margin-top:4px}
+.label .lb-items{font-size:13px;margin-top:6px;line-height:1.5}
+.label .lb-date{font-size:11.5px;color:var(--ink2);margin-top:6px}
+@media print{.label{border-style:solid}}

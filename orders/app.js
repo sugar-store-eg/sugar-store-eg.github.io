@@ -27,7 +27,8 @@ const STC={'جديد':'st-جديد','اتطلب من شي إن':'st-اتطلب',
 const USERS=[{email:'zeinab@sugarstore.app',name:'زينب',ic:'👩🏻'},{email:'mohamed@sugarstore.app',name:'محمد',ic:'🧔🏻'}];
 const SUGAR_EMAILS=['zeinab@sugarstore.app','mohamed@sugarstore.app','mohamedabdelmonemezzplusmember@gmail.com'];
 
-let me=null, settings={dlvFee:0}, photoCache={};
+let me=null, settings={dlvFee:0,dueDays:7}, photoCache={};
+const daysSince=d=>{const t=new Date(d).getTime();if(!t)return 0;return Math.max(0,Math.floor((Date.now()-t)/86400000));};
 
 /* theme */
 function getTheme(){return localStorage.getItem('ss-theme')||'light';}
@@ -41,6 +42,7 @@ async function loadSettings(){
   const {data}=await sb.from('settings').select('*');
   (data||[]).forEach(r=>{
     if(r.key==='default_delivery_fee')settings.dlvFee=+r.value||0;
+    if(r.key==='due_days')settings.dueDays=+r.value||7;
   });
 }
 function orderTotals(o){
@@ -496,6 +498,7 @@ async function detailScreen(id){
         <span class="st ${STC[o.status]||''}">${o.status}</span>
       </div>
       <div class="muted">أوردر #${o.id} · ${fmtD(o.created_at)}${o.entered_by?' · سجّله '+esc(o.entered_by):''}${o.source&&o.source!=='app'?' · '+esc(o.source):''}</div>
+      <a class="btn ghost sm mt noprint" href="#/order/${o.id}/label" style="text-decoration:none;display:flex">🏷️ ملصق الأوردر (للطباعة)</a>
       <div class="mt">
         ${o.customer_phone?`<div>📞 <a href="tel:${esc(o.customer_phone)}" style="color:var(--pink);font-weight:800">${esc(o.customer_phone)}</a></div>`:''}
         ${o.address?`<div>📍 ${esc(o.address)}</div>`:''}
@@ -811,6 +814,7 @@ async function bagDetail(id){
     </div>
     <div class="row noprint">
       <a class="btn ghost sm" style="text-decoration:none;flex:1" href="#/bags/${id}/photos">📸 ورقة الصور</a>
+      <a class="btn ghost sm" style="text-decoration:none;flex:1" href="#/bags/${id}/labels">🏷️ ملصقات</a>
       <a class="btn ghost sm" style="text-decoration:none;flex:1" href="#/bags/${id}/seller-statement">📤 كشف حساب السيلر</a>
     </div>
     <div class="card">
@@ -1392,6 +1396,16 @@ async function photoSheetScreen(id){
       <div class="photogrid">${cards.join('')||'<div class="empty">مفيش صور في أوردرات الباج ده</div>'}</div>
       <div class="invfoot">${bo.length} ${bo.length===1?'أوردر':'أوردرات'} • ${cards.length} صورة</div>
     </div>`;
+  const bsWaBtn=document.getElementById('bsWa');
+  if(bsWaBtn){
+    const sp=seller&&seller.phone?String(seller.phone):'';
+    if(!sp){bsWaBtn.disabled=true;bsWaBtn.style.opacity=.5;bsWaBtn.title='مفيش رقم تليفون للسيلر';}
+    bsWaBtn.onclick=()=>{
+      if(!sp){toast('ضيفي رقم تليفون السيلر الأول');return;}
+      const txt=`كشف حساب باج ${b.name} 🧾\n${seller?'السيلر: '+seller.name+'\n':''}إجمالي المستحق: ${money(tot)}\nاتدفع: ${money(paid)}\nالباقي: ${money(rem)}\n\n— شوجر ستور`;
+      window.open(waLink(sp,txt),'_blank');
+    };
+  }
   document.querySelector('.back').onclick=()=>bagDetail(id);
   document.getElementById('phPrint').onclick=()=>window.print();
   document.getElementById('phPdf').onclick=()=>invShare(invId,'ورقة-صور-'+b.name,null,null);
@@ -1443,6 +1457,53 @@ async function bagSellerStatementScreen(id){
     window.open(waLink(ph,txt),'_blank');
     invShare(invId,base,ph,txt);
   };
+}
+
+/* ===== order label ===== */
+function labelHtml(o,bag){
+  const items=(o.ss_order_items||[]).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')+(i.size?' ('+i.size+')':'')).join('، ');
+  return `<div class="label">
+    <div class="lb-head"><b>شوجر ستور</b><span>#${o.id}</span></div>
+    <div class="lb-name">${esc(o.customer_name||'بدون اسم')}</div>
+    ${o.customer_phone?`<div class="lb-ph">${esc(o.customer_phone)}</div>`:''}
+    ${bag?`<div class="lb-bag">👜 ${esc(bag.name)}</div>`:''}
+    <div class="lb-items">${esc(items||'—')}</div>
+    <div class="lb-date">${fmtD(o.created_at)} · ${esc(o.status||'')}</div>
+  </div>`;
+}
+async function labelScreen(id){
+  shell('ملصق الأوردر','اطبعيه أو صوريه',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
+  const [oList,bagsL]=await Promise.all([getOrdersAll(),loadBags()]);
+  const o=oList.find(x=>+x.id===+id);
+  if(!o){document.querySelector('.wrap').innerHTML='<div class="empty">الأوردر مش موجود</div>';return;}
+  const bag=o.bag_id?bagById(o.bag_id):null;
+  document.querySelector('.wrap').innerHTML=`
+    <div class="row noprint">
+      <button class="btn ghost sm back" style="flex:none;width:auto">←</button>
+      <span class="grow"></span>
+      <button class="btn sm" id="lbPrint">🖨 طباعة</button>
+    </div>
+    ${labelHtml(o,bag)}
+    <div class="muted noprint mt" style="font-size:12px">اطبعيها أو خديها سكرين شوت وحطيها على الشنطة.</div>
+    <a class="btn ghost noprint" href="#/order/${o.id}" style="text-decoration:none;display:flex">رجوع للأوردر</a>`;
+  document.querySelector('.back').onclick=()=>detailScreen(id);
+  document.getElementById('lbPrint').onclick=()=>window.print();
+}
+async function bagLabelsScreen(id){
+  shell('ملصقات الباج','كل أوردرات الباج',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
+  const [ordersAll,bagsL]=await Promise.all([getOrders(),loadBags()]);
+  const b=bagById(id);
+  if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
+  const list=ordersAll.filter(o=>+o.bag_id===+id).sort((a,c)=>String(a.customer_name||'').localeCompare(String(c.customer_name||''),'ar'));
+  document.querySelector('.wrap').innerHTML=`
+    <div class="row noprint">
+      <button class="btn ghost sm back" style="flex:none;width:auto">←</button>
+      <span class="grow"></span>
+      <button class="btn sm" id="lbsPrint">🖨 طباعة الكل</button>
+    </div>
+    ${list.length?list.map(o=>labelHtml(o,b)).join(''):'<div class="empty">مفيش أوردرات في الباج</div>'}`;
+  document.querySelector('.back').onclick=()=>bagDetail(id);
+  const pb=document.getElementById('lbsPrint');if(pb)pb.onclick=()=>window.print();
 }
 
 /* ===== customer record ===== */
@@ -1581,6 +1642,10 @@ async function homeScreen(){
   if(overBags.length)alerts.push({ic:'⬆️',txt:`${overBags.length} باج المحصل فيه زاد عن قيمته بـ ${money(overBags.reduce((a,x)=>a+x.excess,0))}`,href:'#/bags',color:'var(--violet)'});
   if(unbagged.length)alerts.push({ic:'📦',txt:`${unbagged.length} أوردر مش في باج`,href:'#/bags',color:'var(--pink)'});
   if(owing.length)alerts.push({ic:'💰',txt:`${owing.length} عميلة عليها باقي (${money(owing.reduce((a,o)=>a+orderTotals(o).rem,0))})`,href:'#/dues',color:'var(--red)'});
+  const odCust={};
+  owing.forEach(o=>{const k=custKey(o);if(!odCust[k]||String(o.created_at)<String(odCust[k]))odCust[k]=o.created_at;});
+  const overdue=Object.values(odCust).filter(d=>daysSince(d)>=(settings.dueDays||7));
+  if(overdue.length)alerts.push({ic:'⏰',txt:`${overdue.length} عميلة متأخرة أكتر من ${settings.dueDays||7} أيام`,href:'#/dues',color:'var(--red)'});
   if(sellerBal.length)alerts.push({ic:'💸',txt:`${sellerBal.length} سيلر ليه فلوس (${money(sellerBal.reduce((a,x)=>a+x.bal,0))})`,href:'#/sellers',color:'var(--red)'});
   if(!(bagsL||[]).length)alerts.push({ic:'👜',txt:'لسه مفيش باجات — اعملي أول باج',href:'#/bags',color:'var(--ink2)'});
   document.querySelector('.wrap').innerHTML=`
@@ -1714,6 +1779,7 @@ async function duesScreen(){
       <div class="card">
         <div class="h"><a href="#/customer/${encodeURIComponent(x.k)}" style="flex:1;text-decoration:none;color:inherit"><b>${esc(x.name)}</b></a><b style="color:var(--red)">${money(x.rem)}</b></div>
         <div class="muted">${x.phone?esc(x.phone)+' · ':''}${x.orders.length} أوردر · أقدم أوردر ${fmtD(x.oldest)}</div>
+        ${daysSince(x.oldest)>=(settings.dueDays||7)?`<div class="mt"><span style="background:var(--red-soft);color:var(--red);font-weight:800;font-size:12px;padding:3px 10px;border-radius:99px">⏰ متأخر ${daysSince(x.oldest)} يوم</span></div>`:''}
         <div class="muted mt">${x.orders.map(o=>`#${o.id} (${money(orderTotals(o).rem)})`).join(' · ')}</div>
         ${x.phone?`<a class="btn sm mt" style="text-decoration:none;color:#fff" target="_blank" rel="noopener noreferrer" href="${waLink(x.phone,`أهلًا ${x.name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكرة طلباتك: الباقي عليكي ${money(x.rem)}\nلو تحبي تسددي دلوقتي أنا موجودة، وشكرًا ليكي 🌷`)}">💬 فاكريها بالباقي على واتساب</a>`:''}
       </div>`).join(''):'<div class="empty"><span class="ic">✅</span>مفيش متأخرات — كله متحصل</div>'}`;
@@ -1755,6 +1821,7 @@ function settingsScreen(){
   shell('الإعدادات','التفضيلات',`
     <div class="card">
       <div class="field"><label>سعر التوصيل الافتراضي (ج.م)</label><input id="sDlv" inputmode="decimal" value="${settings.dlvFee}"></div>
+      <div class="field"><label>تنبيه التأخير بعد كام يوم؟</label><input id="sDue" inputmode="numeric" value="${settings.dueDays||7}"></div>
       <button class="btn" id="sSave">💾 احفظي الإعدادات</button>
     </div>
     <div class="card">
@@ -1776,9 +1843,13 @@ function settingsScreen(){
   document.getElementById('expJson').onclick=exportBackup;
   document.getElementById('sSave').onclick=async()=>{
     const dlv=+document.getElementById('sDlv').value||0;
+    const due=+document.getElementById('sDue').value||7;
     await sb.from('settings').update({value:String(dlv)}).eq('key','default_delivery_fee');
+    const {data:ex}=await sb.from('settings').select('key').eq('key','due_days');
+    if(ex&&ex.length)await sb.from('settings').update({value:String(due)}).eq('key','due_days');
+    else await sb.from('settings').insert({key:'due_days',value:String(due),note:'بعد كام يوم يتحسب الأوردر متأخر'});
     dqBust();
-    settings={dlvFee:dlv};
+    settings={...settings,dlvFee:dlv,dueDays:due};
     toast('الإعدادات اتحفظت ✅');
   };
   document.getElementById('out').onclick=async()=>{await sb.auth.signOut();me=null;location.hash='';route();};
@@ -1791,8 +1862,8 @@ async function route(){
   if(!SUGAR_EMAILS.includes((session.user.email||'').toLowerCase())){notAllowedScreen(session.user.email);return;}
   if(!me){const em=session.user.email;me=USERS.find(u=>u.email===em)||{email:em,name:'شوجر ستور'};await loadSettings();}
   const h=location.hash||'#/home';
-  const m=h.match(/^#\/order\/(\d+)(\/invoice)?$/);
-  if(m){m[2]?invoiceScreen(m[1]):detailScreen(m[1]);return;}
+  const m=h.match(/^#\/order\/(\d+)(\/invoice|\/label)?$/);
+  if(m){m[2]==='/invoice'?invoiceScreen(m[1]):m[2]==='/label'?labelScreen(m[1]):detailScreen(m[1]);return;}
   if(h==='#/new')return newScreen();
   const bg=h.match(/^#\/bags(?:\/(\d+))?$/);
   if(bg)return bg[1]?bagDetail(+bg[1]):bagsScreen();
@@ -1807,6 +1878,8 @@ async function route(){
   if(slS)return sellerStatementScreen(+slS[1]);
   const sl=h.match(/^#\/sellers\/(\d+)$/);
   if(sl)return sellerDetail(+sl[1]);
+  const bgL=h.match(/^#\/bags\/(\d+)\/labels$/);
+  if(bgL)return bagLabelsScreen(+bgL[1]);
   const bgP=h.match(/^#\/bags\/(\d+)\/photos$/);
   if(bgP)return photoSheetScreen(+bgP[1]);
   const bgSS=h.match(/^#\/bags\/(\d+)\/seller-statement$/);
