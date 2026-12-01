@@ -1,7 +1,7 @@
 /* شوجر ستور | سيستم الأوردرات */
 const SUPA_URL='https://yomiwucdhbnkktafijpo.supabase.co';
 const SUPA_KEY='sb_publishable_k7Z5ugAwF0YVybO9xYjkTQ_JnlfWLf2';
-const sb=supabase.createClient(SUPA_URL,SUPA_KEY);
+const sb=supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});
 const root=document.getElementById('root');
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
