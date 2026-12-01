@@ -1128,11 +1128,11 @@ async function sellersScreen(){
       <div class="stat"><b style="color:${tO-tP>0?'var(--red)':'var(--green)'}">${money(tO-tP)}</b><span>الباقي للسيلر</span></div>
     </div>
     ${SELLERS.map(x=>{const t=totFor(x.id);return `
-      <a class="card ocard" href="#/sellers/${x.id}" style="text-decoration:none;color:inherit;display:block">
+      <a class="card ocard ${t.owed-t.paid>0.5?'tint-red':'tint-green'}" href="#/sellers/${x.id}" style="text-decoration:none;color:inherit;display:block">
         <div class="h"><b>💼 ${esc(x.name)}</b></div>
         <div class="nums"><span>مستحق <b>${money(t.owed)}</b></span><span>مدفوع <b style="color:var(--green)">${money(t.paid)}</b></span><span>الباقي <b style="color:${t.owed-t.paid>0?'var(--red)':'var(--green)'}">${money(t.owed-t.paid)}</b></span></div>
       </a>`;}).join('')}
-    ${hasNone?`<a class="card ocard" href="#/sellers/0" style="text-decoration:none;color:inherit;display:block;border-style:dashed">
+    ${hasNone?`<a class="card ocard ${all0.owed-all0.paid>0.5?'tint-red':'tint-green'}" href="#/sellers/0" style="text-decoration:none;color:inherit;display:block;border-style:dashed">
         <div class="h"><b>💼 من غير سيلر محدد</b></div>
         <div class="nums"><span>مستحق <b>${money(all0.owed)}</b></span><span>مدفوع <b style="color:var(--green)">${money(all0.paid)}</b></span><span>الباقي <b style="color:${all0.owed-all0.paid>0?'var(--red)':'var(--green)'}">${money(all0.owed-all0.paid)}</b></span></div>
       </a>`:''}
@@ -1300,7 +1300,7 @@ async function tradersScreen(){
   document.querySelector('.wrap').innerHTML=`
     ${(trs||[]).map(p=>{
       const a=agg[p.id]||{took:0,paid:0};
-      return `<a class="card ocard" href="#/traders/${p.id}" style="text-decoration:none;color:inherit;display:block">
+      return `<a class="card ocard ${a.took-a.paid>0.5?'tint-red':'tint-green'}" href="#/traders/${p.id}" style="text-decoration:none;color:inherit;display:block">
         <div class="h"><b>${esc(p.name)}</b>${p.phone?`<span class="muted" style="direction:ltr">${esc(p.phone)}</span>`:''}</div>
         <div class="nums"><span>اتاخد <b>${money(a.took)}</b></span><span>اتدفع <b style="color:var(--green)">${money(a.paid)}</b></span><span>الباقي عليه <b style="color:${a.took-a.paid>0?'var(--red)':'var(--green)'}">${money(a.took-a.paid)}</b></span></div>
       </a>`;}).join('')||'<div class="empty"><span class="ic">🧑‍🤝‍🧑</span>مفيش تجار لسه — ضيفي أول تاجر تحت</div>'}

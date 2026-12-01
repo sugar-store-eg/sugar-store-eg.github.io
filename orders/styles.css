@@ -253,3 +253,9 @@ input[type=date]{color-scheme:light}
 .label .lb-items{font-size:13px;margin-top:6px;line-height:1.5}
 .label .lb-date{font-size:11.5px;color:var(--ink2);margin-top:6px}
 @media print{.label{border-style:solid}}
+
+/* status-tinted cards */
+.tint-red{background:rgba(224,49,49,.11)!important;border:1.5px solid #e03131!important}
+.tint-green{background:rgba(47,158,68,.13)!important;border:1.5px solid #2f9e44!important}
+[data-theme=dark] .tint-red{background:rgba(224,49,49,.20)!important}
+[data-theme=dark] .tint-green{background:rgba(47,158,68,.22)!important}
