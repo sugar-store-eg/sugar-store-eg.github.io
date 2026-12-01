@@ -25,6 +25,7 @@ async function loadSellers(){SELLERS=await dq('sellers',async()=>{const {data}=a
 const sellerById=id=>SELLERS.find(x=>x.id===+id);
 const STC={'جديد':'st-جديد','اتطلب من شي إن':'st-اتطلب','وصل':'st-وصل','اتسلم':'st-اتسلم','ملغي':'st-ملغي'};
 const USERS=[{email:'zeinab@sugarstore.app',name:'زينب',ic:'👩🏻'},{email:'mohamed@sugarstore.app',name:'محمد',ic:'🧔🏻'}];
+const SUGAR_EMAILS=['zeinab@sugarstore.app','mohamed@sugarstore.app','mohamedabdelmonemezzplusmember@gmail.com'];
 
 let me=null, settings={dlvFee:0}, photoCache={};
 
@@ -141,6 +142,20 @@ function shell(title,sub,body,tab){
   document.getElementById('themeBtn').onclick=toggleTheme;
   document.getElementById('calcBtn').onclick=()=>{location.hash='#/calc';};
   document.getElementById('searchBtn').onclick=()=>{location.hash='#/search';};
+}
+
+/* ===== account not allowed ===== */
+function notAllowedScreen(email){
+  root.innerHTML=`
+  <div class="login">
+    <img src="logo.jpg" alt="شوجر ستور">
+    <h1>شوجر ستور</h1>
+    <p>الحساب ده مش تابع لشوجر ستور</p>
+    <div class="card"><div class="muted" style="direction:ltr;text-align:center">${esc(email||'')}</div></div>
+    <div class="muted mb" style="font-size:13px">سجّل خروج وادخل بحساب زينب أو محمد.</div>
+    <button class="btn" id="outNow">🚪 خروج ودخول بحساب تاني</button>
+  </div>`;
+  document.getElementById('outNow').onclick=async()=>{await sb.auth.signOut();me=null;location.hash='';loginScreen();};
 }
 
 /* ===== login ===== */
@@ -1747,6 +1762,7 @@ function settingsScreen(){
 async function route(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session){loginScreen();return;}
+  if(!SUGAR_EMAILS.includes((session.user.email||'').toLowerCase())){notAllowedScreen(session.user.email);return;}
   if(!me){const em=session.user.email;me=USERS.find(u=>u.email===em)||{email:em,name:'شوجر ستور'};await loadSettings();}
   const h=location.hash||'#/home';
   const m=h.match(/^#\/order\/(\d+)(\/invoice)?$/);
