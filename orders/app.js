@@ -24,8 +24,8 @@ let SELLERS=[];
 async function loadSellers(){SELLERS=await dq('sellers',async()=>{const {data}=await sb.from('ss_sellers').select('*').order('name');return data||[];});return SELLERS;}
 const sellerById=id=>SELLERS.find(x=>x.id===+id);
 const STC={'جديد':'st-جديد','اتطلب من شي إن':'st-اتطلب','وصل':'st-وصل','اتسلم':'st-اتسلم','ملغي':'st-ملغي'};
-const USERS=[{email:'zeinab@sugarstore.app',name:'زينب',ic:'👩🏻'},{email:'mohamed@sugarstore.app',name:'محمد',ic:'🧔🏻'}];
-const SUGAR_EMAILS=['zeinab@sugarstore.app','mohamed@sugarstore.app'];
+const USERS=[{email:'mohamedabdelmonemezzplusmember+zeinab@gmail.com',name:'زينب',ic:'👩🏻'},{email:'mohamedabdelmonemezzplusmember@gmail.com',name:'محمد',ic:'🧔🏻'}];
+const SUGAR_EMAILS=USERS.map(u=>u.email);
 
 let me=null, settings={dueDays:7}, photoCache={};
 const telHref=p=>'tel:'+String(p||'').replace(/[^0-9+]/g,'');
@@ -1856,7 +1856,7 @@ async function route(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session){loginScreen();return;}
   if(!SUGAR_EMAILS.includes((session.user.email||'').toLowerCase())){notAllowedScreen(session.user.email);return;}
-  if(!me){const em=session.user.email;me=USERS.find(u=>u.email===em)||{email:em,name:'شوجر ستور'};await loadSettings();}
+  if(!me){const em=session.user.email;me=USERS.find(u=>u.email===String(em||'').toLowerCase())||{email:em,name:'شوجر ستور'};await loadSettings();}
   const h=location.hash||'#/home';
   const m=h.match(/^#\/order\/(\d+)(\/invoice|\/label)?$/);
   if(m){m[2]==='/invoice'?invoiceScreen(m[1]):m[2]==='/label'?labelScreen(m[1]):detailScreen(m[1]);return;}
