@@ -773,7 +773,7 @@ function bagProducts(bagId,orders,prices){
   }));
   const list=Object.values(g);
   list.forEach(r=>{
-    const pr=(prices||{})[r.key];
+    const pr=((prices||{})[bagId]||{})[r.key];
     r.explicit=!!pr;
     r.unit=pr?(+pr.seller_price||0):(r.costHint!=null?r.costHint:null);
     r.line=r.unit!=null?r.unit*r.qty:null;
