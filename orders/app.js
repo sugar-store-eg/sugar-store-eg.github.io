@@ -27,7 +27,7 @@ const STC={'جديد':'st-جديد','اتطلب من شي إن':'st-اتطلب',
 const USERS=[{email:'zeinab@sugarstore.app',name:'زينب',ic:'👩🏻'},{email:'mohamed@sugarstore.app',name:'محمد',ic:'🧔🏻'}];
 const SUGAR_EMAILS=['zeinab@sugarstore.app','mohamed@sugarstore.app','mohamedabdelmonemezzplusmember@gmail.com'];
 
-let me=null, settings={dlvFee:0,dueDays:7}, photoCache={};
+let me=null, settings={dueDays:7}, photoCache={};
 const daysSince=d=>{const t=new Date(d).getTime();if(!t)return 0;return Math.max(0,Math.floor((Date.now()-t)/86400000));};
 
 /* theme */
@@ -41,7 +41,6 @@ function toast(msg){const t=document.createElement('div');t.className='toast';t.
 async function loadSettings(){
   const {data}=await sb.from('settings').select('*');
   (data||[]).forEach(r=>{
-    if(r.key==='default_delivery_fee')settings.dlvFee=+r.value||0;
     if(r.key==='due_days')settings.dueDays=+r.value||7;
   });
 }
@@ -295,7 +294,7 @@ async function newScreen(){
         </div>
       </div>
       <div class="row">
-        <div class="field" id="dlvFeeF" style="display:none"><label>سعر التوصيل (ج.م)</label><input name="delivery_fee" inputmode="decimal" value="${settings.dlvFee||''}" placeholder="0"></div>
+        <div class="field"><label>الشحن (ج.م)</label><input name="delivery_fee" inputmode="decimal" placeholder="0"></div>
         <div class="field"><label>العربون المدفوع (ج.م)</label><input name="paid_egp" inputmode="decimal" placeholder="0"></div>
       </div>
       <div class="field"><label>ملاحظات</label><textarea name="notes" placeholder="أي حاجة زيادة..."></textarea></div>
@@ -398,7 +397,7 @@ async function newScreen(){
     const total=items+dlv;
     liveTot.innerHTML=`
       <div class="l"><span>القطع</span><b>${money(items)}</b></div>
-      ${dlv?`<div class="l"><span>التوصيل</span><b>${money(dlv)}</b></div>`:''}
+      ${dlv?`<div class="l"><span>الشحن</span><b>${money(dlv)}</b></div>`:''}
       <div class="l tot"><span>الإجمالي</span><b>${money(total)}</b></div>
       <div class="l"><span>العربون</span><b>${money(paid)}</b></div>
       <div class="l rem"><span>الباقي على العميل</span><b>${money(total-paid)}</b></div>`;
@@ -410,7 +409,6 @@ async function newScreen(){
   document.querySelectorAll('#dlvSeg button').forEach(b=>b.onclick=()=>{
     dlv=b.dataset.v;
     document.querySelectorAll('#dlvSeg button').forEach(x=>x.classList.toggle('on',x===b));
-    document.getElementById('dlvFeeF').style.display=dlv==='توصيل'?'':'none';
     calc();
   });
 
@@ -532,7 +530,7 @@ async function detailScreen(id){
         </div>`).join('')||'<div class="muted">مفيش قطع مسجلة</div>'}
       <div class="tbox mt">
         <div class="l"><span>القطع</span><b>${money(t.items)}</b></div>
-        ${+o.delivery_fee?`<div class="l"><span>التوصيل</span><b>${money(o.delivery_fee)}</b></div>`:''}
+        ${+o.delivery_fee?`<div class="l"><span>الشحن</span><b>${money(o.delivery_fee)}</b></div>`:''}
         <div class="l tot"><span>الإجمالي</span><b>${money(t.total)}</b></div>
         <div class="l"><span>المدفوع</span><b style="color:var(--green)">${money(t.paid)}</b></div>
         <div class="l rem"><span>الباقي</span><b>${money(t.rem)}</b></div>
@@ -618,7 +616,7 @@ async function invoiceScreen(id){
         ${(o.ss_order_items||[]).map((i,idx)=>`<tr><td style="width:52px">${invPhotos[idx]?`<img src="${invPhotos[idx]}" crossorigin="anonymous" style="width:46px;height:46px;object-fit:cover;border-radius:8px;display:block">`:''}</td><td>${esc(i.description||'قطعة')}</td><td>${esc(i.size||'-')}</td><td>${i.qty}</td><td>${fmt((+i.price_egp||0)*(+i.qty||1))}</td></tr>`).join('')}
       </table>
       <div class="sums">
-        ${+o.delivery_fee?`<div class="cl"><span>التوصيل</span><b>${money(o.delivery_fee)}</b></div>`:''}
+        ${+o.delivery_fee?`<div class="cl"><span>الشحن</span><b>${money(o.delivery_fee)}</b></div>`:''}
         <div class="cl tot"><span>الإجمالي</span><b>${money(t.total)}</b></div>
         <div class="cl"><span>المدفوع (عربون)</span><b>${money(t.paid)}</b></div>
         <div class="cl rem"><span>الباقي عند الاستلام</span><b>${money(t.rem)}</b></div>
@@ -1794,12 +1792,12 @@ function dlFile(name,content,type){
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);
 }
 function ordersCsv(orders){
-  const head=['رقم الأوردر','التاريخ','اسم العميلة','التليفون','الحالة','القطع','الإجمالي','العربون','الباقي','الباج','ملاحظات'];
+  const head=['رقم الأوردر','التاريخ','اسم العميلة','التليفون','الحالة','القطع','الشحن','الإجمالي','العربون','الباقي','الباج','ملاحظات'];
   const rows=orders.map(o=>{
     const t=orderTotals(o);
     const its=(o.ss_order_items||[]).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join(' + ');
     const b=o.bag_id&&bagById(o.bag_id)?bagById(o.bag_id).name:'';
-    return [o.id,fmtD(o.created_at),o.customer_name||'',o.customer_phone||'',o.status||'',its,t.total,t.paid,Math.max(0,t.rem),b,o.notes||''];
+    return [o.id,fmtD(o.created_at),o.customer_name||'',o.customer_phone||'',o.status||'',its,(+o.delivery_fee||0),t.total,t.paid,Math.max(0,t.rem),b,o.notes||''];
   });
   const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
   return '\ufeff'+[head,...rows].map(r=>r.map(q).join(',')).join('\r\n');
@@ -1820,7 +1818,6 @@ async function exportBackup(){
 function settingsScreen(){
   shell('الإعدادات','التفضيلات',`
     <div class="card">
-      <div class="field"><label>سعر التوصيل الافتراضي (ج.م)</label><input id="sDlv" inputmode="decimal" value="${settings.dlvFee}"></div>
       <div class="field"><label>تنبيه التأخير بعد كام يوم؟</label><input id="sDue" inputmode="numeric" value="${settings.dueDays||7}"></div>
       <button class="btn" id="sSave">💾 احفظي الإعدادات</button>
     </div>
@@ -1842,14 +1839,12 @@ function settingsScreen(){
   document.getElementById('expCsv').onclick=exportOrders;
   document.getElementById('expJson').onclick=exportBackup;
   document.getElementById('sSave').onclick=async()=>{
-    const dlv=+document.getElementById('sDlv').value||0;
     const due=+document.getElementById('sDue').value||7;
-    await sb.from('settings').update({value:String(dlv)}).eq('key','default_delivery_fee');
     const {data:ex}=await sb.from('settings').select('key').eq('key','due_days');
     if(ex&&ex.length)await sb.from('settings').update({value:String(due)}).eq('key','due_days');
     else await sb.from('settings').insert({key:'due_days',value:String(due),note:'بعد كام يوم يتحسب الأوردر متأخر'});
     dqBust();
-    settings={...settings,dlvFee:dlv,dueDays:due};
+    settings={...settings,dueDays:due};
     toast('الإعدادات اتحفظت ✅');
   };
   document.getElementById('out').onclick=async()=>{await sb.auth.signOut();me=null;location.hash='';route();};
