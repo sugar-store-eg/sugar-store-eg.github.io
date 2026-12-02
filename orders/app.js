@@ -121,6 +121,56 @@ async function uploadPhoto(path,blob,contentType){
     await withTimeout(uploadPhotoOnce(path,blob,contentType),60000,'upload2');}
 }
 
+/* ===== رجوع (بيرجع للشاشة اللي جيت منها فعلاً) ===== */
+let NAV=[];
+function navPush(h){const cur=h||location.hash||'#/home';if(NAV[NAV.length-1]!==cur){NAV.push(cur);if(NAV.length>40)NAV.shift();}}
+function backFallback(h){
+  let m;
+  if((m=h.match(/^#\/order\/(\d+)/)))return '#/order/'+m[1];
+  if((m=h.match(/^#\/bags\/(\d+)/)))return '#/bags/'+m[1];
+  if(h.indexOf('#/sellers/')===0)return '#/sellers';
+  if(h.indexOf('#/traders/')===0)return '#/traders';
+  if(h.indexOf('#/customer/')===0)return '#/orders';
+  if(h==='#/import')return '#/orders';
+  if(h==='#/dues')return '#/summary';
+  return '#/home';
+}
+function goBack(fallback){
+  const cur=location.hash||'#/home';
+  while(NAV.length&&NAV[NAV.length-1]===cur)NAV.pop();
+  const prev=NAV[NAV.length-1];
+  const target=(prev&&prev!==cur)?prev:(fallback||'#/home');
+  if(target!==cur)location.hash=target;
+}
+function hasBackLink(wrap){
+  if(!wrap)return true;
+  if(wrap.querySelector('[data-back],.back'))return true;
+  return Array.from(wrap.querySelectorAll('a,button')).some(e=>(e.textContent||'').indexOf('رجوع')>-1);
+}
+function ensureBack(){
+  const wrap=document.querySelector('.wrap');
+  if(!wrap)return;
+  const h=location.hash||'#/home';
+  if(h==='#/home'||h==='#/'||h==='')return;
+  if(hasBackLink(wrap))return;
+  const fb=backFallback(h);
+  const a=document.createElement('a');
+  a.className='btn ghost noprint';
+  a.setAttribute('data-back','1');
+  a.setAttribute('href',fb);
+  a.style.cssText='text-decoration:none;display:flex;margin-bottom:12px';
+  a.textContent='→ رجوع';
+  a.addEventListener('click',ev=>{ev.preventDefault();goBack(fb);});
+  wrap.insertBefore(a,wrap.firstChild);
+}
+document.addEventListener('click',ev=>{
+  const a=(ev.target&&ev.target.closest)?ev.target.closest('a[href^="#/"]'):null;
+  if(!a||a.hasAttribute('data-back'))return;
+  if((a.textContent||'').indexOf('رجوع')<0)return;
+  ev.preventDefault();
+  goBack(a.getAttribute('href'));
+});
+
 /* shell */
 function shell(title,sub,body,tab){
   root.innerHTML=`
@@ -2325,6 +2375,7 @@ async function route(){
   if(!SUGAR_EMAILS.includes((session.user.email||'').toLowerCase())){notAllowedScreen(session.user.email);return;}
   if(!me){const em=session.user.email;me=USERS.find(u=>u.email===String(em||'').toLowerCase())||{email:em,name:'شوجر ستور'};await loadSettings();}
   const h=location.hash||'#/home';
+  navPush(h);
   const m=h.match(/^#\/order\/(\d+)(\/invoice|\/label)?$/);
   if(m){m[2]==='/invoice'?invoiceScreen(m[1]):m[2]==='/label'?labelScreen(m[1]):detailScreen(m[1]);return;}
   if(h==='#/new')return newScreen();
@@ -2373,5 +2424,6 @@ setTimeout(()=>{Promise.allSettled([getOrdersAll(),getOrders(),getFormNew(),getP
   getOrdersAll().then(os=>Promise.all(os.flatMap(o=>(o.photos||[]).map(p=>signedPhotos([p]))))).catch(()=>{});
 });},900);
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){me=null;route();}});
-route();
+route().then(ensureBack);
+new MutationObserver(()=>ensureBack()).observe(root,{childList:true,subtree:true});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
