@@ -1367,12 +1367,15 @@ async function tradersScreen(){
     if(r.kind==='sale')agg[r.trader_id].took+=+r.amount_egp||0;else agg[r.trader_id].paid+=+r.amount_egp||0;
   });
   document.querySelector('.wrap').innerHTML=`
+    ${viewToggle('traders')}
+    <div class="${getView('traders')==='grid'?'grid2':''}">
     ${(trs||[]).map(p=>{
       const a=agg[p.id]||{took:0,paid:0};
       return `<a class="card ocard ${a.took-a.paid>0.5?'tint-red':'tint-green'}" href="#/traders/${p.id}" style="text-decoration:none;color:inherit;display:block">
         <div class="h"><b>${esc(p.name)}</b>${p.phone?`<span class="muted" style="direction:ltr">${esc(p.phone)}</span>`:''}</div>
         <div class="nums"><span>اتاخد <b>${money(a.took)}</b></span><span>اتدفع <b style="color:var(--green)">${money(a.paid)}</b></span><span>الباقي عليه <b style="color:${a.took-a.paid>0?'var(--red)':'var(--green)'}">${money(a.took-a.paid)}</b></span></div>
       </a>`;}).join('')||'<div class="empty"><span class="ic">🧑‍🤝‍🧑</span>مفيش تجار لسه — ضيفي أول تاجر تحت</div>'}
+    </div>
     <div class="card noprint">
       <div class="mb"><b>➕ تاجر جديد</b></div>
       <div class="row">
@@ -1382,6 +1385,7 @@ async function tradersScreen(){
       <button class="btn sm mt" id="sAdd">سجّلي التاجر</button>
     </div>
     <a class="btn ghost" href="#/accounts" style="text-decoration:none;display:flex">رجوع للحسابات</a>`;
+  bindViewToggle('traders',tradersScreen);
   document.getElementById('sAdd').onclick=async()=>{
     const name=document.getElementById('sName').value.trim();
     if(!name){toast('اكتبي اسم التاجر الأول');return;}
