@@ -171,6 +171,23 @@ document.addEventListener('click',ev=>{
   goBack(a.getAttribute('href'));
 });
 
+/* ===== grid / list view (الاختيار محفوظ لكل شاشة) ===== */
+const viewKey=n=>'ss-view-'+n;
+const getView=n=>{try{return localStorage.getItem(viewKey(n))||'list';}catch(e){return 'list';}};
+const setView=(n,v)=>{try{localStorage.setItem(viewKey(n),v);}catch(e){}};
+function viewToggle(n){
+  const v=getView(n);
+  return `<div class="vt noprint" data-vt="${n}">
+    <button type="button" data-v="grid" class="${v==='grid'?'on':''}" aria-label="شبكة">▦</button>
+    <button type="button" data-v="list" class="${v==='list'?'on':''}" aria-label="قائمة">☰</button>
+  </div>`;
+}
+function bindViewToggle(n,rerender){
+  document.querySelectorAll('.vt[data-vt="'+n+'"] button').forEach(b=>{
+    b.onclick=()=>{setView(n,b.dataset.v);rerender();};
+  });
+}
+
 /* shell */
 function shell(title,sub,body,tab){
   root.innerHTML=`
@@ -322,8 +339,9 @@ async function ordersScreen(){
   wrap.innerHTML=`
     ${(formNew||[]).length?`<div class="card" style="border-color:var(--pink)"><b>📨 في ${formNew.length} طلب من فورم العملاء</b><div class="muted mb">لسه متضافش هنا</div><a class="btn sm" href="#/import" style="text-decoration:none;color:#fff;display:flex">راجعيهم وضيفيهم</a></div>`:''}
     <div class="field"><input id="q" placeholder="🔍 دوّر بالاسم أو الموبايل" value="${esc(listQ)}"></div>
+    ${viewToggle('orders')}
     <div class="chips"><a class="chip" href="#/bags" style="text-decoration:none">👜 الباجات</a>${['الكل'].concat(STATUSES,['ملغي']).map(s=>`<button class="chip ${listFilter===s?'on':''}" data-s="${s}">${s} ${counts[s]?'('+counts[s]+')':''}</button>`).join('')}</div>
-    <div id="lst">
+    <div id="lst" class="${getView('orders')==='grid'?'grid2':''}">
     ${list.length?list.map(o=>{const t=orderTotals(o);return `
       <a class="card ocard ${t.rem>0?'tint-red':'tint-green'}" href="#/order/${o.id}">
         <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
@@ -331,6 +349,7 @@ async function ordersScreen(){
         <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
       </a>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات هنا</div>'}
     </div>`;
+  bindViewToggle('orders',ordersScreen);
   wrap.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{listFilter=c.dataset.s;ordersScreen();});
   const q=document.getElementById('q');
   q.oninput=()=>{listQ=q.value;clearTimeout(q._t);q._t=setTimeout(ordersScreen,350);};
@@ -2161,6 +2180,8 @@ async function duesScreen(){
       <div class="stat"><b>${list.length}</b><span>عميلة عليها باقي</span></div>
       <div class="stat"><b style="color:var(--red)">${money(total)}</b><span>إجمالي المتأخرات</span></div>
     </div>
+    ${viewToggle('customers')}
+    <div class="${getView('customers')==='grid'?'grid2':''}">
     ${list.length?list.map(x=>`
       <div class="card tint-red">
         <div class="h"><a href="#/customer/${encodeURIComponent(x.k)}" style="flex:1;text-decoration:none;color:inherit"><b>${esc(x.name)}</b></a><b style="color:var(--red)">${money(x.rem)}</b></div>
@@ -2168,7 +2189,9 @@ async function duesScreen(){
         ${daysSince(x.oldest)>=(settings.dueDays||7)?`<div class="mt"><span style="background:var(--red-soft);color:var(--red);font-weight:800;font-size:12px;padding:3px 10px;border-radius:99px">⏰ متأخر ${daysSince(x.oldest)} يوم</span></div>`:''}
         <div class="muted mt">${x.orders.map(o=>`#${o.id} (${money(orderTotals(o).rem)})`).join(' · ')}</div>
         ${x.phone?`<a class="btn sm mt" style="text-decoration:none;color:#fff" target="_blank" rel="noopener noreferrer" href="${waLink(x.phone,`أهلًا ${x.name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكرة طلباتك: الباقي عليكي ${money(x.rem)}\nلو تحبي تسددي دلوقتي أنا موجودة، وشكرًا ليكي 🌷`)}">💬 فاكريها بالباقي على واتساب</a>`:''}
-      </div>`).join(''):'<div class="empty"><span class="ic">✅</span>مفيش متأخرات — كله متحصل</div>'}`;
+      </div>`).join(''):'<div class="empty"><span class="ic">✅</span>مفيش متأخرات — كله متحصل</div>'}
+    </div>`;
+  bindViewToggle('customers',duesScreen);
 }
 
 /* ===== export / backup ===== */

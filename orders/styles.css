@@ -259,3 +259,14 @@ input[type=date]{color-scheme:light}
 .tint-green{background:rgba(47,158,68,.13)!important;border:1.5px solid #2f9e44!important}
 [data-theme=dark] .tint-red{background:rgba(224,49,49,.20)!important}
 [data-theme=dark] .tint-green{background:rgba(47,158,68,.22)!important}
+
+/* grid / list view toggle */
+.vt{display:flex;gap:6px;justify-content:flex-end;margin-bottom:10px}
+.vt button{width:42px;height:34px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink2);font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1}
+.vt button.on{background:var(--pink);border-color:var(--pink);color:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.grid2>.card,.grid2>a{margin-bottom:0}
+.grid2 .ocard .nums{flex-direction:column;gap:2px;font-size:12.5px}
+.grid2 .ocard .h b{font-size:15px}
+.grid2 .muted{font-size:12px}
+@media(min-width:640px){.grid2{grid-template-columns:repeat(3,1fr)}}
