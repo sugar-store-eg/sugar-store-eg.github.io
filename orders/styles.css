@@ -268,5 +268,6 @@ input[type=date]{color-scheme:light}
 .grid2>.card,.grid2>a{margin-bottom:0}
 .grid2 .ocard .nums{flex-direction:column;gap:2px;font-size:12.5px}
 .grid2 .ocard .h b{font-size:15px}
-.grid2 .muted{font-size:12px}
+.grid2 .muted{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grid2 .ocard{height:100%}
 @media(min-width:640px){.grid2{grid-template-columns:repeat(3,1fr)}}
