@@ -1982,7 +1982,7 @@ function calcScreen(){
 /* ===== home / dashboard ===== */
 async function homeScreen(){
   shell('الرئيسية','كل حاجة في نظرة واحدة',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'home');
-  const [orders,pays,led,bagsL,sellersL,notesAll,PRICES]=await Promise.all([getOrders(),getPayments(),getSupLedger(),loadBags(),loadSellers(),getNotes(),loadBagPrices()]);
+  const [orders,pays,led,bagsL,sellersL,notesAll,PRICES,trs,tled]=await Promise.all([getOrders(),getPayments(),getSupLedger(),loadBags(),loadSellers(),getNotes(),loadBagPrices(),getTraders(),getTraderLedger()]);
   const notesDue=(notesAll||[]).filter(noteDue);
   const all=orders||[];
   const tot=all.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);return a;},{total:0,paid:0,rem:0});
@@ -1998,6 +1998,12 @@ async function homeScreen(){
     const p=(led||[]).filter(r=>r.kind==='paid'&&String(r.seller_id)===String(s.id)).reduce((a,r)=>a+(+r.amount_egp||0),0);
     return {name:s.name,bal:o-p};
   }).filter(x=>x.bal>0.5);
+  const trList=trs||[];
+  const trAgg={};
+  (tled||[]).forEach(r=>{const k=r.trader_id;trAgg[k]=trAgg[k]||{took:0,paid:0};if(r.kind==='sale')trAgg[k].took+=+r.amount_egp||0;else trAgg[k].paid+=+r.amount_egp||0;});
+  const trTook=Object.values(trAgg).reduce((a,x)=>a+x.took,0);
+  const trPaid=Object.values(trAgg).reduce((a,x)=>a+x.paid,0);
+  const trRem=trTook-trPaid;
   const bagStatsAll=(bagsL||[]).map(b=>{const x=bagTotals(b,all);return {b,...x};});
   const bagAlerts=bagStatsAll.filter(x=>x.state==='due');
   const overBags=bagStatsAll.filter(x=>x.state==='over');
@@ -2046,6 +2052,15 @@ async function homeScreen(){
         <div class="stat"><b style="color:${supRem>0?'var(--red)':'var(--green)'}">${money(supRem)}</b><span>الباقي عليا</span></div>
       </div>
       <a class="btn ghost sm mt" href="#/sellers" style="text-decoration:none;display:flex">حسابات السيلرز</a>
+    </div>
+    <div class="card">
+      <div class="mb"><b>🧑‍🤝‍🧑 تجار الجملة (${trList.length})</b></div>
+      <div class="stats">
+        <div class="stat"><b>${money(trTook)}</b><span>إجمالي فواتيرهم</span></div>
+        <div class="stat"><b style="color:var(--green)">${money(trPaid)}</b><span>المدفوع منهم</span></div>
+        <div class="stat"><b style="color:${trRem>0.5?'var(--red)':'var(--green)'}">${money(trRem)}</b><span>الباقي عليهم</span></div>
+      </div>
+      <a class="btn ghost sm mt" href="#/traders" style="text-decoration:none;display:flex">كل التجار</a>
     </div>
     <div class="card">
       <div class="mb"><b>🔔 تنبيهات</b></div>
