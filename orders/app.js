@@ -96,9 +96,9 @@ sb.from=function(t){
 let CHROWS=null,CHFILTER='all';
 function chCard(r){
   const act=CH_ACT[r.action]||r.action;
-  const col=r.action==='delete'?'var(--red)':(r.action==='insert'?'var(--green)':'var(--accent)');
+  const col=r.action==='delete'?'#e03131':(r.action==='insert'?'#2f9e44':'#a61e4d');
   let diffs=chDiff(r.entity,r.before,r.after);
-  if(r.action==='insert')diffs=diffs.slice(0,5);
+  if(r.action==='insert')diffs=diffs.filter(function(x){return ['order_id','bag_id','seller_id','trader_id'].indexOf(x[0])<0;}).slice(0,5);
   const lines=diffs.slice(0,7).map(function(d){
     const k=d[0],b=d[1],a=d[2];
     const tail=(b!=null&&a!=null)?' → '+esc(chVal(k,a)):(a==null?'':' '+esc(chVal(k,a)));
@@ -122,7 +122,7 @@ async function changelogScreen(){
     const f=CHFILTER;
     const shown=(f==='all')?rows:rows.filter(function(r){return (groups[f]||[]).indexOf(r.entity)>=0;});
     let out='<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">';
-    chips.forEach(function(c){out+='<button class="chip'+(f===c[0]?' on':'')+'" data-chf="'+c[0]+'"'+(f===c[0]?' style="background:var(--accent);color:#fff;border-color:var(--accent)"':'')+'>'+c[1]+'</button>';});
+    chips.forEach(function(c){out+='<button class="chip'+(f===c[0]?' on':'')+'" data-chf="'+c[0]+'"'+(f===c[0]?' style="background:#a61e4d;color:#fff;border-color:#a61e4d"':'')+'>'+c[1]+'</button>';});
     out+='</div>';
     if(!shown.length){out+='<div class="card"><div class="muted">مفيش حاجة مسجّلة هنا لسه. أي تعديل أو حذف بعد كده هيتسجل لوحده.</div></div>';}
     else{let last='';shown.forEach(function(r){const d=cairoDay(new Date(r.at));if(d!==last){last=d;out+='<div class="mb mt"><b>'+esc(fmtD(r.at))+'</b></div>';}out+=chCard(r);});}
