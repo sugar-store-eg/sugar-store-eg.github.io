@@ -630,7 +630,31 @@ async function newScreen(){
 }
 
 /* ===== order detail ===== */
+let ED={item:null,ship:false};
+const numIn=v=>{const n=parseFloat(String(v||'').replace(/[^\d.]/g,''));return isFinite(n)?n:NaN;};
+function itemEditor(i){
+  const isNew=!i;i=i||{};
+  return `<div class="edcard">
+    <div class="mb"><b>${isNew?'قطعة جديدة':'تعديل القطعة'}</b></div>
+    <div class="field"><label>اسم المنتج</label><input id="ie-d" value="${esc(i.description||'')}" placeholder="مثلاً فستان"></div>
+    <div class="row">
+      <div class="field" style="flex:1"><label>المقاس / اللون</label><input id="ie-s" value="${esc(i.size||'')}"></div>
+      <div class="field" style="flex:0 0 84px"><label>العدد</label><input id="ie-q" inputmode="numeric" value="${i.qty||1}"></div>
+    </div>
+    <div class="row">
+      <div class="field" style="flex:1"><label>السعر (ج.م) للقطعة</label><input id="ie-p" inputmode="decimal" value="${i.price_egp??''}"></div>
+      <div class="field" style="flex:1"><label>التكلفة (اختياري)</label><input id="ie-c" inputmode="decimal" value="${i.cost_egp??''}"></div>
+    </div>
+    <div class="row">
+      <button class="btn green sm" data-isave="${isNew?'new':i.id}">حفظ</button>
+      <button class="btn ghost sm" id="ie-x" style="flex:none;width:auto">إلغاء</button>
+      ${isNew?'':`<button class="btn line sm" data-idel="${i.id}" style="flex:none;width:auto">🗑 حذف القطعة</button>`}
+    </div>
+  </div>`;
+}
+let EDID=null;
 async function detailScreen(id){
+  if(EDID!==+id){ED={item:null,ship:false};EDID=+id;}
   shell('تفاصيل الأوردر','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
   const [oList,paysAll]=await Promise.all([getOrdersAll(),getPayments(),loadBags()]);
   const o=oList.find(x=>+x.id===+id);
@@ -673,15 +697,17 @@ async function detailScreen(id){
       ${o.status!=='ملغي'?`<button class="chip" id="cancel">إلغاء الأوردر</button>`:''}
     </div>
     <div class="card">
-      <div class="mb"><b>القطع</b></div>
-      ${(o.ss_order_items||[]).map(i=>`
+      <div class="mb" style="display:flex;align-items:center;gap:8px"><b style="flex:1">القطع</b>${ED.item==='new'?'':`<button class="chip noprint" id="ie-add">➕ قطعة</button>`}</div>
+      ${(o.ss_order_items||[]).slice().sort((a,c)=>a.id-c.id).map(i=>ED.item===i.id?itemEditor(i):`
         <div class="itm">
-          <div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}×${i.qty}</span></div>
+          <div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span></div>
           <div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div>
-        </div>`).join('')||'<div class="muted">مفيش قطع مسجلة</div>'}
+          <button class="chip noprint" data-iedit="${i.id}">✏️ تعديل</button>
+        </div>`).join('')||(ED.item==='new'?'':'<div class="muted">مفيش قطع مسجلة</div>')}
+      ${ED.item==='new'?itemEditor(null):''}
       <div class="tbox mt">
         <div class="l"><span>القطع</span><b>${money(t.items)}</b></div>
-        ${+o.delivery_fee?`<div class="l"><span>الشحن</span><b>${money(o.delivery_fee)}</b></div>`:''}
+        ${ED.ship?`<div class="l" style="gap:6px"><span>الشحن</span><input id="ship-v" inputmode="decimal" value="${+o.delivery_fee||0}" style="width:90px;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:6px;font:inherit"><button class="chip" id="ship-save">حفظ</button><button class="chip" id="ship-x">إلغاء</button></div>`:`<div class="l"><span>الشحن</span><b>${money(o.delivery_fee||0)} <button class="chip noprint" id="ship-edit">✏️ تعديل</button></b></div>`}
         <div class="l tot"><span>الإجمالي</span><b>${money(t.total)}</b></div>
         <div class="l"><span>المدفوع</span><b style="color:var(--green)">${money(t.paid)}</b></div>
         <div class="l rem"><span>الباقي</span><b>${money(t.rem)}</b></div>
@@ -710,6 +736,56 @@ async function detailScreen(id){
       <a class="btn" href="#/order/${o.id}/invoice" style="text-decoration:none;color:#fff">🧾 الفاتورة</a>
       <button class="btn line" id="del">🗑 حذف</button>
     </div>`;
+  const redo=()=>detailScreen(id);
+  document.getElementById('ie-add')?.addEventListener('click',()=>{ED.item='new';ED.ship=false;redo();});
+  document.querySelectorAll('[data-iedit]').forEach(b=>b.onclick=()=>{ED.item=+b.dataset.iedit;ED.ship=false;redo();});
+  document.getElementById('ie-x')?.addEventListener('click',()=>{ED.item=null;redo();});
+  document.getElementById('ship-edit')?.addEventListener('click',()=>{ED.ship=true;ED.item=null;redo();});
+  document.getElementById('ship-x')?.addEventListener('click',()=>{ED.ship=false;redo();});
+  document.getElementById('ship-save')?.addEventListener('click',async()=>{
+    const v=numIn(document.getElementById('ship-v').value);
+    if(!(v>=0)){toast('اكتبي رقم الشحن صح');return;}
+    const {error}=await sb.from('ss_orders').update({delivery_fee:v}).eq('id',id);
+    if(error){toast('مش عارف أحفظ: '+error.message);return;}
+    dqBust();ED.ship=false;toast('الشحن اتعدل ✅');redo();
+  });
+  document.querySelectorAll('[data-isave]').forEach(b=>b.onclick=async()=>{
+    const d=document.getElementById('ie-d').value.trim(),sz=document.getElementById('ie-s').value.trim();
+    const q=Math.round(numIn(document.getElementById('ie-q').value)),pr=numIn(document.getElementById('ie-p').value);
+    const cRaw=document.getElementById('ie-c').value.trim(),c=cRaw===''?null:numIn(cRaw);
+    if(!d){toast('اكتبي اسم المنتج');return;}
+    if(!(q>=1)){toast('العدد لازم 1 أو أكتر');return;}
+    if(!(pr>=0)){toast('اكتبي السعر');return;}
+    if(c!==null&&!(c>=0)){toast('التكلفة مش مظبوطة');return;}
+    const row={description:d,size:sz||null,qty:q,price_egp:pr,cost_egp:c};
+    b.disabled=true;
+    let error;
+    if(b.dataset.isave==='new'){({error}=await sb.from('ss_order_items').insert({order_id:+id,...row}));}
+    else{
+      const old=(o.ss_order_items||[]).find(x=>x.id===+b.dataset.isave);
+      ({error}=await sb.from('ss_order_items').update(row).eq('id',+b.dataset.isave));
+      /* لو الباج فيه سعر سيلر للمنتج ده واتغير اسمه/مقاسه، ننقل السعر للاسم الجديد */
+      if(!error&&old&&o.bag_id&&itemKeyOf(old)!==itemKeyOf(row)){
+        try{
+          const oldK=itemKeyOf(old),newK=itemKeyOf(row);
+          const others=oList.some(x=>+x.bag_id===+o.bag_id&&(x.ss_order_items||[]).some(y=>y.id!==old.id&&itemKeyOf(y)===oldK));
+          if(!others){
+            const {data:ex}=await sb.from('ss_bag_prices').select('item_key').eq('bag_id',o.bag_id).in('item_key',[oldK,newK]);
+            const has=(ex||[]).map(r=>r.item_key);
+            if(has.includes(oldK)&&!has.includes(newK))await sb.from('ss_bag_prices').update({item_key:newK,label:d,size:sz||null}).eq('bag_id',o.bag_id).eq('item_key',oldK);
+          }
+        }catch(e){}
+      }
+    }
+    if(error){b.disabled=false;toast('مش عارف أحفظ: '+error.message);return;}
+    dqBust();ED.item=null;toast('اتحفظ ✅');redo();
+  });
+  document.querySelectorAll('[data-idel]').forEach(b=>b.onclick=async()=>{
+    if(!confirm('هتمسحي القطعة دي من الأوردر؟ سعرها هيتخصم من الإجمالي.'))return;
+    const {error}=await sb.from('ss_order_items').delete().eq('id',+b.dataset.idel);
+    if(error){toast('مش عارف أمسح: '+error.message);return;}
+    dqBust();ED.item=null;toast('القطعة اتمسحت');redo();
+  });
   document.getElementById('bagSave').onclick=async()=>{
     const v=document.getElementById('bagSel').value;
     await sb.from('ss_orders').update({bag_id:+v||null}).eq('id',id);

@@ -271,3 +271,8 @@ input[type=date]{color-scheme:light}
 .grid2 .muted{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .grid2 .ocard{height:100%}
 @media(min-width:640px){.grid2{grid-template-columns:repeat(3,1fr)}}
+
+/* inline editors */
+.edcard{background:var(--soft,#fff5f8);border:1.5px solid var(--pink);border-radius:14px;padding:12px;margin:8px 0}
+.edcard .row{gap:8px;flex-wrap:wrap}
+.itm .chip{flex:none;white-space:nowrap}
