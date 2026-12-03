@@ -154,6 +154,10 @@ body {
 }
 .sugar-submit[disabled] { opacity: .6; }
 .sugar-wide { width: 100%; }
+.sugar-rev-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sugar-rev-actions > * { flex: 1 1 auto; min-height: 44px; }
+.sugar-rev-actions .sugar-submit { padding: 10px 14px; font-size: 15px; }
+.sugar-review-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sugar-btn.sugar-wide { padding: 12px; font-size: 15px; }
 .sugar-msg { font-size: 14px; padding: 10px 12px; border-radius: 12px; line-height: 1.5; }
 .sugar-msg.ok { background: #edf6f0; color: #2f6b45; }
@@ -178,8 +182,8 @@ body {
 
   <img class="sugar-logo" src="https://yomiwucdhbnkktafijpo.supabase.co/storage/v1/object/public/links/logo.jpg" alt="لوجو شوجر ستور">
 
-  <div class="sugar-group" id="reviews">
-    <p class="sugar-group-label">آراء العملاء</p>
+  <div class="sugar-group" id="reviews" style="margin-bottom:20px">
+    <p class="sugar-group-label" style="margin-bottom:8px">آراء العملاء</p>
     <div class="sugar-reviews">
       <div class="sugar-rate-sum" id="rateSum" hidden>
         <span class="sugar-rate-big" id="rateAvg">0</span>
@@ -191,9 +195,11 @@ body {
 
       <div class="sugar-reviews" id="rvList"></div>
       <p class="sugar-empty" id="rvEmpty" hidden>لسه مفيش تقييمات. كوني أول واحدة تقوليلنا رأيها 💗</p>
-      <button class="sugar-btn sugar-wide" id="rvMore" type="button" hidden>شوفي كل التقييمات</button>
+      <div class="sugar-rev-actions">
+        <button class="sugar-btn" id="rvMore" type="button" hidden>شوفي كل التقييمات</button>
+        <button class="sugar-submit" id="rvOpen" type="button">⭐ اكتبي تقييمك</button>
+      </div>
 
-      <button class="sugar-submit sugar-wide" id="rvOpen" type="button">⭐ اكتبي تقييمك</button>
 
       <div class="sugar-form" id="rvForm" hidden>
         <p class="sugar-count" style="margin:0">اكتبي اسمك، اختاري النجوم، وكلمة قصيرة عن تعاملك مع شوجر ستور.</p>
@@ -449,7 +455,7 @@ body {
     document.getElementById('rateAvg').textContent = avg.toFixed(1);
     document.getElementById('rateStars').innerHTML = starsHtml(Math.round(avg));
     document.getElementById('rateCount').textContent = rows.length + ' تقييم';
-    var LIMIT = 2;
+    var LIMIT = 1;
     rows.forEach(function (r, idx) {
       var card = document.createElement('div');
       card.className = 'sugar-review';
