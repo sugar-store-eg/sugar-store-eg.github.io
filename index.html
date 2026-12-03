@@ -153,6 +153,8 @@ body {
   padding: 12px; font-size: 16px; font-weight: 700; font-family: inherit; cursor: pointer; min-height: 48px;
 }
 .sugar-submit[disabled] { opacity: .6; }
+.sugar-wide { width: 100%; }
+.sugar-btn.sugar-wide { padding: 12px; font-size: 15px; }
 .sugar-msg { font-size: 14px; padding: 10px 12px; border-radius: 12px; line-height: 1.5; }
 .sugar-msg.ok { background: #edf6f0; color: #2f6b45; }
 .sugar-msg.err { background: #fdeceb; color: #a33a32; }
@@ -175,6 +177,53 @@ body {
   </div>
 
   <img class="sugar-logo" src="https://yomiwucdhbnkktafijpo.supabase.co/storage/v1/object/public/links/logo.jpg" alt="لوجو شوجر ستور">
+
+  <div class="sugar-group" id="reviews">
+    <p class="sugar-group-label">آراء العملاء</p>
+    <div class="sugar-reviews">
+      <div class="sugar-rate-sum" id="rateSum" hidden>
+        <span class="sugar-rate-big" id="rateAvg">0</span>
+        <span class="sugar-card-text">
+          <span class="sugar-stars" id="rateStars">★★★★★</span>
+          <span class="sugar-count" id="rateCount">0 تقييم</span>
+        </span>
+      </div>
+
+      <div class="sugar-reviews" id="rvList"></div>
+      <p class="sugar-empty" id="rvEmpty" hidden>لسه مفيش تقييمات. كوني أول واحدة تقوليلنا رأيها 💗</p>
+      <button class="sugar-btn sugar-wide" id="rvMore" type="button" hidden>شوفي كل التقييمات</button>
+
+      <button class="sugar-submit sugar-wide" id="rvOpen" type="button">⭐ اكتبي تقييمك</button>
+
+      <div class="sugar-form" id="rvForm" hidden>
+        <p class="sugar-count" style="margin:0">اكتبي اسمك، اختاري النجوم، وكلمة قصيرة عن تعاملك مع شوجر ستور.</p>
+        <div>
+          <label for="rvName">اسمك</label>
+          <input class="sugar-input" id="rvName" maxlength="40" autocomplete="name" placeholder="مثال: مريم">
+        </div>
+        <div>
+          <label>تقييمك</label>
+          <div class="sugar-star-pick" id="rvStars" role="group" aria-label="التقييم بالنجوم">
+            <button type="button" data-s="1" aria-label="نجمة واحدة">★</button>
+            <button type="button" data-s="2" aria-label="نجمتين">★</button>
+            <button type="button" data-s="3" aria-label="3 نجوم">★</button>
+            <button type="button" data-s="4" aria-label="4 نجوم">★</button>
+            <button type="button" data-s="5" aria-label="5 نجوم">★</button>
+          </div>
+        </div>
+        <div>
+          <label for="rvBody">كلمتك</label>
+          <textarea class="sugar-textarea" id="rvBody" maxlength="300" placeholder="التعامل كان حلو والسعر مناسب..."></textarea>
+          <div class="sugar-count" id="rvCount">٣٠٠ حرف متاح</div>
+        </div>
+        <button class="sugar-submit" id="rvSend" type="button">ابعت التقييم</button>
+        <div class="sugar-msg ok" id="rvOk" hidden>شكراً ليكي 💗 تقييمك وصل، وهينزل على الصفحة بعد المراجعة.</div>
+        <div class="sugar-msg err" id="rvErr" hidden></div>
+      </div>
+    </div>
+  </div>
+
+
 
   <div class="sugar-group">
     <p class="sugar-group-label">جروبات الواتساب</p>
@@ -298,49 +347,6 @@ body {
   </div>
 
 
-  <div class="sugar-group" id="reviews">
-    <p class="sugar-group-label">آراء العملاء</p>
-    <div class="sugar-reviews">
-      <div class="sugar-rate-sum" id="rateSum" hidden>
-        <span class="sugar-rate-big" id="rateAvg">0</span>
-        <span class="sugar-card-text">
-          <span class="sugar-stars" id="rateStars">★★★★★</span>
-          <span class="sugar-count" id="rateCount">0 تقييم</span>
-        </span>
-      </div>
-
-      <div class="sugar-form">
-        <p style="margin:0;font-weight:700">قوليلنا رأيك 💗</p>
-        <p class="sugar-count" style="margin:0">اكتبي اسمك، اختاري النجوم، وكلمة قصيرة عن تعاملك مع شوجر ستور.</p>
-        <div>
-          <label for="rvName">اسمك</label>
-          <input class="sugar-input" id="rvName" maxlength="40" autocomplete="name" placeholder="مثال: مريم">
-        </div>
-        <div>
-          <label>تقييمك</label>
-          <div class="sugar-star-pick" id="rvStars" role="group" aria-label="التقييم بالنجوم">
-            <button type="button" data-s="1" aria-label="نجمة واحدة">★</button>
-            <button type="button" data-s="2" aria-label="نجمتين">★</button>
-            <button type="button" data-s="3" aria-label="3 نجوم">★</button>
-            <button type="button" data-s="4" aria-label="4 نجوم">★</button>
-            <button type="button" data-s="5" aria-label="5 نجوم">★</button>
-          </div>
-        </div>
-        <div>
-          <label for="rvBody">كلمتك</label>
-          <textarea class="sugar-textarea" id="rvBody" maxlength="300" placeholder="التعامل كان حلو والسعر مناسب..."></textarea>
-          <div class="sugar-count" id="rvCount">٣٠٠ حرف متاح</div>
-        </div>
-        <button class="sugar-submit" id="rvSend" type="button">ابعت التقييم</button>
-        <div class="sugar-msg ok" id="rvOk" hidden>شكراً ليكي 💗 تقييمك وصل، وهينزل على الصفحة بعد المراجعة.</div>
-        <div class="sugar-msg err" id="rvErr" hidden></div>
-      </div>
-
-      <div class="sugar-reviews" id="rvList"></div>
-      <p class="sugar-empty" id="rvEmpty" hidden>لسه مفيش تقييمات منشورة.</p>
-    </div>
-  </div>
-
   <p class="sugar-closing">آخر تحديث 27 نوفمبر 2026.</p>
 
 </div>
@@ -443,9 +449,11 @@ body {
     document.getElementById('rateAvg').textContent = avg.toFixed(1);
     document.getElementById('rateStars').innerHTML = starsHtml(Math.round(avg));
     document.getElementById('rateCount').textContent = rows.length + ' تقييم';
-    rows.forEach(function (r) {
+    var LIMIT = 2;
+    rows.forEach(function (r, idx) {
       var card = document.createElement('div');
       card.className = 'sugar-review';
+      if (idx >= LIMIT) card.style.display = 'none';
       var top = document.createElement('div');
       top.className = 'sugar-review-top';
       var nm = document.createElement('span');
@@ -467,6 +475,20 @@ body {
       card.appendChild(b);
       list.appendChild(card);
     });
+    var more = document.getElementById('rvMore');
+    if (more) {
+      if (rows.length > LIMIT) {
+        more.hidden = false;
+        more.textContent = 'شوفي كل التقييمات (' + rows.length + ')';
+        more.onclick = function () {
+          var cards = list.querySelectorAll('.sugar-review');
+          for (var i = 0; i < cards.length; i++) cards[i].style.display = '';
+          more.hidden = true;
+        };
+      } else {
+        more.hidden = true;
+      }
+    }
   }
 
   function load() {
@@ -532,6 +554,17 @@ body {
       btn.disabled = false;
       btn.textContent = 'ابعت التقييم';
     });
+  });
+
+  var openBtn = document.getElementById('rvOpen');
+  var formEl = document.getElementById('rvForm');
+  openBtn.addEventListener('click', function () {
+    var opening = formEl.hidden;
+    formEl.hidden = !opening;
+    openBtn.textContent = opening ? '✕ إغلاق' : '⭐ اكتبي تقييمك';
+    if (opening) {
+      setTimeout(function () { formEl.scrollIntoView({ block: 'nearest' }); }, 60);
+    }
   });
 
   load();
