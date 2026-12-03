@@ -2497,8 +2497,10 @@ async function homeScreen(){
         <a class="btn ghost sm" href="#/search" style="text-decoration:none;flex:1;min-width:44%">🔍 بحث سريع</a>
         <a class="btn ghost sm" href="#/dues" style="text-decoration:none;flex:1;min-width:44%">🧾 المتأخرات</a>
         <a class="btn ghost sm" href="#/log" style="text-decoration:none;flex:1;min-width:44%">📜 سجل التغييرات</a>
+        <a class="btn ghost sm" href="#/reviews" style="text-decoration:none;flex:1;min-width:44%">⭐ تقييمات العملاء<span id="rvPending"></span></a>
       </div>
     </div>`;
+  try{sb.from('ss_reviews').select('id').eq('status','pending').then(r=>{const n=((r&&r.data)||[]).length;const el=document.getElementById('rvPending');if(el&&n)el.textContent=' ('+n+')';},()=>{});}catch(e){}
 }
 
 /* ===== summary ===== */
@@ -2845,6 +2847,7 @@ async function route(){
   if(trS)return traderStatementScreen(+trS[1]);
   const tr=h.match(/^#\/traders(?:\/(\d+))?$/);
   if(tr){if(!tr[1])return tradersScreen();await traderDetail(+tr[1]);await mountNotesForRoute();return;}
+  if(h==='#/reviews')return reviewsAdminScreen();
   if(h==='#/log')return changelogScreen();
   if(h==='#/accounts')return accountsScreen();
   if(h==='#/summary')return summaryScreen();
@@ -2860,6 +2863,52 @@ setTimeout(()=>{Promise.allSettled([getOrdersAll(),getOrders(),getFormNew(),getP
   if(!me)return;
   getOrdersAll().then(os=>Promise.all(os.flatMap(o=>(o.photos||[]).map(p=>signedPhotos([p]))))).catch(()=>{});
 });},900);
+
+/* ===== تقييمات العملاء (مراجعة) ===== */
+function rvStars(n){n=Math.max(0,Math.min(5,Math.round(+n||0)));let h='';for(let i=1;i<=5;i++)h+=`<span style="${i<=n?'':'color:#e3d8cb'}">★</span>`;return h;}
+async function reviewsAdminScreen(){
+  shell('تقييمات العملاء','اعتمدي أو أخفي أو امسحي','<div class="center" style="padding:40px"><span class="spin"></span></div>','home');
+  let rows=[];
+  try{const r=await sb.from('ss_reviews').select('*').order('created_at',{ascending:false}).limit(200);rows=(r&&r.data)||[];}catch(e){}
+  const pend=rows.filter(r=>r.status==='pending');
+  const appr=rows.filter(r=>r.status==='approved');
+  const hid=rows.filter(r=>r.status==='hidden');
+  const card=r=>`<div class="card" style="padding:12px">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <b style="flex:1">${esc(r.name||'بدون اسم')}</b>
+      <span style="font-size:15px;color:#c2708a;letter-spacing:1px">${rvStars(r.stars)}</span>
+    </div>
+    <div class="muted" style="font-size:12px;margin:2px 0 6px">${esc(fmtDT(r.created_at))}</div>
+    <div style="font-size:14px;white-space:pre-wrap;word-break:break-word">${esc(r.body||'')}</div>
+    <div class="row mt" style="gap:6px;flex-wrap:wrap">
+      ${r.status!=='approved'?`<button class="btn green sm" data-rvok="${r.id}" style="flex:1">✅ اعتماد</button>`:''}
+      ${r.status!=='hidden'?`<button class="btn line sm" data-rvno="${r.id}" style="flex:1">🙈 إخفاء</button>`:''}
+      <button class="btn ghost sm" data-rvdel="${r.id}" style="flex:none;width:auto">🗑</button>
+    </div>
+  </div>`;
+  const sec=(t,list,note)=>`<div class="mb mt"><b>${t} (${list.length})</b>${note?`<div class="muted" style="font-size:12px">${note}</div>`:''}</div>`+(list.length?list.map(card).join(''):`<div class="card"><div class="muted">مفيش حاجة هنا.</div></div>`);
+  shell('تقييمات العملاء','اعتمدي أو أخفي أو امسحي',`
+    ${sec('⏳ في انتظار المراجعة',pend,'دي اللي العملاء بعتوها ولسه مش ظاهرة على الصفحة.')}
+    ${sec('✅ منشورة',appr,'ظاهرة على صفحة اللينكات.')}
+    ${sec('🙈 مخفية',hid,'اتشالت من الصفحة بس لسه محفوظة.')}
+  `,'home');
+  const setStatus=async(id,st)=>{
+    try{
+      const row={status:st,approved_at:st==='approved'?new Date().toISOString():null,approved_by:st==='approved'?((me&&me.name)||''):null};
+      const {error}=await sb.from('ss_reviews').update(row).eq('id',id);
+      if(error){toast('مش عارف أحفظ');return;}
+      dqBust();toast(st==='approved'?'اتعتمدت ✅':st==='hidden'?'اتخفت 🙈':'اتحفظت');
+      reviewsAdminScreen();
+    }catch(e){toast('مش عارف أحفظ');}
+  };
+  document.querySelectorAll('[data-rvok]').forEach(x=>x.onclick=()=>setStatus(+x.dataset.rvok,'approved'));
+  document.querySelectorAll('[data-rvno]').forEach(x=>x.onclick=()=>setStatus(+x.dataset.rvno,'hidden'));
+  document.querySelectorAll('[data-rvdel]').forEach(x=>x.onclick=async()=>{
+    if(!confirm('متأكدة إنك عايزة تمسحي التقييم ده خالص؟'))return;
+    try{const {error}=await sb.from('ss_reviews').delete().eq('id',+x.dataset.rvdel);if(error){toast('مش عارف أمسح');return;}dqBust();toast('اتمسح');reviewsAdminScreen();}catch(e){toast('مش عارف أمسح');}
+  });
+}
+
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){me=null;route();}});
 route().then(ensureBack);
 new MutationObserver(()=>ensureBack()).observe(root,{childList:true,subtree:true});
