@@ -59,6 +59,21 @@ section{margin-bottom:34px;animation:rise .5s both}
 .empty{border:1px dashed var(--line);border-radius:14px;padding:22px;text-align:center;color:var(--mute);font-size:14px}
 .err{background:#2a1a1a;border:1px solid #5a2b2b;color:#ffb4b4;padding:12px 16px;border-radius:12px;margin-bottom:18px;font-size:14px}
 .sk{height:84px;border-radius:14px;background:linear-gradient(90deg,var(--panel),var(--panel2),var(--panel));background-size:200% 100%;animation:sh 1.3s infinite}
+.proj{gap:8px}.proj .tag{color:var(--gold);background:rgba(217,180,106,.14)}
+.btn{align-self:flex-start;margin-top:4px;background:var(--gold);color:#17130a!important;font-weight:600;font-size:14px!important;padding:7px 16px;border-radius:10px;text-decoration:none!important;transition:filter .2s}
+.btn:hover{filter:brightness(1.08)}
+.tl{list-style:none;padding:0;position:relative;margin-inline-start:4px}
+.tl::before{content:"";position:absolute;top:8px;bottom:8px;inset-inline-start:76px;width:1px;background:var(--line)}
+.tl li{display:flex;gap:0;align-items:flex-start;padding:7px 0;position:relative}
+.tm{flex:none;width:64px;font-size:13px;color:var(--mute);padding-top:2px;font-variant-numeric:tabular-nums}
+.tb{margin-inline-start:26px;flex:1;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;position:relative}
+.tb::before{content:"";position:absolute;inset-inline-start:-31px;top:15px;width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px var(--bg)}
+.tb h3{font-size:15px;font-weight:600}
+.links{display:grid;gap:8px}@media(min-width:760px){.links{grid-template-columns:1fr 1fr}}
+.lrow{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;color:inherit;text-decoration:none;transition:.2s}
+a.lrow:hover{border-color:#3a4150;background:var(--panel2)}
+.lt{display:flex;flex-direction:column;min-width:0}.lt b{font-weight:600;font-size:15px}.lt small{color:var(--mute);font-size:13px}
+.ar{color:var(--gold);font-size:18px;flex:none}
 @keyframes sh{to{background-position:-200% 0}}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -81,7 +96,9 @@ section{margin-bottom:34px;animation:rise .5s both}
 const META={working:{c:'--c-working',l:'شغال دلوقتي',e:'مفيش حاجة شغالة دلوقتي'},
 waiting_on_you:{c:'--c-waiting',l:'مستني منك',e:'مفيش حاجة مستنية منك. كله ماشي'},
 coming_up:{c:'--c-coming',l:'جاي',e:'مفيش مواعيد جاية'},
-recently_done:{c:'--c-done',l:'خلص قريب',e:'لسه مفيش حاجة اتسلمت'}};
+recently_done:{c:'--c-done',l:'خلص قريب',e:'لسه مفيش حاجة اتسلمت'},
+projects:{c:'--gold',e:'مفيش مشاريع لسه'},today_log:{c:'--c-working',e:'لسه مفيش حاجة حصلت النهاردة'},links:{c:'--gold',e:'مفيش لينكات'}};
+const CARDS=['working','waiting_on_you','coming_up','recently_done'];
 const KEY={working:'working',waiting_on_you:'waiting_on_you',coming_up:'coming_up',recently_done:'recently_done'};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -90,14 +107,19 @@ const nf=new Intl.NumberFormat('en');
 function render(d){
   const secs=d.sections||[];
   $('upd').textContent=d.generated_at_label||'';
-  $('cards').innerHTML=secs.map((s,i)=>{const m=META[s.id]||{c:'--gold',l:s.title};
+  $('cards').innerHTML=CARDS.map(id=>secs.find(x=>x.id===id)).filter(Boolean).map((s,i)=>{const m=META[s.id]||{c:'--gold',l:s.title};
     const n=(s.items||[]).length;
     return `<a class="card" href="#${esc(s.id)}" style="--c:var(${m.c});animation-delay:${i*60}ms"><div class="n">${nf.format(n)}</div><div class="l">${esc(s.title||m.l)}</div><div class="h">${esc(s.hint||'')}</div></a>`}).join('');
   $('secs').innerHTML=secs.map((s,i)=>{const m=META[s.id]||{c:'--gold',e:'مفيش حاجة هنا'};const it=s.items||[];
-    const body=it.length?`<div class="list">`+it.map(x=>{
+    const lk=x=>{const u=safe(x.url);return u?esc(u):''};
+    let body;
+    if(!it.length)body=`<div class="empty">${esc(m.e)}</div>`;
+    else if(s.id==='projects')body=`<div class="list">`+it.map(x=>{const u=lk(x);return `<div class="item proj"><div class="top"><h3>${esc(x.title)}</h3>${x.tag?`<span class="tag" style="--c:var(--gold)">${esc(x.tag)}</span>`:''}</div>${x.note?`<div class="note">${esc(x.note)}</div>`:''}${u?`<a class="btn" href="${u}" target="_blank" rel="noopener noreferrer">فتح ↖</a>`:''}</div>`}).join('')+`</div>`;
+    else if(s.id==='today_log')body=`<ol class="tl">`+it.map(x=>`<li><span class="tm">${esc(x.date||'')}</span><div class="tb"><h3>${esc(x.title)}</h3>${x.note?`<div class="note">${esc(x.note)}</div>`:''}</div></li>`).join('')+`</ol>`;
+    else if(s.id==='links')body=`<div class="links">`+it.map(x=>{const u=lk(x);const inner=`<span class="lt"><b>${esc(x.title)}</b>${x.note?`<small>${esc(x.note)}</small>`:''}</span><span class="ar">↖</span>`;return u?`<a class="lrow" href="${u}" target="_blank" rel="noopener noreferrer">${inner}</a>`:`<div class="lrow">${inner}</div>`}).join('')+`</div>`;
+    else body=`<div class="list">`+it.map(x=>{
       const u=safe(x.url);
-      return `<div class="item"><div class="top"><h3>${esc(x.title)}</h3>${x.date?`<span class="date">${esc(x.date)}</span>`:x.tag?`<span class="tag">${esc(x.tag)}</span>`:''}</div>${x.note?`<div class="note">${esc(x.note)}</div>`:''}${u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">فتح الرابط ↖</a>`:''}</div>`}).join('')+`</div>`
-      :`<div class="empty">${esc(m.e)}</div>`;
+      return `<div class="item"><div class="top"><h3>${esc(x.title)}</h3>${x.date?`<span class="date">${esc(x.date)}</span>`:x.tag?`<span class="tag">${esc(x.tag)}</span>`:''}</div>${x.note?`<div class="note">${esc(x.note)}</div>`:''}${u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">فتح الرابط ↖</a>`:''}</div>`}).join('')+`</div>`;
     return `<section id="${esc(s.id)}" style="--c:var(${m.c});animation-delay:${200+i*70}ms"><div class="sh"><span class="dot"></span><h2>${esc(s.title)}</h2><span class="cnt">${nf.format(it.length)}</span><span class="hint">${esc(s.hint||'')}</span></div>${body}</section>`}).join('');
 }
 async function load(){
