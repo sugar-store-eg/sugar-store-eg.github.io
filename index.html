@@ -329,7 +329,7 @@ body {
         <div>
           <label for="rvBody">كلمتك</label>
           <textarea class="sugar-textarea" id="rvBody" maxlength="300" placeholder="التعامل كان حلو والسعر مناسب..."></textarea>
-          <div class="sugar-count" id="rvCount">0 من 300</div>
+          <div class="sugar-count" id="rvCount">٣٠٠ حرف متاح</div>
         </div>
         <button class="sugar-submit" id="rvSend" type="button">ابعت التقييم</button>
         <div class="sugar-msg ok" id="rvOk" hidden>شكراً ليكي 💗 تقييمك وصل، وهينزل على الصفحة بعد المراجعة.</div>
@@ -406,7 +406,7 @@ body {
   var bodyEl = document.getElementById('rvBody');
   var cntEl = document.getElementById('rvCount');
   bodyEl.addEventListener('input', function () {
-    cntEl.textContent = bodyEl.value.length + ' من 300';
+    cntEl.textContent = (300 - bodyEl.value.length) + ' حرف متاح';
   });
 
   function starsHtml(n) {
@@ -519,7 +519,7 @@ body {
         document.getElementById('rvOk').hidden = false;
         document.getElementById('rvName').value = '';
         document.getElementById('rvBody').value = '';
-        cntEl.textContent = '0 من 300';
+        cntEl.textContent = '٣٠٠ حرف متاح';
         stars = 0;
         paint();
       } else {
