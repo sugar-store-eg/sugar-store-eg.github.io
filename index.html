@@ -40,8 +40,10 @@ body {
 .sugar-logo {
   display: block;
   width: 100%;
+  max-height: 300px;
+  object-fit: contain;
   border-radius: 24px;
-  margin: 0 0 24px;
+  margin: 0 0 16px;
 }
 .sugar-group { margin: 0 0 24px; }
 .sugar-group-label {
@@ -162,7 +164,7 @@ body {
 .sugar-msg { font-size: 14px; padding: 10px 12px; border-radius: 12px; line-height: 1.5; }
 .sugar-msg.ok { background: #edf6f0; color: #2f6b45; }
 .sugar-msg.err { background: #fdeceb; color: #a33a32; }
-.sugar-review { padding: 12px; border: 1px solid var(--hairline); border-radius: 16px; background: var(--card); }
+.sugar-review { padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 16px; background: var(--card); }
 .sugar-review-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .sugar-review-name { font-weight: 700; flex: 1; min-width: 0; }
 .sugar-review-date { color: var(--ink2); font-size: 12px; }
