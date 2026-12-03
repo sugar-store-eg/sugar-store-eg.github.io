@@ -630,7 +630,7 @@ async function newScreen(){
 }
 
 /* ===== order detail ===== */
-let ED={item:null,ship:false};
+let ED={item:null,ship:false,info:false,pay:null};
 const numIn=v=>{const n=parseFloat(String(v||'').replace(/[^\d.]/g,''));return isFinite(n)?n:NaN;};
 function itemEditor(i){
   const isNew=!i;i=i||{};
@@ -654,7 +654,7 @@ function itemEditor(i){
 }
 let EDID=null;
 async function detailScreen(id){
-  if(EDID!==+id){ED={item:null,ship:false};EDID=+id;}
+  if(EDID!==+id){ED={item:null,ship:false,info:false,pay:null};EDID=+id;}
   shell('تفاصيل الأوردر','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
   const [oList,paysAll]=await Promise.all([getOrdersAll(),getPayments(),loadBags()]);
   const o=oList.find(x=>+x.id===+id);
@@ -671,6 +671,16 @@ async function detailScreen(id){
         <span class="st ${STC[o.status]||''}">${o.status}</span>
       </div>
       <div class="muted">أوردر #${o.id} · ${fmtD(o.created_at)}${o.entered_by?' · سجّله '+esc(o.entered_by):''}${o.source&&o.source!=='app'?' · '+esc(o.source):''}</div>
+      <button class="btn ghost sm mt noprint" id="info-edit">✏️ تعديل بيانات الأوردر</button>
+      ${ED.info?`<div class="edcard">
+        <div class="field"><label>اسم العميلة</label><input id="oi-n" value="${esc(o.customer_name||'')}"></div>
+        <div class="field"><label>الموبايل</label><input id="oi-p" inputmode="tel" value="${esc(o.customer_phone||'')}"></div>
+        <div class="field"><label>العنوان</label><input id="oi-a" value="${esc(o.address||'')}"></div>
+        <div class="field"><label>الاستلام</label><select id="oi-d"><option ${o.delivery==='توصيل'?'selected':''} value="توصيل">🛵 توصيل</option><option ${o.delivery!=='توصيل'?'selected':''} value="استلام">🙋‍♀️ العميل يستلم</option></select></div>
+        <div class="field"><label>ملاحظات</label><textarea id="oi-t">${esc(o.notes||'')}</textarea></div>
+        <div class="field"><label>لينك المنتج</label><input id="oi-l" dir="ltr" value="${esc(o.link||'')}"></div>
+        <div class="row"><button class="btn green sm" id="oi-save">حفظ</button><button class="btn ghost sm" id="oi-x" style="flex:none;width:auto">إلغاء</button></div>
+      </div>`:''}
       <a class="btn ghost sm mt noprint" href="#/order/${o.id}/label" style="text-decoration:none;display:flex">🏷️ ملصق الأوردر (للطباعة)</a>
       <div class="mt">
         ${o.customer_phone?`<div>📞 <a href="${esc(telHref(o.customer_phone))}" style="color:var(--pink);font-weight:800">${esc(o.customer_phone)}</a></div>`:''}
@@ -725,7 +735,13 @@ async function detailScreen(id){
     </div>`:''}
     <div class="card noprint">
       <div class="mb"><b>الدفعات</b></div>
-      ${(pays||[]).map(p=>`<div class="led"><span class="a in">+${money(p.amount)}</span><span style="flex:1">${esc(p.method||'')}</span><span class="muted">${fmtD(p.created_at)}</span></div>`).join('')||'<div class="muted mb">مفيش دفعات مسجلة</div>'}
+      ${(pays||[]).map(p=>ED.pay===p.id?`<div class="edcard">
+        <div class="mb"><b>تعديل الدفعة</b></div>
+        <div class="row"><div class="field" style="flex:1"><label>المبلغ</label><input id="pe-a" inputmode="decimal" value="${+p.amount||0}"></div>
+        <div class="field" style="flex:1"><label>الطريقة</label><select id="pe-m">${methodOpts(p.method)}${PAYMETHODS.includes(p.method)?'':`<option selected>${esc(p.method||'')}</option>`}</select></div></div>
+        <div class="field"><label>ملاحظة</label><input id="pe-n" value="${esc(p.note||'')}"></div>
+        <div class="row"><button class="btn green sm" data-psave="${p.id}">حفظ</button><button class="btn ghost sm" id="pe-x" style="flex:none;width:auto">إلغاء</button><button class="btn line sm" data-pdel="${p.id}" style="flex:none;width:auto">🗑 حذف الدفعة</button></div>
+      </div>`:`<div class="led"><span class="a in">+${money(p.amount)}</span><span style="flex:1">${esc(p.method||'')}${p.note?' · '+esc(p.note):''}</span><span class="muted">${fmtD(p.created_at)}</span><button class="chip noprint" data-pedit="${p.id}">✏️ تعديل</button></div>`).join('')||'<div class="muted mb">مفيش دفعات مسجلة</div>'}
       <div class="row">
         <div class="field" style="margin:0"><input id="payAmt" inputmode="decimal" placeholder="المبلغ"></div>
         <div class="field" style="margin:0"><input id="payNote" placeholder="ملاحظة (اختياري)"></div>
@@ -737,6 +753,39 @@ async function detailScreen(id){
       <button class="btn line" id="del">🗑 حذف</button>
     </div>`;
   const redo=()=>detailScreen(id);
+  document.getElementById('info-edit')?.addEventListener('click',()=>{ED.info=!ED.info;redo();});
+  document.getElementById('oi-x')?.addEventListener('click',()=>{ED.info=false;redo();});
+  document.getElementById('oi-save')?.addEventListener('click',async()=>{
+    const n=document.getElementById('oi-n').value.trim();
+    if(!n){toast('اكتبي اسم العميلة');return;}
+    const lk=document.getElementById('oi-l').value.trim();
+    if(lk&&!safeUrl(lk)){toast('اللينك لازم يبدأ بـ http');return;}
+    const row={customer_name:n,customer_phone:document.getElementById('oi-p').value.trim()||null,address:document.getElementById('oi-a').value.trim()||null,delivery:document.getElementById('oi-d').value,notes:document.getElementById('oi-t').value.trim()||null,link:lk||null};
+    const {error}=await sb.from('ss_orders').update(row).eq('id',id);
+    if(error){toast('مش عارف أحفظ: '+error.message);return;}
+    dqBust();ED.info=false;toast('بيانات الأوردر اتعدلت ✅');redo();
+  });
+  document.querySelectorAll('[data-pedit]').forEach(b=>b.onclick=()=>{ED.pay=+b.dataset.pedit;redo();});
+  document.getElementById('pe-x')?.addEventListener('click',()=>{ED.pay=null;redo();});
+  document.querySelectorAll('[data-psave]').forEach(b=>b.onclick=async()=>{
+    const old=pays.find(x=>x.id===+b.dataset.psave);if(!old)return;
+    const a=numIn(document.getElementById('pe-a').value);
+    if(!(a>0)){toast('اكتبي المبلغ');return;}
+    const {error}=await sb.from('ss_payments').update({amount:a,method:document.getElementById('pe-m').value,note:document.getElementById('pe-n').value.trim()}).eq('id',old.id);
+    if(error){toast('مش عارف أحفظ: '+error.message);return;}
+    const {error:e2}=await sb.from('ss_orders').update({paid_egp:Math.max(0,(+o.paid_egp||0)+(a-(+old.amount||0)))}).eq('id',id);
+    dqBust();ED.pay=null;
+    if(e2){toast('الدفعة اتعدلت لكن المدفوع محصلش تحديث، راجعيه');}else toast('الدفعة اتعدلت ✅');redo();
+  });
+  document.querySelectorAll('[data-pdel]').forEach(b=>b.onclick=async()=>{
+    const old=pays.find(x=>x.id===+b.dataset.pdel);if(!old)return;
+    if(!confirm('هتمسحي الدفعة دي ('+money(old.amount)+')؟ المدفوع هينقص بنفس المبلغ.'))return;
+    const {error}=await sb.from('ss_payments').delete().eq('id',old.id);
+    if(error){toast('مش عارف أمسح: '+error.message);return;}
+    const {error:e2}=await sb.from('ss_orders').update({paid_egp:Math.max(0,(+o.paid_egp||0)-(+old.amount||0))}).eq('id',id);
+    dqBust();ED.pay=null;
+    if(e2){toast('الدفعة اتمسحت لكن المدفوع محصلش تحديث، راجعيه');}else toast('الدفعة اتمسحت');redo();
+  });
   document.getElementById('ie-add')?.addEventListener('click',()=>{ED.item='new';ED.ship=false;redo();});
   document.querySelectorAll('[data-iedit]').forEach(b=>b.onclick=()=>{ED.item=+b.dataset.iedit;ED.ship=false;redo();});
   document.getElementById('ie-x')?.addEventListener('click',()=>{ED.item=null;redo();});
@@ -1067,7 +1116,9 @@ async function bagsScreen(){
   };
 }
 
+let BED={head:false,pay:null},BEDID=null;
 async function bagDetail(id){
+  if(BEDID!==+id){BED={head:false,pay:null};BEDID=+id;}
   shell('الباج','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
   const [,,ordersAll,supAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getOrders(),getSupLedger(),loadBagPrices()]);
   const b=bagById(id);
@@ -1086,6 +1137,12 @@ async function bagDetail(id){
       <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
       <div class="muted">${b.confirm_date?'اتأكد: '+fmtD(b.confirm_date):'لسه ماتأكدش'} · ${list.length} ${list.length===1?'أوردر':'أوردرات'}${b.seller_id&&sellerById(b.seller_id)?' · 💼 '+esc(sellerById(b.seller_id).name):''}</div>
     </div>
+    <div class="noprint" style="margin:-4px 0 10px;display:flex;gap:8px"><button class="chip" id="bag-edit">✏️ تعديل اسم الباج وتاريخ التأكيد</button><button class="chip" id="bag-del">🗑 حذف الباج</button></div>
+    ${BED.head?`<div class="edcard">
+      <div class="field"><label>اسم الباج</label><input id="be-n" value="${esc(b.name||'')}"></div>
+      <div class="field"><label>تاريخ التأكيد (اتركيه فاضي لو لسه)</label><input id="be-d" type="date" value="${b.confirm_date?esc(String(b.confirm_date).slice(0,10)):''}"></div>
+      <div class="row"><button class="btn green sm" id="be-save">حفظ</button><button class="btn ghost sm" id="be-x" style="flex:none;width:auto">إلغاء</button></div>
+    </div>`:''}
     ${pc.over?`<div class="card" style="border:2px solid var(--red);background:rgba(214,51,108,.07)">
       <div style="font-weight:800;color:var(--red);font-size:15px">⛔ مشكلة تسعير: المستحق للسيلر أكبر من إجمالي الباج</div>
       <div class="mt" style="font-size:13px">المستحق للسيلر: <b>${money(pc.due)}</b><br>إجمالي الباج: <b>${money(pc.value)}</b><br>الفرق: <b style="color:var(--red)">${money(pc.due-pc.value)}</b></div>
@@ -1141,7 +1198,13 @@ async function bagDetail(id){
       </div>
       <button class="btn green sm mt noprint" id="supPayAdd">💵 سجّلي دفعة للسيلر</button>
       <div class="mt">
-        ${supRows.length?supRows.map(r=>`<div class="led"><span class="a in">+${money(r.amount_egp)}</span><span style="flex:1">دفعتي للسيلر${r.method?' · '+esc(r.method):''}${r.note?' · '+esc(r.note):''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span></div>`).join(''):'<div class="muted">مفيش دفعات للسيلر لسه</div>'}
+        ${supRows.length?supRows.map(r=>BED.pay===r.id?`<div class="edcard">
+          <div class="mb"><b>تعديل دفعة السيلر</b></div>
+          <div class="row"><div class="field" style="flex:1"><label>المبلغ</label><input id="bp-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
+          <div class="field" style="flex:1"><label>الطريقة</label><select id="bp-m">${methodOpts(r.method)}${PAYMETHODS.includes(r.method)||!r.method?'':`<option selected>${esc(r.method)}</option>`}</select></div></div>
+          <div class="field"><label>ملاحظة</label><input id="bp-n" value="${esc(r.note||'')}"></div>
+          <div class="row"><button class="btn green sm" data-bpsave="${r.id}">حفظ</button><button class="btn ghost sm" id="bp-x" style="flex:none;width:auto">إلغاء</button><button class="btn line sm" data-bpdel="${r.id}" style="flex:none;width:auto">🗑 حذف الدفعة</button></div>
+        </div>`:`<div class="led"><span class="a in">+${money(r.amount_egp)}</span><span style="flex:1">دفعتي للسيلر${r.method?' · '+esc(r.method):''}${r.note?' · '+esc(r.note):''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span><button class="chip noprint" data-bpedit="${r.id}">✏️ تعديل</button></div>`).join(''):'<div class="muted">مفيش دفعات للسيلر لسه</div>'}
       </div>
     </div>
     <div class="card noprint">
@@ -1157,7 +1220,8 @@ async function bagDetail(id){
           <div class="muted">${o.customer_phone?esc(o.customer_phone)+' · ':''}أوردر #${o.id}</div>
         </a>
         ${ph.length?`<div class="photos mt">${ph.map(u=>`<a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a>`).join('')}</div>`:''}
-        <div class="mt">${(o.ss_order_items||[]).map(i=>`<div class="itm"><div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}×${i.qty}</span></div><div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div></div>`).join('')}</div>
+        <div class="mt">${(o.ss_order_items||[]).map(i=>`<div class="itm"><div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span></div><div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div><button class="chip noprint" data-bitem="${o.id}:${i.id}">✏️ تعديل</button></div>`).join('')}</div>
+        <div class="noprint" style="margin-top:6px"><button class="chip" data-baddi="${o.id}">➕ قطعة في الأوردر ده</button></div>
         <div class="nums mt"><span>الإجمالي <b>${money(t.total)}</b></span><span>العربون <b style="color:var(--green)">${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
         ${o.customer_phone?`<div class="row mt noprint">
           <a class="btn ghost sm" style="text-decoration:none;flex:1" target="_blank" rel="noopener noreferrer" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} 🌸\nطلبك من شوجر ستور وصل 🎉\nهنكلمك للتسليم قريب 💕`)}">📦 الأوردر وصل</a>
@@ -1166,6 +1230,44 @@ async function bagDetail(id){
       </div>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات في الباج ده لسه — ضيفيها من الأوردر نفسه</div>'}
     <a class="btn ghost" href="#/bags" style="text-decoration:none;display:flex">رجوع للباجات</a>`;
   document.querySelectorAll('a[href^="#/"]').forEach(a=>{a.addEventListener('click',()=>{const el=document.getElementById('supTot');if(el&&el.value.trim()!==(b.supplier_total!=null?String(b.supplier_total):''))saveSupTot(false);});});
+  document.querySelectorAll('[data-bitem]').forEach(x=>x.onclick=()=>{const [oid,iid]=x.dataset.bitem.split(':').map(Number);ED={item:iid,ship:false,info:false,pay:null};EDID=oid;location.hash='#/order/'+oid;});
+  document.querySelectorAll('[data-baddi]').forEach(x=>x.onclick=()=>{const oid=+x.dataset.baddi;ED={item:'new',ship:false,info:false,pay:null};EDID=oid;location.hash='#/order/'+oid;});
+  document.getElementById('bag-edit')?.addEventListener('click',()=>{BED.head=!BED.head;bagDetail(id);});
+  document.getElementById('be-x')?.addEventListener('click',()=>{BED.head=false;bagDetail(id);});
+  document.getElementById('be-save')?.addEventListener('click',async()=>{
+    const n=document.getElementById('be-n').value.trim();
+    if(!n){toast('اكتبي اسم الباج');return;}
+    const d=document.getElementById('be-d').value||null;
+    const {error}=await sb.from('ss_bags').update({name:n,confirm_date:d}).eq('id',id);
+    if(error){toast('مش عارف أحفظ: '+error.message);return;}
+    dqBust();BED.head=false;toast('الباج اتعدل ✅');bagDetail(id);
+  });
+  document.getElementById('bag-del')?.addEventListener('click',async()=>{
+    if(supRows.length){toast('الباج عليه دفعات للسيلر، امسحي الدفعات الأول');return;}
+    if(!confirm('هتمسحي الباج ده؟ الأوردرات اللي فيه مش هتتمسح، هتتفك من الباج بس، وأسعار السيلر بتاعته هتتمسح.'))return;
+    let r=await sb.from('ss_orders').update({bag_id:null}).eq('bag_id',id);
+    if(r.error){toast('مش عارف أفك الأوردرات: '+r.error.message);return;}
+    await sb.from('ss_bag_prices').delete().eq('bag_id',id);
+    r=await sb.from('ss_bags').delete().eq('id',id);
+    dqBust();
+    if(r.error){toast('مش عارف أمسح الباج: '+r.error.message);return;}
+    toast('الباج اتمسح');location.hash='#/bags';
+  });
+  document.querySelectorAll('[data-bpedit]').forEach(x=>x.onclick=()=>{BED.pay=+x.dataset.bpedit;bagDetail(id);});
+  document.getElementById('bp-x')?.addEventListener('click',()=>{BED.pay=null;bagDetail(id);});
+  document.querySelectorAll('[data-bpsave]').forEach(x=>x.onclick=async()=>{
+    const a=numIn(document.getElementById('bp-a').value);
+    if(!(a>0)){toast('اكتبي المبلغ');return;}
+    const {error}=await sb.from('supplier_ledger').update({amount_egp:a,method:document.getElementById('bp-m').value,note:document.getElementById('bp-n').value.trim()}).eq('id',+x.dataset.bpsave);
+    if(error){toast('مش عارف أحفظ: '+error.message);return;}
+    dqBust();BED.pay=null;toast('الدفعة اتعدلت ✅');bagDetail(id);
+  });
+  document.querySelectorAll('[data-bpdel]').forEach(x=>x.onclick=async()=>{
+    if(!confirm('هتمسحي دفعة السيلر دي؟'))return;
+    const {error}=await sb.from('supplier_ledger').delete().eq('id',+x.dataset.bpdel);
+    if(error){toast('مش عارف أمسح: '+error.message);return;}
+    dqBust();BED.pay=null;toast('الدفعة اتمسحت');bagDetail(id);
+  });
   document.querySelectorAll('#bSeg button').forEach(x=>x.onclick=async()=>{
     await sb.from('ss_bags').update({status:x.dataset.s}).eq('id',id);
     dqBust();
@@ -1302,7 +1404,9 @@ async function sellersScreen(){
   };
 }
 
+let SED={row:null},SEDID=null;
 async function sellerDetail(sid){
+  if(SEDID!==String(sid)){SED={row:null};SEDID=String(sid);}
   shell('حساب السيلر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
   const [,,rows,ordersAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getSupLedger(),getOrders(),loadBagPrices()]);
   const seller=sid?sellerById(sid):null;
@@ -1351,14 +1455,46 @@ async function sellerDetail(sid){
     </div>
     <div class="card">
       <div class="mb"><b>الحركات</b></div>
-      ${mine.map(r=>`
+      ${mine.map(r=>SED.row===r.id?`<div class="edcard">
+          <div class="mb"><b>تعديل ${r.kind==='paid'?'دفعة للسيلر':'تكلفة'}</b></div>
+          <div class="row"><div class="field" style="flex:1"><label>المبلغ</label><input id="sl-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
+          ${r.kind==='paid'?`<div class="field" style="flex:1"><label>الطريقة</label><select id="sl-m">${methodOpts(r.method)}${PAYMETHODS.includes(r.method)||!r.method?'':`<option selected>${esc(r.method)}</option>`}</select></div>`:''}</div>
+          <div class="field"><label>ملاحظة</label><input id="sl-n" value="${esc(r.note||'')}"></div>
+          <div class="row"><button class="btn green sm" data-slsave="${r.id}">حفظ</button><button class="btn ghost sm" id="sl-x" style="flex:none;width:auto">إلغاء</button><button class="btn line sm" data-sldel="${r.id}" style="flex:none;width:auto">🗑 حذف</button></div>
+        </div>`:`
         <div class="led">
           <span class="a ${r.kind==='paid'?'in':'out'}">${r.kind==='paid'?'+':'−'}${money(r.amount_egp)}</span>
           <span style="flex:1">${r.kind==='paid'?'دفعة للسيلر':'تكلفة'}${r.method?' · '+esc(r.method):''}${r.bag_id?' · 👜 '+esc(bagName(r.bag_id)):''}${r.note?' · '+esc(r.note):''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
+          <button class="chip noprint" data-sledit="${r.id}">✏️ تعديل</button>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>
+    ${seller?`<button class="btn line noprint" id="sDel" style="margin-bottom:8px">🗑 حذف السيلر</button>`:''}
     <a class="btn ghost" href="#/sellers" style="text-decoration:none;display:flex">رجوع للسيلرز</a>`;
+  document.getElementById('sDel')?.addEventListener('click',async()=>{
+    if(mine.length||myBags.length){toast('السيلر عليه حركات أو باجات، امسحيهم أو انقليهم الأول');return;}
+    if(!confirm('هتمسحي السيلر ده؟'))return;
+    const {error}=await sb.from('ss_sellers').delete().eq('id',sid);
+    if(error){toast('مش عارف أمسح: '+error.message);return;}
+    dqBust();toast('السيلر اتمسح');location.hash='#/sellers';
+  });
+  document.querySelectorAll('[data-sledit]').forEach(x=>x.onclick=()=>{SED.row=+x.dataset.sledit;sellerDetail(sid);});
+  document.getElementById('sl-x')?.addEventListener('click',()=>{SED.row=null;sellerDetail(sid);});
+  document.querySelectorAll('[data-slsave]').forEach(x=>x.onclick=async()=>{
+    const a=numIn(document.getElementById('sl-a').value);
+    if(!(a>0)){toast('اكتبي المبلغ');return;}
+    const row={amount_egp:a,note:document.getElementById('sl-n').value.trim()};
+    const m=document.getElementById('sl-m');if(m)row.method=m.value;
+    const {error}=await sb.from('supplier_ledger').update(row).eq('id',+x.dataset.slsave);
+    if(error){toast('مش عارف أحفظ: '+error.message);return;}
+    dqBust();SED.row=null;toast('اتعدلت ✅');sellerDetail(sid);
+  });
+  document.querySelectorAll('[data-sldel]').forEach(x=>x.onclick=async()=>{
+    if(!confirm('هتمسحي الحركة دي؟'))return;
+    const {error}=await sb.from('supplier_ledger').delete().eq('id',+x.dataset.sldel);
+    if(error){toast('مش عارف أمسح: '+error.message);return;}
+    dqBust();SED.row=null;toast('اتمسحت');sellerDetail(sid);
+  });
   if(seller)document.getElementById('sRen').onclick=async()=>{
     const name=document.getElementById('sName').value.trim();
     if(!name){toast('اكتبي الاسم الأول');return;}
@@ -1471,7 +1607,9 @@ async function tradersScreen(){
   };
 }
 
+let TED={row:null,head:false,items:[]},TEDID=null;
 async function traderDetail(id){
+  if(TEDID!==+id){TED={row:null,head:false,items:[]};TEDID=+id;}
   shell('حساب التاجر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
   const p=(await getTraders()).find(x=>+x.id===+id);
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
@@ -1481,6 +1619,12 @@ async function traderDetail(id){
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
       <div class="h"><b>${esc(p.name)}</b>${p.phone?`<a href="${esc(telHref(p.phone))}" style="text-decoration:none">📞 <span style="direction:ltr;unicode-bidi:embed">${esc(p.phone)}</span></a>`:''}</div>
+      <div class="noprint" style="margin-top:8px;display:flex;gap:8px"><button class="chip" id="th-edit">✏️ تعديل الاسم والموبايل</button><button class="chip" id="th-del">🗑 حذف التاجر</button></div>
+      ${TED.head?`<div class="edcard">
+        <div class="field"><label>اسم التاجر</label><input id="th-n" value="${esc(p.name||'')}"></div>
+        <div class="field"><label>الموبايل</label><input id="th-p" inputmode="tel" value="${esc(p.phone||'')}"></div>
+        <div class="row"><button class="btn green sm" id="th-save">حفظ</button><button class="btn ghost sm" id="th-x" style="flex:none;width:auto">إلغاء</button></div>
+      </div>`:''}
     </div>
     <div class="stats">
       <div class="stat"><b>${money(took)}</b><span>بضاعة اتاخدت</span></div>
@@ -1513,14 +1657,66 @@ async function traderDetail(id){
     </div>
     <div class="card">
       <div class="mb"><b>الحركات</b></div>
-      ${(rows||[]).map(r=>`
+      ${(rows||[]).map(r=>TED.row===r.id?`<div class="edcard">
+          <div class="mb"><b>تعديل ${r.kind==='payment'?'الدفعة':'البضاعة'}</b></div>
+          ${r.kind==='sale'?`<div id="te-its">${TED.items.map((i,ix)=>`<div class="row mt"><div class="field" style="margin:0;flex:2"><input data-tix="${ix}" data-f="desc" placeholder="وصف القطعة" value="${esc(i.desc||'')}"></div><div class="field" style="margin:0;width:60px;flex:none"><input data-tix="${ix}" data-f="qty" inputmode="numeric" value="${i.qty||1}"></div><div class="field" style="margin:0;width:90px;flex:none"><input data-tix="${ix}" data-f="price" inputmode="decimal" value="${i.price??''}"></div><button class="chip" data-tidel="${ix}">🗑</button></div>`).join('')}</div>
+          <button class="btn sm line mt" id="te-add" type="button">＋ قطعة</button>`:''}
+          <div class="field mt"><label>${r.kind==='sale'?'المبلغ (لو مفيش قطع)':'المبلغ'}</label><input id="te-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
+          <div class="field"><label>ملاحظة</label><input id="te-n" value="${esc(r.note||'')}"></div>
+          <div class="field"><label>التاريخ</label><input id="te-d" type="date" value="${esc(String(r.entry_date||r.created_at||'').slice(0,10))}"></div>
+          <div class="row"><button class="btn green sm" data-tesave="${r.id}">حفظ</button><button class="btn ghost sm" id="te-x" style="flex:none;width:auto">إلغاء</button><button class="btn line sm" data-tedel="${r.id}" style="flex:none;width:auto">🗑 حذف</button></div>
+        </div>`:`
         <div class="led">
+          <button class="chip noprint" data-teedit="${r.id}">✏️ تعديل</button>
           <span class="a ${r.kind==='payment'?'in':'out'}">${r.kind==='payment'?'+':'−'}${money(r.amount_egp)}</span>
           <span style="flex:1">${r.kind==='payment'?'دفعة':'بضاعة'}${r.kind==='sale'&&Array.isArray(r.items)&&r.items.length?` (${r.items.length} صنف)`:''}${r.note?' · '+esc(r.note):''}${r.kind==='sale'?` · <a href="#/traders/${id}/inv/${r.id}" style="color:var(--pink,#d6336c)">🧾 فاتورة</a>`:''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>
     <a class="btn ghost" href="#/traders" style="text-decoration:none;display:flex">رجوع للتجار</a>`;
+  const tHeadReload=()=>traderDetail(id);
+  document.getElementById('th-edit')?.addEventListener('click',()=>{TED.head=!TED.head;tHeadReload();});
+  document.getElementById('th-x')?.addEventListener('click',()=>{TED.head=false;tHeadReload();});
+  document.getElementById('th-save')?.addEventListener('click',async()=>{
+    const n=document.getElementById('th-n').value.trim();
+    if(!n){toast('اكتبي اسم التاجر');return;}
+    const {error}=await sb.from('ss_traders').update({name:n,phone:document.getElementById('th-p').value.trim()||null}).eq('id',id);
+    if(error){toast('مش عارف أحفظ: '+error.message);return;}
+    dqBust();TED.head=false;toast('اتعدل ✅');tHeadReload();
+  });
+  document.getElementById('th-del')?.addEventListener('click',async()=>{
+    if(rows.length){toast('التاجر عليه حركات، امسحيها الأول');return;}
+    if(!confirm('هتمسحي التاجر ده؟'))return;
+    const {error}=await sb.from('ss_traders').delete().eq('id',id);
+    if(error){toast('مش عارف أمسح: '+error.message);return;}
+    dqBust();toast('التاجر اتمسح');location.hash='#/traders';
+  });
+  const readTIts=()=>{document.querySelectorAll('[data-tix]').forEach(inp=>{const i=TED.items[+inp.dataset.tix];if(!i)return;const f=inp.dataset.f;i[f]=f==='desc'?inp.value:inp.value;});};
+  document.querySelectorAll('[data-teedit]').forEach(x=>x.onclick=()=>{const r=rows.find(y=>y.id===+x.dataset.teedit);TED.row=r.id;TED.items=Array.isArray(r.items)?r.items.map(i=>({desc:i.desc||'',qty:i.qty||1,price:i.price??''})):[];tHeadReload();});
+  document.getElementById('te-x')?.addEventListener('click',()=>{TED.row=null;tHeadReload();});
+  document.getElementById('te-add')?.addEventListener('click',()=>{readTIts();TED.items.push({desc:'',qty:1,price:''});tHeadReload();});
+  document.querySelectorAll('[data-tidel]').forEach(x=>x.onclick=()=>{readTIts();TED.items.splice(+x.dataset.tidel,1);tHeadReload();});
+  document.querySelectorAll('[data-tesave]').forEach(x=>x.onclick=async()=>{
+    const r=rows.find(y=>y.id===+x.dataset.tesave);if(!r)return;
+    readTIts();
+    const row={note:document.getElementById('te-n').value.trim(),entry_date:document.getElementById('te-d').value||r.entry_date};
+    if(r.kind==='sale'){
+      const its=TED.items.map(i=>({desc:String(i.desc||'').trim(),qty:Math.max(1,Math.round(numIn(i.qty))||1),price:numIn(i.price)||0})).filter(i=>i.desc||i.price>0);
+      if(its.length){row.items=its;row.amount_egp=its.reduce((t,i)=>t+i.qty*i.price,0);}
+      else{const a=numIn(document.getElementById('te-a').value);if(!(a>0)){toast('دخّلي القطع أو المبلغ');return;}row.items=null;row.amount_egp=a;}
+    }else{
+      const a=numIn(document.getElementById('te-a').value);if(!(a>0)){toast('اكتبي المبلغ');return;}row.amount_egp=a;
+    }
+    const {error}=await sb.from('ss_trader_ledger').update(row).eq('id',r.id);
+    if(error){toast('مش عارف أحفظ: '+error.message);return;}
+    dqBust();TED.row=null;toast('اتعدلت ✅');tHeadReload();
+  });
+  document.querySelectorAll('[data-tedel]').forEach(x=>x.onclick=async()=>{
+    if(!confirm('هتمسحي الحركة دي؟ الحساب هيتعدل.'))return;
+    const {error}=await sb.from('ss_trader_ledger').delete().eq('id',+x.dataset.tedel);
+    if(error){toast('مش عارف أمسح: '+error.message);return;}
+    dqBust();TED.row=null;toast('اتمسحت');tHeadReload();
+  });
   let kind='sale';
   const itRows=document.getElementById('itRows');
   const updItTot=()=>{let t=0;itRows.querySelectorAll('.itr').forEach(r=>{const ins=r.querySelectorAll('input');t+=(+ins[1].value||1)*(+ins[2].value||0);});document.getElementById('itTot').textContent=money(t);};
