@@ -12,6 +12,127 @@ const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const fmtD=iso=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',year:'numeric'}).format(new Date(iso));
+
+/* ===== سجل التغييرات (who did what, old -> new) ===== */
+const CH_ENT={ss_orders:'أوردر',ss_order_items:'قطعة',ss_payments:'دفعة',ss_bags:'باج',ss_bag_prices:'سعر في الباج',ss_sellers:'سيلر',supplier_ledger:'حركة سيلر',ss_traders:'تاجر',ss_trader_ledger:'حركة تاجر'};
+const CH_ACT={insert:'إضافة',update:'تعديل',delete:'حذف'};
+const CH_LBL={customer_name:'اسم العميلة',customer_phone:'الموبايل',address:'العنوان',status:'الحالة',delivery:'الاستلام',delivery_fee:'الشحن',paid_egp:'المدفوع',notes:'ملاحظات',link:'لينك المنتج',bag_id:'الباج',description:'وصف القطعة',size:'المقاس',qty:'العدد',price_egp:'السعر',cost_egp:'التكلفة',amount:'المبلغ',method:'الطريقة',note:'ملاحظة',name:'الاسم',confirm_date:'تاريخ التأكيد',supplier_total:'إجمالي السيلر',seller_id:'السيلر',value_override:'قيمة مخصصة',phone:'الموبايل',kind:'النوع',entry_date:'التاريخ',amount_egp:'المبلغ',items:'القطع',item_key:'القطعة',seller_price:'سعر السيلر',label:'الاسم',trader_id:'التاجر',order_id:'الأوردر',entered_by:'سجّله'};
+const CH_MONEY=/price|amount|fee|total|paid|cost/;
+const fmtDT=iso=>{try{return new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}).format(new Date(iso));}catch(e){return String(iso||'');}};
+function chWho(){try{return {actor_email:(me&&me.email)||'',actor_name:(me&&me.name)||''};}catch(e){return {actor_email:'',actor_name:''};}}
+function chLabel(t,r){r=r||{};try{
+  if(t==='ss_orders')return 'أوردر #'+(r.id||'');
+  if(t==='ss_order_items')return 'قطعة «'+String(r.description||'').slice(0,30)+'» — أوردر #'+(r.order_id||'');
+  if(t==='ss_payments')return 'دفعة '+money(+r.amount||0)+' — أوردر #'+(r.order_id||'');
+  if(t==='ss_bags')return 'باج «'+(r.name||'')+'»';
+  if(t==='ss_bag_prices')return 'سعر «'+(r.label||r.item_key||'')+'» في باج #'+(r.bag_id||'');
+  if(t==='ss_sellers')return 'سيلر «'+(r.name||'')+'»';
+  if(t==='supplier_ledger')return (r.kind==='paid'?'دفعة للسيلر ':'مستحق للسيلر ')+money(+r.amount_egp||0);
+  if(t==='ss_traders')return 'تاجر «'+(r.name||'')+'»';
+  if(t==='ss_trader_ledger')return (r.kind==='sale'?'فاتورة تاجر ':'دفعة من تاجر ')+money(+r.amount_egp||0);
+}catch(e){}return CH_ENT[t]||t;}
+function chVal(k,v){
+  if(v===null||v===undefined||v==='')return '—';
+  if(Array.isArray(v))return v.length?v.map(x=>x&&x.desc?(x.desc+' '+(x.qty||1)+'×'+(x.price??'')):String(x)).join('، '):'—';
+  if(typeof v==='object')return JSON.stringify(v);
+  if(typeof v==='number')return CH_MONEY.test(k)?money(v):String(v);
+  if(/^\d{4}-\d{2}-\d{2}T/.test(v))return fmtDT(v);
+  return String(v).slice(0,60);
+}
+function chDiff(t,b,a){
+  const out=[];
+  for(const k of Object.keys(CH_LBL)){
+    const vb=b?b[k]:undefined, va=a?a[k]:undefined;
+    if(!b){ if(va!==undefined&&va!==null&&va!=='')out.push([k,null,va]); }
+    else if(!a){ if(vb!==undefined&&vb!==null&&vb!=='')out.push([k,vb,null]); }
+    else if(String(vb??'')!==String(va??''))out.push([k,vb,va]);
+  }
+  return out;
+}
+const chFrom=sb.from.bind(sb);
+async function chBefore(t,f){try{let q2=chFrom(t).select('*');for(const [m,k,v] of f){q2=(m==='in')?q2.in(k,v):q2.eq(k,v);}const r=await q2;return (r&&r.data)||[];}catch(e){return[];}}
+function chWrite(row){try{chFrom('ss_changelog').insert(Object.assign({at:new Date().toISOString()},chWho(),row)).then(()=>{},()=>{});}catch(e){}}
+sb.from=function(t){
+  const q2=chFrom(t);
+  if(!CH_ENT[t]||!q2||typeof q2.then!=='function')return q2;
+  const st={op:null,pay:null,f:[]};
+  ['insert','update','upsert','delete','eq','in'].forEach(m=>{
+    const orig=q2[m]; if(typeof orig!=='function')return;
+    q2[m]=function(){const a=[].slice.call(arguments);
+      if(m==='insert'||m==='update'||m==='upsert'){st.op=(m==='upsert')?'insert':m;st.pay=a[0];}
+      else if(m==='delete'){st.op='delete';}
+      else st.f.push([m,a[0],a[1]]);
+      const r=orig.apply(q2,a); return (r===q2)?q2:r;};
+  });
+  const ot=q2.then.bind(q2);
+  q2.then=function(onF,onR){
+    const p=(async()=>{
+      let before=[];
+      if(st.op==='update'||st.op==='delete')before=await chBefore(t,st.f);
+      const res=await ot(function(x){return x;});
+      try{
+        if(st.op&&res&&!res.error){
+          const rows=(res.data&&Array.isArray(res.data))?res.data:(res.data?[res.data]:[]);
+          if(st.op==='insert'){
+            const src=rows.length?rows:[].concat(st.pay||[]);
+            src.forEach(function(r){chWrite({action:'insert',entity:t,entity_id:String((r&&r.id)||''),label:chLabel(t,r||st.pay||{}),before:null,after:r||st.pay||null});});
+          }else if(before.length){
+            before.forEach(function(b){
+              let a=null;
+              if(st.op!=='delete'){a=rows.filter(function(x){return x&&String(x.id)===String(b.id);})[0]||Object.assign({},b,st.pay||{});}
+              chWrite({action:st.op,entity:t,entity_id:String(b.id),label:chLabel(t,b),before:b,after:a});
+            });
+          }else if(st.pay){
+            chWrite({action:st.op,entity:t,entity_id:'',label:CH_ENT[t]||t,before:null,after:st.pay});
+          }
+        }
+      }catch(e){}
+      return res;
+    })();
+    return onF?p.then(onF,onR):p;
+  };
+  return q2;
+};
+let CHROWS=null,CHFILTER='all';
+function chCard(r){
+  const act=CH_ACT[r.action]||r.action;
+  const col=r.action==='delete'?'var(--red)':(r.action==='insert'?'var(--green)':'var(--accent)');
+  let diffs=chDiff(r.entity,r.before,r.after);
+  if(r.action==='insert')diffs=diffs.slice(0,5);
+  const lines=diffs.slice(0,7).map(function(d){
+    const k=d[0],b=d[1],a=d[2];
+    const tail=(b!=null&&a!=null)?' → '+esc(chVal(k,a)):(a==null?'':' '+esc(chVal(k,a)));
+    return '<div class="muted" style="font-size:13px">'+esc(CH_LBL[k]||k)+': '+(b==null?'':esc(chVal(k,b)))+tail+'</div>';
+  }).join('');
+  return '<div class="card" style="padding:10px 12px">'
+    +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+    +'<span style="background:'+col+';color:#fff;border-radius:8px;padding:2px 8px;font-size:12px">'+esc(act)+'</span>'
+    +'<b style="flex:1;font-size:14px">'+esc(r.label||CH_ENT[r.entity]||r.entity)+'</b></div>'
+    +'<div class="muted" style="font-size:12px;margin-top:4px">'+esc(r.actor_name||r.actor_email||'—')+' · '+esc(fmtDT(r.at))+'</div>'
+    +(lines?'<div style="margin-top:6px">'+lines+'</div>':'')+'</div>';
+}
+async function changelogScreen(){
+  shell('سجل التغييرات','مين عدّل ومين حذف وامتى','<div class="center" style="padding:40px"><span class="spin"></span></div>','home');
+  let rows=[];
+  try{const r=await sb.from('ss_changelog').select('*').order('at',{ascending:false}).limit(300);rows=(r&&r.data)||[];}catch(e){}
+  CHROWS=rows;
+  const groups={orders:['ss_orders','ss_order_items','ss_payments'],bags:['ss_bags','ss_bag_prices','supplier_ledger','ss_sellers'],traders:['ss_traders','ss_trader_ledger']};
+  const chips=[['all','الكل'],['orders','الأوردرات'],['bags','الباجات والسيلرز'],['traders','التجار']];
+  const draw=function(){
+    const f=CHFILTER;
+    const shown=(f==='all')?rows:rows.filter(function(r){return (groups[f]||[]).indexOf(r.entity)>=0;});
+    let out='<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">';
+    chips.forEach(function(c){out+='<button class="chip'+(f===c[0]?' on':'')+'" data-chf="'+c[0]+'"'+(f===c[0]?' style="background:var(--accent);color:#fff;border-color:var(--accent)"':'')+'>'+c[1]+'</button>';});
+    out+='</div>';
+    if(!shown.length){out+='<div class="card"><div class="muted">مفيش حاجة مسجّلة هنا لسه. أي تعديل أو حذف بعد كده هيتسجل لوحده.</div></div>';}
+    else{let last='';shown.forEach(function(r){const d=cairoDay(new Date(r.at));if(d!==last){last=d;out+='<div class="mb mt"><b>'+esc(fmtD(r.at))+'</b></div>';}out+=chCard(r);});}
+    const body=document.getElementById('chBody');
+    if(body){body.innerHTML=out;
+      body.querySelectorAll('[data-chf]').forEach(function(x){x.onclick=function(){CHFILTER=x.dataset.chf;draw();};});}
+  };
+  shell('سجل التغييرات','مين عدّل ومين حذف وامتى','<div id="chBody"></div>','home');
+  draw();
+}
 const STATUSES=['جديد','اتطلب من شي إن','وصل','اتسلم'];
 const BAGST=['مفتوح','اتأكد','وصل'];
 const BAGSTC={'مفتوح':'st-جديد','اتأكد':'st-وصل','وصل':'st-اتسلم'};
@@ -2375,6 +2496,7 @@ async function homeScreen(){
         <a class="btn ghost sm" href="#/notes" style="text-decoration:none;flex:1;min-width:44%;position:relative">📝 الملاحظات${notesDue.length?`<span style="background:var(--red);color:#fff;border-radius:99px;padding:1px 7px;font-size:11px;font-weight:800">${notesDue.length}</span>`:''}</a>
         <a class="btn ghost sm" href="#/search" style="text-decoration:none;flex:1;min-width:44%">🔍 بحث سريع</a>
         <a class="btn ghost sm" href="#/dues" style="text-decoration:none;flex:1;min-width:44%">🧾 المتأخرات</a>
+        <a class="btn ghost sm" href="#/log" style="text-decoration:none;flex:1;min-width:44%">📜 سجل التغييرات</a>
       </div>
     </div>`;
 }
@@ -2723,6 +2845,7 @@ async function route(){
   if(trS)return traderStatementScreen(+trS[1]);
   const tr=h.match(/^#\/traders(?:\/(\d+))?$/);
   if(tr){if(!tr[1])return tradersScreen();await traderDetail(+tr[1]);await mountNotesForRoute();return;}
+  if(h==='#/log')return changelogScreen();
   if(h==='#/accounts')return accountsScreen();
   if(h==='#/summary')return summaryScreen();
   if(h==='#/dues')return duesScreen();
