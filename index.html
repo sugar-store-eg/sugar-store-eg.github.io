@@ -123,14 +123,43 @@ body {
 
 /* ==== reviews ==== */
 [hidden] { display: none !important; }
-.sugar-reviews { display: flex; flex-direction: column; gap: 12px; }
-.sugar-rate-sum {
-  display: flex; align-items: center; gap: 12px;
-  padding: 12px; border: 1px solid var(--hairline); border-radius: 16px; background: var(--card);
+.sugar-reviews { display: flex; flex-direction: column; gap: 10px; }
+.sugar-rv-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 12px; border: 1px solid var(--hairline); border-radius: 16px; background: var(--card);
 }
-.sugar-rate-big { font-size: 30px; font-weight: 700; line-height: 1; color: var(--ink); }
-.sugar-stars { color: #c2708a; letter-spacing: 1px; font-size: 15px; }
-.sugar-stars .off { color: #e3d8cb; }
+.sugar-rv-stars { display: inline-flex; gap: 1px; color: #c2708a; line-height: 0; }
+.sugar-rv-avg { font-weight: 700; font-size: 17px; color: var(--ink); }
+.sugar-rv-count { color: var(--ink2); font-size: 13px; }
+.sugar-outline {
+  appearance: none; background: transparent; color: #b25a74;
+  border: 1.5px solid #dca2b3; border-radius: 999px;
+  padding: 8px 14px; font-size: 14px; font-weight: 700; font-family: inherit;
+  min-height: 40px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.sugar-outline:active { background: #f9eef1; }
+.sugar-rv-head .sugar-outline { margin-inline-start: auto; }
+.sugar-outline-wide { width: 100%; min-height: 46px; font-size: 15px; }
+.sugar-slider {
+  display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 2px 0 2px;
+}
+.sugar-slider::-webkit-scrollbar { display: none; }
+.sugar-review {
+  flex: 0 0 88%; scroll-snap-align: start;
+  padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 16px; background: var(--card);
+}
+.sugar-rv-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.sugar-rv-name { font-weight: 700; font-size: 13px; color: var(--ink); }
+.sugar-rv-date { color: var(--ink2); font-size: 11px; }
+.sugar-rv-meta .sugar-rv-stars { margin-inline-start: auto; }
+.sugar-rv-body { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink); word-break: break-word; }
+.sugar-rv-body.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sugar-more-link {
+  appearance: none; border: 0; background: none; padding: 3px 0 0; margin: 0;
+  color: #b25a74; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+}
 .sugar-form {
   display: flex; flex-direction: column; gap: 10px;
   padding: 14px; border: 1px solid var(--hairline); border-radius: 16px; background: var(--card);
@@ -144,32 +173,17 @@ body {
 .sugar-input:focus, .sugar-textarea:focus { outline: 2px solid #e3c3cc; outline-offset: 1px; }
 .sugar-star-pick { display: flex; gap: 6px; direction: ltr; }
 .sugar-star-pick button {
-  flex: 1; height: 46px; font-size: 24px; line-height: 1; font-family: inherit;
+  flex: 1; height: 46px; display: flex; align-items: center; justify-content: center;
   background: var(--page); border: 1px solid var(--hairline); border-radius: 12px;
-  color: #d9cfc2; cursor: pointer;
+  color: #d9cfc2; cursor: pointer; padding: 0;
 }
-.sugar-star-pick button.on { color: #fff; background: #c2708a; border-color: #c2708a; }
-.sugar-submit {
-  appearance: none; border: 0; background: #c2708a; color: #fff; border-radius: 999px;
-  padding: 12px; font-size: 16px; font-weight: 700; font-family: inherit; cursor: pointer; min-height: 48px;
-}
-.sugar-submit[disabled] { opacity: .6; }
-.sugar-wide { width: 100%; }
-.sugar-rev-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.sugar-rev-actions > * { flex: 1 1 auto; min-height: 44px; }
-.sugar-rev-actions .sugar-submit { padding: 10px 14px; font-size: 15px; }
-.sugar-review-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.sugar-btn.sugar-wide { padding: 12px; font-size: 15px; }
+.sugar-star-pick button.on { color: #c2708a; border-color: #dca2b3; background: #f9eef1; }
+.sugar-star-pick svg { width: 24px; height: 24px; }
 .sugar-msg { font-size: 14px; padding: 10px 12px; border-radius: 12px; line-height: 1.5; }
 .sugar-msg.ok { background: #edf6f0; color: #2f6b45; }
 .sugar-msg.err { background: #fdeceb; color: #a33a32; }
-.sugar-review { padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 16px; background: var(--card); }
-.sugar-review-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
-.sugar-review-name { font-weight: 700; flex: 1; min-width: 0; }
-.sugar-review-date { color: var(--ink2); font-size: 12px; }
-.sugar-review-body { font-size: 14px; color: var(--ink); margin: 0; white-space: pre-wrap; word-break: break-word; }
 .sugar-count { color: var(--ink2); font-size: 13px; }
-.sugar-empty { color: var(--ink2); font-size: 14px; text-align: center; padding: 8px 0; margin: 0; }
+.sugar-empty { color: var(--ink2); font-size: 14px; text-align: center; padding: 6px 0; margin: 0; }
 </style>
 </head>
 <body>
@@ -186,21 +200,14 @@ body {
   <div class="sugar-group" id="reviews" style="margin-bottom:20px">
     <p class="sugar-group-label" style="margin-bottom:8px">آراء العملاء</p>
     <div class="sugar-reviews">
-      <div class="sugar-rate-sum" id="rateSum" hidden>
-        <span class="sugar-rate-big" id="rateAvg">0</span>
-        <span class="sugar-card-text">
-          <span class="sugar-stars" id="rateStars">★★★★★</span>
-          <span class="sugar-count" id="rateCount">0 تقييم</span>
-        </span>
+      <div class="sugar-rv-head">
+        <span class="sugar-rv-stars" id="rateStars"></span>
+        <span class="sugar-rv-avg" id="rateAvg" hidden>0</span>
+        <span class="sugar-rv-count" id="rateCount">لسه مفيش تقييمات</span>
+        <button class="sugar-outline" id="rvOpen" type="button">اكتبي تقييمك</button>
       </div>
 
-      <div class="sugar-reviews" id="rvList"></div>
-      <p class="sugar-empty" id="rvEmpty" hidden>لسه مفيش تقييمات. كوني أول واحدة تقوليلنا رأيها 💗</p>
-      <div class="sugar-rev-actions">
-        <button class="sugar-btn" id="rvMore" type="button" hidden>شوفي كل التقييمات</button>
-        <button class="sugar-submit" id="rvOpen" type="button">⭐ اكتبي تقييمك</button>
-      </div>
-
+      <div class="sugar-slider" id="rvList"></div>
 
       <div class="sugar-form" id="rvForm" hidden>
         <p class="sugar-count" style="margin:0">اكتبي اسمك، اختاري النجوم، وكلمة قصيرة عن تعاملك مع شوجر ستور.</p>
@@ -210,27 +217,19 @@ body {
         </div>
         <div>
           <label>تقييمك</label>
-          <div class="sugar-star-pick" id="rvStars" role="group" aria-label="التقييم بالنجوم">
-            <button type="button" data-s="1" aria-label="نجمة واحدة">★</button>
-            <button type="button" data-s="2" aria-label="نجمتين">★</button>
-            <button type="button" data-s="3" aria-label="3 نجوم">★</button>
-            <button type="button" data-s="4" aria-label="4 نجوم">★</button>
-            <button type="button" data-s="5" aria-label="5 نجوم">★</button>
-          </div>
+          <div class="sugar-star-pick" id="rvStars" role="group" aria-label="التقييم بالنجوم"></div>
         </div>
         <div>
           <label for="rvBody">كلمتك</label>
           <textarea class="sugar-textarea" id="rvBody" maxlength="300" placeholder="التعامل كان حلو والسعر مناسب..."></textarea>
           <div class="sugar-count" id="rvCount">٣٠٠ حرف متاح</div>
         </div>
-        <button class="sugar-submit" id="rvSend" type="button">ابعت التقييم</button>
-        <div class="sugar-msg ok" id="rvOk" hidden>شكراً ليكي 💗 تقييمك وصل، وهينزل على الصفحة بعد المراجعة.</div>
+        <button class="sugar-outline sugar-outline-wide" id="rvSend" type="button">ابعت التقييم</button>
+        <div class="sugar-msg ok" id="rvOk" hidden>شكراً ليكي، تقييمك وصل وهينزل على الصفحة بعد المراجعة.</div>
         <div class="sugar-msg err" id="rvErr" hidden></div>
       </div>
     </div>
   </div>
-
-
 
   <div class="sugar-group">
     <p class="sugar-group-label">جروبات الواتساب</p>
@@ -398,15 +397,40 @@ body {
   var API = 'https://yomiwucdhbnkktafijpo.supabase.co/rest/v1/ss_reviews';
   var KEY = 'sb_publishable_k7Z5ugAwF0YVybO9xYjkTQ_JnlfWLf2';
   var HEAD = { apikey: KEY, Authorization: 'Bearer ' + KEY };
+
   var pick = document.getElementById('rvStars');
   if (!pick) return;
-  var btns = pick.querySelectorAll('button');
-  var stars = 0, busy = false;
-  var logKey = 'ss_reviews_log', devKey = 'ss_rev_dev';
 
+  var STAR_PATH = 'M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L12 17.3 6.2 20.4l1.1-6.4L2.6 9.4l6.5-.9z';
+  function starSvg(size, on) {
+    var fill = on ? 'currentColor' : 'none';
+    var stroke = on ? 'none' : 'currentColor';
+    return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true">' +
+      '<path d="' + STAR_PATH + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  }
+  function starsHtml(n, size) {
+    var h = '';
+    for (var i = 1; i <= 5; i++) h += starSvg(size || 14, i <= n);
+    return h;
+  }
+  var CHEV_UP = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  // star picker (5 svg stars)
+  var stars = 0, busy = false;
+  for (var i = 1; i <= 5; i++) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('data-s', String(i));
+    btn.setAttribute('aria-label', i + ' من 5');
+    btn.innerHTML = starSvg(24, false);
+    pick.appendChild(btn);
+  }
+  var btns = pick.querySelectorAll('button');
   function paint() {
     for (var i = 0; i < btns.length; i++) {
-      btns[i].className = (+btns[i].getAttribute('data-s') <= stars) ? 'on' : '';
+      var on = (+btns[i].getAttribute('data-s') <= stars);
+      btns[i].className = on ? 'on' : '';
+      btns[i].innerHTML = starSvg(24, on);
     }
   }
   for (var i = 0; i < btns.length; i++) {
@@ -415,6 +439,7 @@ body {
       paint();
     });
   }
+  paint();
 
   var bodyEl = document.getElementById('rvBody');
   var cntEl = document.getElementById('rvCount');
@@ -422,11 +447,6 @@ body {
     cntEl.textContent = (300 - bodyEl.value.length) + ' حرف متاح';
   });
 
-  function starsHtml(n) {
-    var h = '';
-    for (var i = 1; i <= 5; i++) h += '<span' + (i <= n ? '' : ' class="off"') + '>\u2605</span>';
-    return h;
-  }
   function fmtDate(iso) {
     try {
       return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' }).format(new Date(iso));
@@ -441,61 +461,62 @@ body {
   function render(rows) {
     var list = document.getElementById('rvList');
     list.innerHTML = '';
-    var empty = document.getElementById('rvEmpty');
-    var sum = document.getElementById('rateSum');
+    var avgEl = document.getElementById('rateAvg');
+    var countEl = document.getElementById('rateCount');
+    var starsEl = document.getElementById('rateStars');
     if (!rows || !rows.length) {
-      empty.hidden = false;
-      sum.hidden = true;
+      avgEl.hidden = true;
+      starsEl.innerHTML = '';
+      countEl.textContent = 'لسه مفيش تقييمات';
       return;
     }
-    empty.hidden = true;
-    sum.hidden = false;
     var total = 0;
     rows.forEach(function (r) { total += (+r.stars || 0); });
     var avg = total / rows.length;
-    document.getElementById('rateAvg').textContent = avg.toFixed(1);
-    document.getElementById('rateStars').innerHTML = starsHtml(Math.round(avg));
-    document.getElementById('rateCount').textContent = rows.length + ' تقييم';
-    var LIMIT = 1;
-    rows.forEach(function (r, idx) {
+    avgEl.hidden = false;
+    avgEl.textContent = avg.toFixed(1);
+    starsEl.innerHTML = starsHtml(Math.round(avg), 15);
+    countEl.textContent = rows.length + ' تقييم';
+
+    rows.forEach(function (r) {
       var card = document.createElement('div');
       card.className = 'sugar-review';
-      if (idx >= LIMIT) card.style.display = 'none';
-      var top = document.createElement('div');
-      top.className = 'sugar-review-top';
+
+      var meta = document.createElement('div');
+      meta.className = 'sugar-rv-meta';
       var nm = document.createElement('span');
-      nm.className = 'sugar-review-name';
+      nm.className = 'sugar-rv-name';
       nm.textContent = r.name || 'عميلة';
-      var st = document.createElement('span');
-      st.className = 'sugar-stars';
-      st.innerHTML = starsHtml(+r.stars || 0);
       var dt = document.createElement('span');
-      dt.className = 'sugar-review-date';
+      dt.className = 'sugar-rv-date';
       dt.textContent = fmtDate(r.created_at);
-      top.appendChild(nm);
-      top.appendChild(st);
-      top.appendChild(dt);
-      var b = document.createElement('p');
-      b.className = 'sugar-review-body';
-      b.textContent = r.body || '';
-      card.appendChild(top);
-      card.appendChild(b);
+      var st = document.createElement('span');
+      st.className = 'sugar-rv-stars';
+      st.innerHTML = starsHtml(+r.stars || 0, 12);
+      meta.appendChild(nm);
+      meta.appendChild(dt);
+      meta.appendChild(st);
+
+      var txt = document.createElement('p');
+      txt.className = 'sugar-rv-body clamp';
+      txt.textContent = r.body || '';
+
+      card.appendChild(meta);
+      card.appendChild(txt);
       list.appendChild(card);
-    });
-    var more = document.getElementById('rvMore');
-    if (more) {
-      if (rows.length > LIMIT) {
-        more.hidden = false;
-        more.textContent = 'شوفي كل التقييمات (' + rows.length + ')';
-        more.onclick = function () {
-          var cards = list.querySelectorAll('.sugar-review');
-          for (var i = 0; i < cards.length; i++) cards[i].style.display = '';
-          more.hidden = true;
-        };
-      } else {
-        more.hidden = true;
+
+      if (txt.scrollHeight > txt.clientHeight + 2) {
+        var more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'sugar-more-link';
+        more.textContent = 'اقرأي المزيد';
+        more.addEventListener('click', function () {
+          var open = txt.classList.toggle('clamp');
+          more.textContent = open ? 'اقرأي المزيد' : 'اقرأي أقل';
+        });
+        card.appendChild(more);
       }
-    }
+    });
   }
 
   function load() {
@@ -519,7 +540,7 @@ body {
     if (phone.test(name) || phone.test(body)) return fail('من فضلك اكتبي من غير أرقام موبايل أو أرقام حسابات.');
 
     var now = Date.now(), hist = [];
-    try { hist = JSON.parse(localStorage.getItem(logKey) || '[]'); } catch (e) { hist = []; }
+    try { hist = JSON.parse(localStorage.getItem('ss_reviews_log') || '[]'); } catch (e) { hist = []; }
     if (!Array.isArray(hist)) hist = [];
     hist = hist.filter(function (t) { return now - t < 864e5; });
     if (hist.length >= 3) return fail('وصلتِ للحد الأقصى (٣ تقييمات في اليوم). جربي تاني بكرة.');
@@ -527,10 +548,10 @@ body {
 
     var dev = '';
     try {
-      dev = localStorage.getItem(devKey) || '';
+      dev = localStorage.getItem('ss_rev_dev') || '';
       if (!dev) {
         dev = Math.random().toString(36).slice(2, 10) + now.toString(36);
-        localStorage.setItem(devKey, dev);
+        localStorage.setItem('ss_rev_dev', dev);
       }
     } catch (e) { dev = ''; }
 
@@ -544,7 +565,7 @@ body {
     }).then(function (r) {
       if (r.status === 201 || r.status === 200) {
         hist.push(now);
-        try { localStorage.setItem(logKey, JSON.stringify(hist)); } catch (e) {}
+        try { localStorage.setItem('ss_reviews_log', JSON.stringify(hist)); } catch (e) {}
         document.getElementById('rvOk').hidden = false;
         document.getElementById('rvName').value = '';
         document.getElementById('rvBody').value = '';
@@ -568,7 +589,7 @@ body {
   openBtn.addEventListener('click', function () {
     var opening = formEl.hidden;
     formEl.hidden = !opening;
-    openBtn.textContent = opening ? '✕ إغلاق' : '⭐ اكتبي تقييمك';
+    openBtn.innerHTML = opening ? (CHEV_UP + ' إغلاق') : 'اكتبي تقييمك';
     if (opening) {
       setTimeout(function () { formEl.scrollIntoView({ block: 'nearest' }); }, 60);
     }
