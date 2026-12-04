@@ -146,14 +146,18 @@ body {
   -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 2px 0 2px;
 }
 .sugar-slider::-webkit-scrollbar { display: none; }
+.sugar-dots { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 10px 0 0; min-height: 6px; }
+.sugar-dots i { display: block; width: 6px; height: 6px; border-radius: 3px; background: #ded1c4; transition: width .18s, background .18s; }
+.sugar-dots i.on { width: 16px; background: #c2708a; }
+.sugar-dots .sugar-dots-n { font-size: 12px; font-weight: 700; color: var(--ink2); }
 .sugar-review {
-  flex: 0 0 calc(100% - 22px); scroll-snap-align: start;
+  flex: 0 0 calc(100% - 90px); scroll-snap-align: start;
   padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 16px; background: var(--card);
 }
 .sugar-rv-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
 .sugar-rv-name { font-weight: 700; font-size: 13px; color: var(--ink); }
 .sugar-rv-date { color: var(--ink2); font-size: 11px; }
-.sugar-rv-meta .sugar-rv-stars { margin-inline-start: auto; }
+.sugar-rv-meta .sugar-rv-stars { flex: 0 0 64px; justify-content: flex-start; }
 .sugar-rv-body { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink); word-break: break-word; }
 .sugar-rv-body.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sugar-more-link {
@@ -208,6 +212,7 @@ body {
       </div>
 
       <div class="sugar-slider" id="rvList"></div>
+      <div class="sugar-dots" id="rvDots"></div>
 
       <div class="sugar-form" id="rvForm" hidden>
         <p class="sugar-count" style="margin:0">اكتبي اسمك، اختاري النجوم، وكلمة قصيرة عن تعاملك مع شوجر ستور.</p>
@@ -468,6 +473,7 @@ body {
       avgEl.hidden = true;
       starsEl.innerHTML = '';
       countEl.textContent = 'لسه مفيش تقييمات';
+      document.getElementById('rvDots').innerHTML = '';
       return;
     }
     var total = 0;
@@ -493,9 +499,9 @@ body {
       var st = document.createElement('span');
       st.className = 'sugar-rv-stars';
       st.innerHTML = starsHtml(+r.stars || 0, 12);
+      meta.appendChild(st);
       meta.appendChild(nm);
       meta.appendChild(dt);
-      meta.appendChild(st);
 
       var txt = document.createElement('p');
       txt.className = 'sugar-rv-body clamp';
@@ -517,7 +523,42 @@ body {
         card.appendChild(more);
       }
     });
+
+    var dotsEl = document.getElementById('rvDots');
+    dotsEl.innerHTML = '';
+    if (rows.length > 1) {
+      if (rows.length <= 12) {
+        for (var di = 0; di < rows.length; di++) dotsEl.appendChild(document.createElement('i'));
+      } else {
+        var dn = document.createElement('span');
+        dn.className = 'sugar-dots-n';
+        dotsEl.appendChild(dn);
+      }
+    }
+    updateDots();
+    setTimeout(updateDots, 120);
   }
+
+  function updateDots() {
+    var el = document.getElementById('rvList'), dotsEl = document.getElementById('rvDots');
+    if (!el || !dotsEl) return;
+    var cards = el.querySelectorAll('.sugar-review');
+    if (!cards.length) return;
+    var step = cards[0].getBoundingClientRect().width + 10;
+    var i = step > 0 ? Math.round(Math.abs(el.scrollLeft) / step) : 0;
+    if (i < 0) i = 0;
+    if (i > cards.length - 1) i = cards.length - 1;
+    var kids = dotsEl.children;
+    if (!kids.length) return;
+    if (kids[0].tagName === 'I') {
+      for (var k = 0; k < kids.length; k++) kids[k].className = (k === i ? 'on' : '');
+    } else {
+      kids[0].textContent = (i + 1) + ' / ' + cards.length;
+    }
+  }
+
+  document.getElementById('rvList').addEventListener('scroll', updateDots, { passive: true });
+  window.addEventListener('resize', updateDots);
 
   function load() {
     fetch(API + '?select=name,stars,body,created_at&status=eq.approved&order=created_at.desc&limit=60', { headers: HEAD })
