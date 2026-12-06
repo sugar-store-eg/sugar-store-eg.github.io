@@ -176,7 +176,7 @@
           let path=null;
           if(picked[i]){
             const blob=await compressPhoto(picked[i]);
-            path='bagitems/'+id+'/'+base+'-'+i+'.jpg';
+            path='ss/bag-'+id+'-'+base+'-'+i+'.jpg';
             await uploadPhoto(path,blob,'image/jpeg');
           }
           cur.push({label:rows[i].label,price:rows[i].price,photo:path});
