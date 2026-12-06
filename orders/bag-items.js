@@ -66,7 +66,6 @@
     const b=(BAGS||[]).find(x=>x.id===+id);
     if(!b)return;
     const items=itemsOf(b);
-    if(!items.length)return;
     const header=wrap.querySelector('.card');
     if(!header)return;
     const urls=await urlMapOf(items);
@@ -85,7 +84,7 @@
       ${banner}
       <div class="mb"><b>🧾 منتجات الباج (${items.length})</b></div>
       <div class="muted" style="font-size:12.5px">إجمالي أسعار المنتجات: <b>${money(totalItems)}</b></div>
-      ${cardHtml(items,urls)}
+      ${items.length?cardHtml(items,urls):'<div class="empty" style="padding:18px 10px"><span class="ic">🧾</span>مفيش منتجات مسجلة في الباج ده لسه</div>'}
       <div class="row noprint" style="margin-top:10px">
         <button class="btn line sm" id="biAdd" style="flex:1">➕ ضيفي منتجات للباج</button>
       </div>
@@ -97,21 +96,21 @@
         <div class="muted" style="font-size:11.5px;margin-top:6px">لو ضفتي صور جديدة بس، سيبي القائمة فاضية واكتبي أسعارهم في نفس السطور.</div>
       </div>
     </div>
-    <div class="card">
+    ${items.length?`<div class="card">
       <div class="mb"><b>💰 حساب الباج</b></div>
       <div class="stats">
         <div class="stat"><b>${money(total)}</b><span>إجمالي الباج</span></div>
         <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>المدفوع للسيلر</span></div>
         <div class="stat"><b style="color:${rem>0?'var(--red)':'var(--green)'}">${money(rem)}</b><span>المتبقي للسيلر</span></div>
       </div>
-    </div>`;
+    </div>`:''}`;
     header.insertAdjacentHTML('afterend',html);
 
     // اخفاء كروت أوردرات العملاء لو الباج مفيهوش أوردرات
     try{
       const orders=await getOrders();
       const hasOrders=(orders||[]).some(o=>+o.bag_id===+id);
-      if(!hasOrders){
+      if(items.length&&!hasOrders){
         wrap.querySelectorAll('.card').forEach(c=>{
           if(c===header)return;
           if(/تحصيل الباج/.test(c.textContent))c.remove();
