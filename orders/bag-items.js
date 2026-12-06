@@ -123,6 +123,21 @@
       }
     }catch(e){}
 
+    // حالة «تم الطلب ولم يتم الاستلام»
+    const seg=document.getElementById('bSeg');
+    if(seg){
+      const ST='تم الطلب ولم يتم الاستلام';
+      const sb2=document.createElement('button');
+      sb2.textContent='⏳ '+ST;
+      if(b.status===ST)sb2.className='on';
+      sb2.onclick=async()=>{
+        const {error}=await sb.from('ss_bags').update({status:ST}).eq('id',+id);
+        if(error){toast('مش عارف أحفظ الحالة');return;}
+        b.status=ST;dqBust();toast('اتسجلت الحالة');bagDetail(+id);
+      };
+      seg.appendChild(sb2);
+    }
+
     // حذف منتج
     wrap.querySelectorAll('[data-bidel]').forEach(btn=>{
       btn.onclick=async()=>{
@@ -204,7 +219,12 @@
       const n=itemsOf(b).length;
       if(!n)return;
       const sp=[...t.querySelectorAll('span')].find(s=>/أوردر/.test(s.textContent));
+      const noOrders=!!sp&&/^\s*0\s*أوردر/.test(sp.textContent);
       if(sp)sp.textContent=n+' منتج';
+      if(noOrders){
+        const prog=t.querySelector('.prog');if(prog)prog.remove();
+        [...t.querySelectorAll('span')].forEach(x=>{if(/متبقي تحصيل|اتحصل بالكامل|زيادة تحصيل/.test(x.textContent))x.remove();});
+      }
     });
   }
 
