@@ -1,0 +1,223 @@
+/* منتجات الباج — صور وأسعار لكل باج
+   بتتخزن في ss_bags.items (JSON): [{label, price, photo}]
+   الصور في storage bucket order-photos تحت bagitems/<bagId>/
+*/
+(function(){
+  if(window.__bagItemsLoaded)return;
+  window.__bagItemsLoaded=1;
+
+  const st=document.createElement('style');
+  st.textContent=`
+  .bitems{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  .bitem{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);display:flex;flex-direction:column}
+  .bitem .bimg{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:var(--soft)}
+  .bitem .bc{padding:7px 9px 9px;display:flex;flex-direction:column;gap:3px}
+  .bitem .bn{font-size:12.5px;font-weight:700;line-height:1.4;min-height:35px}
+  .bitem .bp{font-size:13.5px;font-weight:800;color:var(--pink)}
+  .bitem .bdel{position:absolute;top:6px;left:6px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:50%;width:28px;height:28px;font-size:13px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+  .binote{font-size:12.5px;font-weight:700;color:var(--violet);background:rgba(112,72,232,.09);border:1px solid rgba(112,72,232,.25);border-radius:12px;padding:7px 10px;margin-bottom:8px;text-align:center}
+  `;
+  document.head.appendChild(st);
+
+  const AR='٠١٢٣٤٥٦٧٨٩';
+  function normDigits(s){
+    return String(s==null?'':s)
+      .replace(/[٠-٩]/g,d=>String(AR.indexOf(d)))
+      .replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  }
+  function itemsOf(b){return (b&&Array.isArray(b.items))?b.items:[];}
+  function sumPrice(items){return items.reduce((a,i)=>a+(+i.price||0),0);}
+
+  function parseList(txt){
+    return normDigits(txt).split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
+      const parts=l.split(/[|｜]/);
+      let label='',price='';
+      if(parts.length>=2){label=parts[0].trim();price=parts[1].trim();}
+      else{
+        const m=l.match(/^(.*?)[\s\-–—:]+([\d.,]+)\s*(?:ج\.?م?|جنيه|EGP)?$/i);
+        if(m){label=m[1].trim();price=m[2];}
+        else{label=l;price='';}
+      }
+      return {label:label, price:Number(String(price).replace(/[^\d.]/g,''))||0};
+    }).filter(r=>r.label);
+  }
+
+  async function urlMapOf(items){
+    const map={};
+    const paths=[...new Set(items.map(i=>i.photo).filter(Boolean))];
+    await Promise.all(paths.map(async p=>{
+      try{const u=await signedPhotos([p]);map[p]=u[0]||'';}catch(e){map[p]='';}
+    }));
+    return map;
+  }
+
+  function cardHtml(items,urls){
+    return `<div class="bitems">${items.map((i,idx)=>`
+      <div class="bitem">
+        ${urls[i.photo]?`<a href="${urls[i.photo]}" target="_blank" rel="noopener noreferrer"><img class="bimg" src="${urls[i.photo]}" loading="lazy" alt="${esc(i.label||'')}"></a>`:`<div class="bimg"></div>`}
+        <div class="bc"><span class="bn">${esc(i.label||'منتج')}</span><span class="bp">${money(i.price||0)}</span></div>
+        <button class="bdel noprint" data-bidel="${idx}" title="حذف المنتج">🗑</button>
+      </div>`).join('')}</div>`;
+  }
+
+  async function injectBagDetail(id){
+    const wrap=document.querySelector('.wrap');
+    if(!wrap)return;
+    const b=(BAGS||[]).find(x=>x.id===+id);
+    if(!b)return;
+    const items=itemsOf(b);
+    if(!items.length)return;
+    const header=wrap.querySelector('.card');
+    if(!header)return;
+    const urls=await urlMapOf(items);
+    const totalItems=sumPrice(items);
+
+    let led=[];
+    try{led=(await getSupLedger()).filter(r=>+r.bag_id===+id&&r.kind==='paid');}catch(e){}
+    const paid=led.reduce((a,r)=>a+(+r.amount_egp||0),0);
+    const total=(b.value_override!=null?+b.value_override:(+b.supplier_total||totalItems))||totalItems;
+    const rem=total-paid;
+    const banner=(b.status&&b.status!=='مفتوح'&&b.status!=='اتأكد'&&b.status!=='وصل')
+      ? `<div class="binote">${/استلام/.test(b.status)?'⏳ ':'📌 '}${esc(b.status)}</div>` : '';
+
+    const html=`
+    <div class="card">
+      ${banner}
+      <div class="mb"><b>🧾 منتجات الباج (${items.length})</b></div>
+      <div class="muted" style="font-size:12.5px">إجمالي أسعار المنتجات: <b>${money(totalItems)}</b></div>
+      ${cardHtml(items,urls)}
+      <div class="row noprint" style="margin-top:10px">
+        <button class="btn line sm" id="biAdd" style="flex:1">➕ ضيفي منتجات للباج</button>
+      </div>
+      <div id="biImport" style="display:none;margin-top:10px">
+        <div class="field"><label>صور المنتجات (بالترتيب)</label><input id="biFiles" type="file" accept="image/*" multiple></div>
+        <div class="muted" id="biCount" style="font-size:12px">مفيش صور مختارة</div>
+        <div class="field mt"><label>قائمة المنتجات — كل سطر: الاسم | السعر</label><textarea id="biList" rows="7" placeholder="اسم المنتج | 365"></textarea></div>
+        <div class="row"><button class="btn green sm" id="biSave" style="flex:1">حفظ المنتجات</button></div>
+        <div class="muted" style="font-size:11.5px;margin-top:6px">لو ضفتي صور جديدة بس، سيبي القائمة فاضية واكتبي أسعارهم في نفس السطور.</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="mb"><b>💰 حساب الباج</b></div>
+      <div class="stats">
+        <div class="stat"><b>${money(total)}</b><span>إجمالي الباج</span></div>
+        <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>المدفوع للسيلر</span></div>
+        <div class="stat"><b style="color:${rem>0?'var(--red)':'var(--green)'}">${money(rem)}</b><span>المتبقي للسيلر</span></div>
+      </div>
+    </div>`;
+    header.insertAdjacentHTML('afterend',html);
+
+    // اخفاء كروت أوردرات العملاء لو الباج مفيهوش أوردرات
+    try{
+      const orders=await getOrders();
+      const hasOrders=(orders||[]).some(o=>+o.bag_id===+id);
+      if(!hasOrders){
+        wrap.querySelectorAll('.card').forEach(c=>{
+          if(c===header)return;
+          if(/تحصيل الباج/.test(c.textContent))c.remove();
+        });
+        wrap.querySelectorAll('.stats').forEach(s=>{
+          if(/إجمالي أوردرات العملاء/.test(s.textContent)){const p=s.parentElement;if(p&&/إجمالي أوردرات العملاء/.test(p.textContent))s.remove();else s.remove();}
+        });
+        wrap.querySelectorAll('.empty').forEach(e=>{if(/مفيش أوردرات في الباج/.test(e.textContent))e.remove();});
+      }
+    }catch(e){}
+
+    // حذف منتج
+    wrap.querySelectorAll('[data-bidel]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const idx=+btn.dataset.bidel;
+        const cur=itemsOf(b).slice();
+        if(!cur[idx])return;
+        if(!confirm('أحذف «'+(cur[idx].label||'المنتج')+'» من الباج؟'))return;
+        cur.splice(idx,1);
+        const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
+        if(error){toast('مش عارف أحذف');return;}
+        b.items=cur;dqBust();toast('اتحذف');
+        bagDetail(+id);
+      };
+    });
+
+    // بانل الإضافة
+    const btnAdd=document.getElementById('biAdd');
+    const panel=document.getElementById('biImport');
+    if(btnAdd&&panel)btnAdd.onclick=()=>{panel.style.display=panel.style.display==='none'?'block':'none';};
+    let picked=[];
+    const fileEl=document.getElementById('biFiles');
+    const cntEl=document.getElementById('biCount');
+    if(fileEl)fileEl.addEventListener('change',e=>{
+      picked=picked.concat([...(e.target.files||[])]);
+      if(cntEl)cntEl.textContent=picked.length?picked.length+' صورة مختارة':'مفيش صور مختارة';
+    });
+    const saveBtn=document.getElementById('biSave');
+    if(saveBtn)saveBtn.onclick=async()=>{
+      const rows=parseList(document.getElementById('biList').value);
+      if(!rows.length){toast('اكتبي المنتجات الأول');return;}
+      if(picked.length&&picked.length!==rows.length){toast('عدد الصور ('+picked.length+') مش زي عدد السطور ('+rows.length+')');return;}
+      saveBtn.disabled=true;const old=saveBtn.textContent;saveBtn.textContent='بتحفظ...';
+      try{
+        const cur=itemsOf(b).slice();
+        const base=Date.now();
+        for(let i=0;i<rows.length;i++){
+          let path=null;
+          if(picked[i]){
+            const blob=await compressPhoto(picked[i]);
+            path='bagitems/'+id+'/'+base+'-'+i+'.jpg';
+            await uploadPhoto(path,blob,'image/jpeg');
+          }
+          cur.push({label:rows[i].label,price:rows[i].price,photo:path});
+        }
+        const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
+        if(error)throw error;
+        b.items=cur;dqBust();toast('اتحفظ '+rows.length+' منتج');
+        bagDetail(+id);
+      }catch(e){console.warn(e);toast('حصلت مشكلة في الحفظ');saveBtn.disabled=false;saveBtn.textContent=old;}
+    };
+  }
+
+  async function injectSheet(id){
+    const b=(BAGS||[]).find(x=>x.id===+id);
+    if(!b)return;
+    const items=itemsOf(b);
+    if(!items.length)return;
+    const grid=document.querySelector('.photogrid');
+    if(!grid)return;
+    const urls=await urlMapOf(items);
+    grid.insertAdjacentHTML('beforeend',items.map(i=>`
+      <div class="phcard">
+        ${urls[i.photo]?`<img src="${urls[i.photo]}" loading="lazy">`:'<img alt="">'}
+        <div class="phcap"><b>${esc(i.label||'منتج')}</b><br><span>${money(i.price||0)}</span></div>
+      </div>`).join(''));
+    const foot=document.querySelector('.invfoot');
+    if(foot){
+      const m=foot.textContent.match(/(\d+)\s*صورة/);
+      foot.textContent=foot.textContent.replace(/(\d+)\s*صورة/,(m?+m[1]:0)+items.length+' صورة');
+    }
+  }
+
+  async function patchTiles(){
+    document.querySelectorAll('a.bagtile').forEach(t=>{
+      const m=(t.getAttribute('href')||'').match(/#\/bags\/(\d+)/);
+      if(!m)return;
+      const b=(BAGS||[]).find(x=>x.id===+m[1]);
+      if(!b)return;
+      const n=itemsOf(b).length;
+      if(!n)return;
+      const sp=[...t.querySelectorAll('span')].find(s=>/أوردر/.test(s.textContent));
+      if(sp)sp.textContent=n+' منتج';
+    });
+  }
+
+  function wrapFn(name,after){
+    const orig=window[name];
+    if(typeof orig!=='function')return;
+    window[name]=async function(){
+      const r=await orig.apply(this,arguments);
+      try{await after.apply(this,arguments);}catch(e){console.warn('[bagitems]',e);}
+      return r;
+    };
+  }
+  wrapFn('bagDetail',injectBagDetail);
+  wrapFn('photoSheetScreen',injectSheet);
+  wrapFn('bagsScreen',patchTiles);
+})();
