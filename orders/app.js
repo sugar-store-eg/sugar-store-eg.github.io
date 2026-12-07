@@ -1519,7 +1519,20 @@ async function sellersScreen(){
   document.getElementById('sAdd').onclick=async()=>{
     const name=document.getElementById('sName').value.trim();
     if(!name){toast('اكتبي اسم السيلر الأول');return;}
-    await sb.from('ss_sellers').insert({name,phone:document.getElementById('sPhone').value.trim()||null});
+    const addBtn=document.getElementById('sAdd');
+    if(addBtn.dataset.busy==='1')return;
+    addBtn.dataset.busy='1';addBtn.disabled=true;
+    const phone=document.getElementById('sPhone').value.trim()||null;
+    const nk=s=>normAr(s||'').replace(/\s+/g,' ').trim();
+    const dup=(SELLERS||[]).find(x=>nk(x.name)===nk(name)&&(!phone||!x.phone||x.phone===phone));
+    if(dup){
+      if(phone&&!dup.phone){await sb.from('ss_sellers').update({phone}).eq('id',dup.id);dqBust();}
+      addBtn.dataset.busy='';addBtn.disabled=false;
+      toast('السيلر «'+dup.name+'» متسجل قبل كده ✅');sellersScreen();return;
+    }
+    const {error}=await sb.from('ss_sellers').insert({name,phone});
+    addBtn.dataset.busy='';addBtn.disabled=false;
+    if(error){toast('حصلت مشكلة، جربي تاني');return;}
     dqBust();
     toast('السيلر اتسجل ✅');sellersScreen();
   };
