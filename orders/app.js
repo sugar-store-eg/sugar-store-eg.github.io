@@ -1727,7 +1727,7 @@ async function sellerDetail(sid){
       <div class="mb"><b>👜 باجات السيلر ده</b></div>
       ${myBags.map(b=>{const bp=bagPaid(b.id);const pc=bagPricing(b.id,ordersAll,PRICES,bagTotals(b,ordersAll).value);return `<a class="led" href="#/bags/${b.id}/seller" style="text-decoration:none;color:inherit">
         <span style="flex:1">👜 ${esc(b.name)}${pc.over?' <span style="color:var(--red);font-weight:800;font-size:12px">⛔ مشكلة تسعير</span>':''}</span>
-        <span class="muted">مستحق ${money(bagOwed(b,ordersAll,PRICES))} · مدفوع ${money(bp)} · <b style="color:${bagOwed(b,ordersAll,PRICES)-bp>0?'var(--red)':'var(--green)'}">باقي ${money(bagOwed(b,ordersAll,PRICES)-bp)}</b></span>
+        <span class="muted">مستحق ${money(bagOwed(b,ordersAll,PRICES))} · مدفوع ${money(bp)} · <b style="color:${bagOwed(b,ordersAll,PRICES)-bp>0?'var(--red)':'var(--green)'}">باقي ${money(bagOwed(b,ordersAll,PRICES)-bp)}</b></span>${pc.allPriced&&Math.abs(pc.due-bagOwed(b,ordersAll,PRICES))>0.5?`<span style="display:block;font-size:11px;color:#b3261e">⚠ القطع بتحسب ${money(pc.due)}</span>`:''}
       </a>`;}).join('')}
     </div>`:''}
     ${sid?`<div class="card">
@@ -1838,7 +1838,7 @@ async function sellerStatementScreen(sid){
       <div class="cl"><span>السيلر</span><b>${seller?esc(seller.name):'من غير سيلر محدد'}</b></div>
       <table>
         <tr><th>الباج</th><th>التاريخ</th><th>المستحق</th><th>المدفوع</th><th>الباقي</th></tr>
-        ${myBags.map(b=>{const bp=bagPaid(b.id),od=bagOwed(b,ordersAll,PRICES);return `<tr><td>${esc(b.name)}${b.supplier_total==null?' <span style="font-size:11px;color:#8a7a72">(من القطع)</span>':''}</td><td>${b.confirm_date?fmtD(b.confirm_date):'-'}</td><td>${fmt(od)}</td><td>${fmt(bp)}</td><td>${fmt(od-bp)}</td></tr>`;}).join('')||'<tr><td colspan="5">مفيش باجات</td></tr>'}
+        ${myBags.map(b=>{const bp=bagPaid(b.id),od=bagOwed(b,ordersAll,PRICES),pcw=bagPricing(b.id,ordersAll,PRICES,bagTotals(b,ordersAll).value),dv=pcw.allPriced&&Math.abs(pcw.due-od)>0.5;return `<tr><td>${esc(b.name)}${b.supplier_total==null?' <span style="font-size:11px;color:#8a7a72">(من القطع)</span>':''}${dv?`<div style="font-size:11px;color:#b3261e">⚠ المستحق من القطع ${fmt(pcw.due)}</div>`:''}</td><td>${b.confirm_date?fmtD(b.confirm_date):'-'}</td><td>${fmt(od)}</td><td>${fmt(bp)}</td><td>${fmt(od-bp)}</td></tr>`;}).join('')||'<tr><td colspan="5">مفيش باجات</td></tr>'}
         ${manOwed||manPaid?`<tr><td>حركات يدوية</td><td>-</td><td>${fmt(manOwed)}</td><td>${fmt(manPaid)}</td><td>${fmt(manOwed-manPaid)}</td></tr>`:''}
       </table>
       ${(()=>{const pays=mine.filter(r=>r.kind==='paid').sort((a,b2)=>String(a.entry_date||a.created_at).localeCompare(String(b2.entry_date||b2.created_at)));
