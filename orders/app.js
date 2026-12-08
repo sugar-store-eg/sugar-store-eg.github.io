@@ -53,48 +53,51 @@ const chFrom=sb.from.bind(sb);
 async function chBefore(t,f){try{let q2=chFrom(t).select('*');for(const [m,k,v] of f){q2=(m==='in')?q2.in(k,v):q2.eq(k,v);}const r=await q2;return (r&&r.data)||[];}catch(e){return[];}}
 function chWrite(row){try{chFrom('ss_changelog').insert(Object.assign({at:new Date().toISOString()},chWho(),row)).then(()=>{},()=>{});}catch(e){}}
 function chWrap(b,st){
-  if(!b||typeof b.then!=='function'||b.__chw)return b;
+  if(!b||b.__chw)return b;
   b.__chw=1;
-  ['insert','update','upsert','delete','eq','in'].forEach(m=>{
+  const METH=['insert','update','upsert','delete','select','single','maybeSingle','order','limit','range','match','eq','in','is','not','or','filter','csv','count'];
+  METH.forEach(m=>{
     const orig=b[m]; if(typeof orig!=='function')return;
     b[m]=function(){const a=[].slice.call(arguments);
       if(m==='insert'||m==='update'||m==='upsert'){st.op=(m==='upsert')?'insert':m;st.pay=a[0];}
       else if(m==='delete'){st.op='delete';}
-      else st.f.push([m,a[0],a[1]]);
+      else if(m==='eq'||m==='in'||m==='match'||m==='is'){st.f.push([m,a[0],a[1]]);}
       const r=orig.apply(b,a); return (r===b)?b:chWrap(r,st);};
   });
-  const ot=b.then.bind(b);
-  b.then=function(onF,onR){
-    const p=(async()=>{
-      let before=[];
-      if(st.op==='update'||st.op==='delete')before=await chBefore(st.t,st.f);
-      const res=await ot(function(x){return x;});
-      try{
-        if(st.op&&res&&!res.error){
-          const rows=(res.data&&Array.isArray(res.data))?res.data:(res.data?[res.data]:[]);
-          if(st.op==='insert'){
-            const src=rows.length?rows:[].concat(st.pay||[]);
-            src.forEach(function(r){chWrite({action:'insert',entity:st.t,entity_id:String((r&&r.id)||''),label:chLabel(st.t,r||st.pay||{}),before:null,after:r||st.pay||null});});
-          }else if(before.length){
-            before.forEach(function(b2){
-              let a=null;
-              if(st.op!=='delete'){a=rows.filter(function(x){return x&&String(x.id)===String(b2.id);})[0]||Object.assign({},b2,st.pay||{});}
-              chWrite({action:st.op,entity:st.t,entity_id:String(b2.id),label:chLabel(st.t,b2),before:b2,after:a});
-            });
-          }else if(st.pay){
-            chWrite({action:st.op,entity:st.t,entity_id:'',label:CH_ENT[st.t]||st.t,before:null,after:st.pay});
+  if(typeof b.then==='function'){
+    const ot=b.then.bind(b);
+    b.then=function(onF,onR){
+      const p=(async()=>{
+        let before=[];
+        if(st.op==='update'||st.op==='delete')before=await chBefore(st.t,st.f);
+        const res=await ot(function(x){return x;});
+        try{
+          if(st.op&&res&&!res.error){
+            const rows=(res.data&&Array.isArray(res.data))?res.data:(res.data?[res.data]:[]);
+            if(st.op==='insert'){
+              const src=rows.length?rows:[].concat(st.pay||[]);
+              src.forEach(function(r){chWrite({action:'insert',entity:st.t,entity_id:String((r&&r.id)||''),label:chLabel(st.t,r||st.pay||{}),before:null,after:r||st.pay||null});});
+            }else if(before.length){
+              before.forEach(function(b2){
+                let a=null;
+                if(st.op!=='delete'){a=rows.filter(function(x){return x&&String(x.id)===String(b2.id);})[0]||Object.assign({},b2,st.pay||{});}
+                chWrite({action:st.op,entity:st.t,entity_id:String(b2.id),label:chLabel(st.t,b2),before:b2,after:a});
+              });
+            }else if(st.pay){
+              chWrite({action:st.op,entity:st.t,entity_id:'',label:CH_ENT[st.t]||st.t,before:null,after:st.pay});
+            }
           }
-        }
-      }catch(e){}
-      return res;
-    })();
-    return onF?p.then(onF,onR):p;
-  };
+        }catch(e){}
+        return res;
+      })();
+      return onF?p.then(onF,onR):p;
+    };
+  }
   return b;
 }
 sb.from=function(t){
   const q2=chFrom(t);
-  if(!CH_ENT[t]||!q2||typeof q2.then!=='function')return q2;
+  if(!CH_ENT[t]||!q2)return q2;
   return chWrap(q2,{t:t,op:null,pay:null,f:[]});
 };
 let CHROWS=null,CHFILTER='all';
