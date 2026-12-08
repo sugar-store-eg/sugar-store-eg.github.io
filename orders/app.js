@@ -141,6 +141,22 @@ const methodOpts=v=>PAYMETHODS.map(m=>`<option ${m===v?'selected':''}>${m}</opti
 let BAGS=[];
 async function loadBags(){BAGS=await dq('bags',async()=>{const {data}=await sb.from('ss_bags').select('*').order('created_at',{ascending:false});return data||[];});return BAGS;}
 const bagById=id=>BAGS.find(b=>b.id===+id);
+function cairoOffsetMs(ts){
+  const p=new Intl.DateTimeFormat('en-US',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(new Date(ts));
+  const g=k=>+p.find(x=>x.type===k).value;
+  return Date.UTC(g('year'),g('month')-1,g('day'),g('hour')%24,g('minute'),g('second'))-ts;
+}
+function shiftToDate(iso,dateStr){
+  const d=new Date(iso||Date.now());
+  const p=new Intl.DateTimeFormat('en-US',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(d);
+  const g=k=>+p.find(x=>x.type===k).value;
+  const hh=g('hour')%24,mm=g('minute'),ss=g('second');
+  let t=Date.UTC(+dateStr.slice(0,4),+dateStr.slice(5,7)-1,+dateStr.slice(8,10),hh,mm,ss);
+  const base=t;
+  t=base-cairoOffsetMs(base);
+  t=base-cairoOffsetMs(t);
+  return new Date(t).toISOString();
+}
 const itemBagOf=(o,i)=>{const v=(i&&i.bag_id!=null)?+i.bag_id:((o&&o.bag_id!=null)?+o.bag_id:null);return v||null;};
 const inBag=(o,bid)=>{const its=o.ss_order_items||[];if(!its.length)return +o.bag_id===+bid;return its.some(i=>itemBagOf(o,i)===+bid);};
 const orderBagIds=o=>{const out=[];(o.ss_order_items||[]).forEach(i=>{const v=itemBagOf(o,i);if(v&&out.indexOf(v)<0)out.push(v);});if(!out.length&&o.bag_id)out.push(+o.bag_id);return out;};
@@ -1296,12 +1312,12 @@ async function bagDetail(id){
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
       <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
-      <div class="muted">${b.confirm_date?'اتأكد: '+fmtD(b.confirm_date):'لسه ماتأكدش'} · ${list.length} ${list.length===1?'أوردر':'أوردرات'}${b.seller_id&&sellerById(b.seller_id)?' · 💼 '+esc(sellerById(b.seller_id).name):''}</div>
+      <div class="muted">${b.confirm_date?'تاريخ الباج: '+fmtD(b.confirm_date):'لسه ماتحددش تاريخ'} · ${list.length} ${list.length===1?'أوردر':'أوردرات'}${b.seller_id&&sellerById(b.seller_id)?' · 💼 '+esc(sellerById(b.seller_id).name):''}</div>
     </div>
-    <div class="noprint" style="margin:-4px 0 10px;display:flex;gap:8px"><button class="chip" id="bag-edit">✏️ تعديل اسم الباج وتاريخ التأكيد</button><button class="chip" id="bag-del">🗑 حذف الباج</button></div>
+    <div class="noprint" style="margin:-4px 0 10px;display:flex;gap:8px"><button class="chip" id="bag-edit">✏️ تعديل اسم الباج وتاريخه</button><button class="chip" id="bag-del">🗑 حذف الباج</button></div>
     ${BED.head?`<div class="edcard">
       <div class="field"><label>اسم الباج</label><input id="be-n" value="${esc(b.name||'')}"></div>
-      <div class="field"><label>تاريخ التأكيد (اتركيه فاضي لو لسه)</label><input id="be-d" type="date" value="${b.confirm_date?esc(String(b.confirm_date).slice(0,10)):''}"></div>
+      <div class="field"><label>تاريخ الباج (اتركيه فاضي لو لسه)</label><input id="be-d" type="date" value="${b.confirm_date?esc(String(b.confirm_date).slice(0,10)):''}"></div>
       <div class="row"><button class="btn green sm" id="be-save">حفظ</button><button class="btn ghost sm" id="be-x" style="flex:none;width:auto">إلغاء</button></div>
     </div>`:''}
     ${pc.over?`<div class="card" style="border:2px solid var(--red);background:rgba(214,51,108,.07)">
@@ -1400,9 +1416,30 @@ async function bagDetail(id){
     const n=document.getElementById('be-n').value.trim();
     if(!n){toast('اكتبي اسم الباج');return;}
     const d=document.getElementById('be-d').value||null;
+    const oldD=b.confirm_date?String(b.confirm_date).slice(0,10):null;
+    const propagate=!!(d&&d!==oldD);
+    let ords=[],nItems=0;
+    if(propagate){
+      ords=ordersAll.filter(o=>inBag(o,id));
+      nItems=ords.reduce((a,o)=>a+(o.ss_order_items||[]).filter(i=>itemBagOf(o,i)===+id).length,0);
+      if(!confirm('تاريخ الباج هيبقى '+fmtD(d+'T12:00:00')+'.\nهيتغير معاه تاريخ '+ords.length+' أوردر و'+nItems+' قطعة جوه الباج لنفس التاريخ. تمام؟'))return;
+    }
     const {error}=await sb.from('ss_bags').update({name:n,confirm_date:d}).eq('id',id);
     if(error){toast('مش عارف أحفظ: '+error.message);return;}
-    dqBust();BED.head=false;toast('الباج اتعدل ✅');bagDetail(id);
+    if(propagate){
+      let done=0;
+      for(const o of ords){
+        const r=await sb.from('ss_orders').update({created_at:shiftToDate(o.created_at,d)}).eq('id',o.id);
+        if(r.error){toast('اتوقف عند أوردر #'+o.id+': '+r.error.message);break;}
+        for(const i of (o.ss_order_items||[]).filter(i=>itemBagOf(o,i)===+id)){
+          const ri=await sb.from('ss_order_items').update({created_at:shiftToDate(i.created_at,d)}).eq('id',i.id);
+          if(ri.error){toast('اتوقف عند قطعة في أوردر #'+o.id+': '+ri.error.message);break;}
+        }
+        done++;
+      }
+      toast('تاريخ الباج اتغير، ومعاه '+done+' أوردر و'+nItems+' قطعة ✅');
+    } else toast('الباج اتعدل ✅');
+    dqBust();BED.head=false;bagDetail(id);
   });
   document.getElementById('bag-del')?.addEventListener('click',async()=>{
     if(supRows.length){toast('الباج عليه دفعات للسيلر، امسحي الدفعات الأول');return;}
