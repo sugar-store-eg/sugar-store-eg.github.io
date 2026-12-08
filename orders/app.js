@@ -146,8 +146,7 @@ const inBag=(o,bid)=>{const its=o.ss_order_items||[];if(!its.length)return +o.ba
 const orderBagIds=o=>{const out=[];(o.ss_order_items||[]).forEach(i=>{const v=itemBagOf(o,i);if(v&&out.indexOf(v)<0)out.push(v);});if(!out.length&&o.bag_id)out.push(+o.bag_id);return out;};
 function ibagOpts(o,i){
   const cur=(i.bag_id!=null)?+i.bag_id:null;
-  const own=o.bag_id&&bagById(o.bag_id);
-  const inh=own?'زي الأوردر ('+esc(bagById(o.bag_id).name)+')':'زي الأوردر (من غير باج)';
+  const inh='زي الأوردر';
   return '<option value="" '+(cur==null?'selected':'')+'>'+inh+'</option>'+
     BAGS.map(b=>'<option value="'+b.id+'" '+(cur===b.id?'selected':'')+'>'+esc(b.name)+'</option>').join('');
 }
