@@ -141,6 +141,16 @@ const methodOpts=v=>PAYMETHODS.map(m=>`<option ${m===v?'selected':''}>${m}</opti
 let BAGS=[];
 async function loadBags(){BAGS=await dq('bags',async()=>{const {data}=await sb.from('ss_bags').select('*').order('created_at',{ascending:false});return data||[];});return BAGS;}
 const bagById=id=>BAGS.find(b=>b.id===+id);
+const itemBagOf=(o,i)=>{const v=(i&&i.bag_id!=null)?+i.bag_id:((o&&o.bag_id!=null)?+o.bag_id:null);return v||null;};
+const inBag=(o,bid)=>{const its=o.ss_order_items||[];if(!its.length)return +o.bag_id===+bid;return its.some(i=>itemBagOf(o,i)===+bid);};
+const orderBagIds=o=>{const out=[];(o.ss_order_items||[]).forEach(i=>{const v=itemBagOf(o,i);if(v&&out.indexOf(v)<0)out.push(v);});if(!out.length&&o.bag_id)out.push(+o.bag_id);return out;};
+function ibagOpts(o,i){
+  const cur=(i.bag_id!=null)?+i.bag_id:null;
+  const own=o.bag_id&&bagById(o.bag_id);
+  const inh=own?'زي الأوردر ('+esc(bagById(o.bag_id).name)+')':'زي الأوردر (من غير باج)';
+  return '<option value="" '+(cur==null?'selected':'')+'>'+inh+'</option>'+
+    BAGS.map(b=>'<option value="'+b.id+'" '+(cur===b.id?'selected':'')+'>'+esc(b.name)+'</option>').join('');
+}
 let SELLERS=[];
 async function loadSellers(){SELLERS=await dq('sellers',async()=>{const {data}=await sb.from('ss_sellers').select('*').order('name');return data||[];});return SELLERS;}
 const sellerById=id=>SELLERS.find(x=>x.id===+id);
@@ -466,7 +476,7 @@ async function ordersScreen(){
     ${list.length?list.map(o=>{const t=orderTotals(o);return `
       <a class="card ocard ${t.rem>0?'tint-red':'tint-green'}" href="#/order/${o.id}">
         <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
-        <div class="muted">${esc(o.customer_phone||'')} · ${fmtD(o.created_at)}${o.bag_id&&bagById(o.bag_id)?' · 👜 '+esc(bagById(o.bag_id).name):''}</div>
+        <div class="muted">${esc(o.customer_phone||'')} · ${fmtD(o.created_at)}${(()=>{const bs=orderBagIds(o).map(x=>bagById(x)).filter(Boolean);if(!bs.length)return '';return ' · 👜 '+esc(bs[0].name)+(bs.length>1?' +'+(bs.length-1):'');})()}</div>
         <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
       </a>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات هنا</div>'}
     </div>`;
@@ -807,6 +817,7 @@ async function detailScreen(id){
         ${o.customer_phone?`<div>📞 <a href="${esc(telHref(o.customer_phone))}" style="color:var(--pink);font-weight:800">${esc(o.customer_phone)}</a></div>`:''}
         ${o.address?`<div>📍 ${esc(o.address)}</div>`:''}
         <div>${o.delivery==='توصيل'?'🛵 توصيل':'🙋‍♀️ العميل يستلم'}</div>
+        ${(()=>{const ids=orderBagIds(o);if(ids.length<2)return '';return `<div>🧩 مقسّم على ${ids.length} باجات: ${ids.map(x=>esc((bagById(x)||{}).name||'')).filter(Boolean).join(' · ')}</div>`;})()}
         ${oBag?`<div>👜 <a href="#/bags/${oBag.id}" style="color:var(--pink);font-weight:800;text-decoration:none">${esc(oBag.name)}</a>${oBag.confirm_date?' · تأكيد '+fmtD(oBag.confirm_date):''} · ${oBag.status}</div>`:''}
         ${safeUrl(o.link)?`<div style="direction:ltr;text-align:right"><a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener noreferrer" style="color:var(--pink);font-size:13px;word-break:break-all">🔗 لينك شي إن</a></div>`:''}
         ${o.notes?`<div class="muted mt">📝 ${esc(o.notes)}</div>`:''}
@@ -819,6 +830,7 @@ async function detailScreen(id){
         <div class="field" style="margin:0;flex:1"><select id="bagSel"><option value="">من غير باج</option>${BAGS.map(b=>`<option value="${b.id}" ${+o.bag_id===b.id?'selected':''}>${esc(b.name)} (${b.status})</option>`).join('')}</select></div>
         <button class="btn sm" id="bagSave" style="flex:none;width:auto">حفظ</button>
       </div>
+      <div class="muted mt" style="font-size:12px">ده بيحوّل كل قطع الأوردر للباج ده ويلغي أي توزيع فردي. لو عايزة توزيع مختلف، اختاري باج كل قطعة من تحت.</div>
     </div>
     <div class="card noprint">
       <div class="mb"><b>حالة الأوردر</b></div>
@@ -831,7 +843,9 @@ async function detailScreen(id){
       <div class="mb" style="display:flex;align-items:center;gap:8px"><b style="flex:1">القطع</b>${ED.item==='new'?'':`<button class="chip noprint" id="ie-add">➕ قطعة</button>`}</div>
       ${(o.ss_order_items||[]).slice().sort((a,c)=>a.id-c.id).map(i=>ED.item===i.id?itemEditor(i):`
         <div class="itm">
-          <div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span></div>
+          <div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span>
+            ${BAGS.length?`<div class="ibagrow noprint"><span>👜</span><select data-ibag="${i.id}" aria-label="باج القطعة">${ibagOpts(o,i)}</select></div>`:''}
+          </div>
           <div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div>
           <button class="chip noprint" data-iedit="${i.id}">✏️ تعديل</button>
         </div>`).join('')||(ED.item==='new'?'':'<div class="muted">مفيش قطع مسجلة</div>')}
@@ -959,9 +973,23 @@ async function detailScreen(id){
   document.getElementById('bagSave').onclick=async()=>{
     const v=document.getElementById('bagSel').value;
     await sb.from('ss_orders').update({bag_id:+v||null}).eq('id',id);
+    const {error:ie}=await sb.from('ss_order_items').update({bag_id:null}).eq('order_id',id);
+    if(ie){toast('الباج اتحفظ بس القطع محصلش تصفيرها، جربي تاني');return;}
     dqBust();
-    toast('الباج اتحفظ ✅');detailScreen(id);
+    toast('كل قطع الأوردر اتحولت للباج ✅');detailScreen(id);
   };
+  document.querySelectorAll('[data-ibag]').forEach(sel=>{
+    sel.onchange=async()=>{
+      const iid=+sel.dataset.ibag,v=sel.value?+sel.value:null;
+      const before=orderBagIds(o);
+      const {error}=await sb.from('ss_order_items').update({bag_id:v}).eq('id',iid);
+      if(error){toast('مش اتحفظ، جربي تاني');return;}
+      dqBust();
+      const touched=before.concat(orderBagIds(o)).filter((x,ix,a)=>a.indexOf(x)===ix);
+      for(const bid of touched){if(bid)await syncBagSellerTotal(bid);}
+      toast('باج القطعة اتحفظ ✅');detailScreen(id);
+    };
+  });
   document.querySelectorAll('.steps button').forEach(b=>b.onclick=async()=>{
     await sb.from('ss_orders').update({status:b.dataset.s}).eq('id',id);
     dqBust();
@@ -1059,9 +1087,20 @@ async function invoiceScreen(id){
 
 /* ===== bags (الباجات) ===== */
 function bagTotals(b,orders){
-  const bo=(orders||[]).filter(o=>+o.bag_id===+b.id);
-  let auto=0,paid=0;
-  bo.forEach(o=>{const t=orderTotals(o);auto+=t.total;paid+=t.paid;});
+  const bid=+b.id,bo=[];let auto=0,paid=0;
+  (orders||[]).forEach(o=>{
+    const its=o.ss_order_items||[];
+    if(!its.length){if(+o.bag_id===bid){bo.push(o);const t0=orderTotals(o);auto+=t0.total;paid+=t0.paid;}return;}
+    const mine=its.filter(i=>itemBagOf(o,i)===bid);
+    if(!mine.length)return;
+    bo.push(o);
+    const t=orderTotals(o);
+    if(mine.length===its.length){auto+=t.total;paid+=t.paid;return;}
+    const iv=i=>(+i.price_egp||0)*(+i.qty||1);
+    const tot=its.reduce((a,i)=>a+iv(i),0),myv=mine.reduce((a,i)=>a+iv(i),0);
+    auto+=myv+(itemBagOf(o,its[0])===bid?(+o.delivery_fee||0):0);
+    paid+=tot>0?Math.round(t.paid*myv/tot*100)/100:0;
+  });
   const val=b.value_override!=null?+b.value_override:auto;
   const rem=Math.max(0,val-paid), excess=Math.max(0,paid-val);
   const state=excess>0?'over':(val>0&&rem===0?'done':'due');
@@ -1078,7 +1117,8 @@ async function loadBagPrices(){
 const itemKeyOf=it=>((String(it.description||'').trim().toLowerCase().replace(/\s+/g,' '))||'بدون اسم')+'|'+String(it.size||'').trim().toLowerCase();
 function bagProducts(bagId,orders,prices){
   const g={};
-  (orders||[]).filter(o=>+o.bag_id===+bagId).forEach(o=>(o.ss_order_items||[]).forEach(i=>{
+  (orders||[]).forEach(o=>(o.ss_order_items||[]).forEach(i=>{
+    if(itemBagOf(o,i)!==+bagId)return;
     const k=itemKeyOf(i);
     const r=g[k]||(g[k]={key:k,label:String(i.description||'').trim()||'قطعة',size:i.size||'',qty:0,minSale:null,costHint:null});
     const q=+i.qty||1,sp=+i.price_egp||0,cp=+i.cost_egp||0;
@@ -1161,7 +1201,7 @@ async function bagsScreen(){
       </div>`;}).join(''):'<div class="empty"><span class="ic">✅</span>كل الأوردرات اتطلبت — مفيش حاجة مستنية</div>'}
     <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
     ${BAGS.length?`<div class="baggrid">${BAGS.map(b=>{
-      const bo=ordered.filter(o=>+o.bag_id===b.id);
+      const bo=ordered.filter(o=>inBag(o,b.id));
       const btt=bagTotals(b,ordered);
       const sp=(bagSupPaid[b.id]||0), st=+b.supplier_total||0;
       return `<a class="bagtile" href="#/bags/${b.id}">
@@ -1177,7 +1217,7 @@ async function bagsScreen(){
         ${btt.state==='over'?`<span style="font-size:11.5px;color:var(--violet);font-weight:700">⬆️ زيادة تحصيل: ${money(btt.excess)}</span>`:btt.state==='done'?`<span style="font-size:11.5px;color:var(--green)">✅ اتحصل بالكامل</span>`:`<span style="font-size:11.5px;color:var(--red)">متبقي تحصيل: ${money(btt.rem)} (${btt.pct}%)</span>`}
         ${st-sp<0?`<span style="font-size:11.5px;color:var(--green)">💸 دفعت للسيلر: ${money(sp)}</span>`:(st||sp)?`<span style="font-size:11.5px;color:${st-sp>0?'var(--red)':'var(--green)'}">💸 للسيلر: ${money(st-sp)}</span>`:''}
       </a>`;}).join('')}</div>`:'<div class="empty"><span class="ic">👜</span>مفيش باجات لسه — علّمي على أوردرات فوق واعملي أول باج</div>'}
-    ${(()=>{const ub=ordered.filter(o=>!o.bag_id||!bagById(o.bag_id));
+    ${(()=>{const ub=ordered.filter(o=>!orderBagIds(o).length);
       if(!ub.length)return '';
       return `<div class="muted mt mb" style="font-size:12.5px">🛍 اتطلبت من غير باج (${ub.length})</div>`+ub.map(o=>{const t=orderTotals(o);return `
       <a class="card ocard" href="#/order/${o.id}" style="text-decoration:none;color:inherit;display:block">
@@ -1244,11 +1284,12 @@ async function bagDetail(id){
   const [,,ordersAll,supAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getOrders(),getSupLedger(),loadBagPrices()]);
   const b=bagById(id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
-  const list=ordersAll.filter(o=>+o.bag_id===+id).sort((a,c)=>String(a.created_at).localeCompare(String(c.created_at)));
+  const list=ordersAll.filter(o=>inBag(o,id)).sort((a,c)=>String(a.created_at).localeCompare(String(c.created_at)));
   let tTotal=0,tPaid=0,supSuggest=0;
-  list.forEach(o=>{const t=orderTotals(o);tTotal+=t.total;tPaid+=t.paid;supSuggest+=t.cost;});
+  list.forEach(o=>{const t=orderTotals(o);supSuggest+=t.cost;});
   const supRows=supAll.filter(r=>+r.bag_id===+id&&r.kind==='paid').sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
   const btt=bagTotals(b,ordersAll);
+  tTotal=btt.auto;tPaid=btt.paid;
   const pc=bagPricing(id,ordersAll,PRICES,btt.value);
   const supPaid=supRows.reduce((a,r)=>a+(+r.amount_egp||0),0);
   const photoMap={};
@@ -1341,7 +1382,8 @@ async function bagDetail(id){
           <div class="muted">${o.customer_phone?esc(o.customer_phone)+' · ':''}أوردر #${o.id}</div>
         </a>
         ${ph.length?`<div class="photos mt">${ph.map(u=>`<a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a>`).join('')}</div>`:''}
-        <div class="mt">${(o.ss_order_items||[]).map(i=>`<div class="itm"><div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span></div><div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div><button class="chip noprint" data-bitem="${o.id}:${i.id}">✏️ تعديل</button></div>`).join('')}</div>
+        <div class="mt">${(o.ss_order_items||[]).filter(i=>itemBagOf(o,i)===+id).map(i=>`<div class="itm"><div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span></div><div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div><button class="chip noprint" data-bitem="${o.id}:${i.id}">✏️ تعديل</button></div>`).join('')}</div>
+        ${(()=>{const other=(o.ss_order_items||[]).filter(i=>itemBagOf(o,i)!==+id).length;return other?`<div class="muted" style="font-size:11.5px">🧩 باقي ${other} قطعة من الأوردر ده في باج تاني</div>`:'';})()}
         <div class="noprint" style="margin-top:6px"><button class="chip" data-baddi="${o.id}">➕ قطعة في الأوردر ده</button></div>
         <div class="nums mt"><span>الإجمالي <b>${money(t.total)}</b></span><span>العربون <b style="color:var(--green)">${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
         ${o.customer_phone?`<div class="row mt noprint">
@@ -2037,11 +2079,11 @@ async function photoSheetScreen(id){
   const [,,ordersUn]=await Promise.all([loadBags(),loadSellers(),getOrders()]);
   const b=bagById(id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
-  const bo=[...ordersUn].sort((a,c)=>String(a.customer_name||'').localeCompare(String(c.customer_name||''),'ar')).filter(o=>+o.bag_id===+id);
+  const bo=[...ordersUn].sort((a,c)=>String(a.customer_name||'').localeCompare(String(c.customer_name||''),'ar')).filter(o=>inBag(o,id));
   const urlsArr=await Promise.all(bo.map(o=>signedPhotos(o.photos)));
   const cards=[];
   bo.forEach((o,oi)=>{
-    const itemsTxt=(o.ss_order_items||[]).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join('، ');
+    const itemsTxt=(o.ss_order_items||[]).filter(i=>itemBagOf(o,i)===+id).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join('، ');
     urlsArr[oi].forEach((u,i)=>{
       cards.push(`<div class="phcard"><img src="${u}" loading="lazy"><div class="phcap"><b>${esc(o.customer_name)}</b>${i?' ('+(i+1)+')':''}<br><span>${esc(itemsTxt)}</span></div></div>`);
     });
@@ -2213,7 +2255,7 @@ async function sellerBagViewScreen(bagId){
   const pc=bagPricing(bagId,ordersAll,PRICES,btt.value);
   const pays=(ledAll||[]).filter(r=>+r.bag_id===+bagId&&r.kind==='paid').sort((a,c)=>String(a.entry_date||a.created_at).localeCompare(String(c.entry_date||c.created_at)));
   const paid=pays.reduce((a,r)=>a+(+r.amount_egp||0),0);
-  const bagOrders=ordersAll.filter(o=>+o.bag_id===+bagId);
+  const bagOrders=ordersAll.filter(o=>inBag(o,bagId));
   const paths=[...new Set(bagOrders.flatMap(o=>o.photos||[]))];
   const urls=await signedPhotos(paths);
   document.querySelector('.wrap').innerHTML=`
@@ -2289,7 +2331,7 @@ async function bagLabelsScreen(id){
   const [ordersAll,bagsL]=await Promise.all([getOrders(),loadBags()]);
   const b=bagById(id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
-  const list=ordersAll.filter(o=>+o.bag_id===+id).sort((a,c)=>String(a.customer_name||'').localeCompare(String(c.customer_name||''),'ar'));
+  const list=ordersAll.filter(o=>inBag(o,id)).sort((a,c)=>String(a.customer_name||'').localeCompare(String(c.customer_name||''),'ar'));
   document.querySelector('.wrap').innerHTML=`
     <div class="row noprint">
       <button class="btn ghost sm back" style="flex:none;width:auto">←</button>
