@@ -1270,10 +1270,13 @@ async function bagsScreen(){
           <div class="muted" style="font-size:12.5px">${itms||'—'}</div>
           <div class="muted" style="font-size:12.5px">${o.customer_phone?esc(o.customer_phone)+' · ':''}${money(t.total)}</div>
         </div>
-        <select class="bagrowpick" data-id="${o.id}" style="flex:none;width:104px;font-size:12px;padding:6px 4px">
-          <option value="">👜 باج...</option>
+        <div style="flex:none;width:112px">
+        <div style="font-size:10.5px;color:var(--calm-ink3);font-weight:700;margin-bottom:3px">الباج</div>
+        <select class="bagrowpick" data-id="${o.id}" style="width:100%;font-size:12px;padding:6px 4px">
+          <option value="">مش في باج</option>
           ${BAGS.map(b=>`<option value="${b.id}" ${+o.bag_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}
         </select>
+        </div>
       </div>`;}).join(''):'<div class="empty"><span class="ic">✅</span>كل الأوردرات اتطلبت — مفيش حاجة مستنية</div>'}
     <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
     <div class="tabbar2">${[['الكل',BAGS.length],['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['خلصت',BAGS.filter(b=>b.status==='وصل').length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
@@ -1318,6 +1321,25 @@ async function bagsScreen(){
   document.querySelectorAll('.bagrowpick').forEach(sel=>{
     sel.onchange=async()=>{
       const oid=+sel.dataset.id,v=sel.value;
+      const toId=v?+v:null;
+      const ord=all.find(x=>+x.id===oid);
+      const fromId=ord&&ord.bag_id?+ord.bag_id:null;
+      if(fromId===toId){return;}
+      const before={},after={};
+      BAGS.forEach(b=>{before[b.id]=bagTotals(b,all);});
+      const sim=all.map(x=>+x.id===oid?{...x,bag_id:toId}:x);
+      BAGS.forEach(b=>{after[b.id]=bagTotals(b,sim);});
+      const lines=[];
+      BAGS.forEach(b=>{
+        const a=before[b.id],c=after[b.id];
+        const dv=Math.round((c.value-a.value)*100)/100,dp=Math.round((c.paid-a.paid)*100)/100;
+        if(Math.abs(dv)>0.5||Math.abs(dp)>0.5)lines.push(`${b.name}: القيمة ${money(a.value)} ← ${money(c.value)} · المتحصل ${money(a.paid)} ← ${money(c.paid)}`);
+      });
+      if(lines.length){
+        const t=ord?orderTotals(ord):{total:0,paid:0};
+        const ok=confirm(`هتنقلي أوردر #${oid}${ord&&ord.customer_name?' ('+ord.customer_name+')':''} — الإجمالي ${money(t.total)} · المدفوع ${money(t.paid)}\n\n${lines.join('\n')}\n\nمستحق السيلر (إجمالي الباج) مش بيتغير من هنا. تمام؟`);
+        if(!ok){sel.value=fromId?String(fromId):'';return;}
+      }
       sel.disabled=true;
       await sb.from('ss_orders').update(v?{bag_id:+v,status:'اتطلب من شي إن'}:{bag_id:null}).eq('id',oid);
       dqBust();
