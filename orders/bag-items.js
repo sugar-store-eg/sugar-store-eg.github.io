@@ -73,7 +73,8 @@
 
     let led=[];
     try{led=(await getSupLedger()).filter(r=>+r.bag_id===+id&&r.kind==='paid');}catch(e){}
-    const paid=led.reduce((a,r)=>a+(+r.amount_egp||0),0);
+    const ledPaid=led.reduce((a,r)=>a+(+r.amount_egp||0),0);
+    const paid=(b.paid_override!=null?+b.paid_override:ledPaid);
     const total=(b.value_override!=null?+b.value_override:(+b.supplier_total||totalItems))||totalItems;
     const rem=total-paid;
     const banner=(b.status&&b.status!=='مفتوح'&&b.status!=='اتأكد'&&b.status!=='وصل')
