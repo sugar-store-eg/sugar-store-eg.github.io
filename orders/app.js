@@ -1531,9 +1531,6 @@ async function bagDetail(id){
     const v=document.getElementById('bagSeller').value;
     await sb.from('ss_bags').update({seller_id:+v||null}).eq('id',id);
     try{await sb.from('supplier_ledger').update({seller_id:+v||null}).eq('bag_id',id);}catch(e){}
-    if(false){
-      try{await sb.from('supplier_ledger').update({seller_id:+v}).eq('bag_id',id);}catch(e){}
-    }
     dqBust();
     toast(v?'السيلر اتسجل ✅':'اتشال السيلر');bagDetail(id);
   };
