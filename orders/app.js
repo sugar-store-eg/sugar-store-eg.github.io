@@ -645,8 +645,8 @@ async function newScreen(){
         </div>
         <div class="g mt">
           <div class="field" style="margin:0"><input data-k="qty" data-i="${i}" inputmode="numeric" placeholder="العدد" value="${it.qty}"></div>
-          <div class="field" style="margin:0"><input data-k="price_egp" data-i="${i}" inputmode="decimal" placeholder="السعر بالجنيه" value="${it.price_egp}"></div>
-          <div class="field" style="margin:0"><input data-k="cost_egp" data-i="${i}" inputmode="decimal" placeholder="تكلفتها (اختياري)" value="${it.cost_egp||''}"></div>
+          <div class="field" style="margin:0"><input data-k="price_egp" data-i="${i}" inputmode="decimal" placeholder="سعر البيع بالجنيه" value="${it.price_egp}"></div>
+          <div class="field" style="margin:0"><input data-k="cost_egp" data-i="${i}" inputmode="decimal" placeholder="سعر الشراء (اختياري)" value="${it.cost_egp||''}"></div>
         </div>
         <div class="g mt">
           <div class="field" style="margin:0"><input data-k="riyal" data-i="${i}" inputmode="decimal" placeholder="سعر شي إن (ريال) — اختياري" value="${it.riyal||''}"></div>
@@ -794,8 +794,8 @@ function itemEditor(i){
       <div class="field" style="flex:0 0 84px"><label>العدد</label><input id="ie-q" inputmode="numeric" value="${i.qty||1}"></div>
     </div>
     <div class="row">
-      <div class="field" style="flex:1"><label>السعر (ج.م) للقطعة</label><input id="ie-p" inputmode="decimal" value="${i.price_egp??''}"></div>
-      <div class="field" style="flex:1"><label>التكلفة (اختياري)</label><input id="ie-c" inputmode="decimal" value="${i.cost_egp??''}"></div>
+      <div class="field" style="flex:1"><label>سعر البيع (ج.م) للقطعة</label><input id="ie-p" inputmode="decimal" placeholder="لو فاضي = محتاج تسعير" value="${i.price_egp??''}"></div>
+      <div class="field" style="flex:1"><label>سعر الشراء (اختياري)</label><input id="ie-c" inputmode="decimal" value="${i.cost_egp??''}"></div>
     </div>
     <div class="row">
       <div class="field" style="flex:1"><label>👜 باج القطعة</label><select id="ie-bag"><option value="">من غير باج</option>${BAGS.map(b=>`<option value="${b.id}" ${(i.bag_id!=null&&+i.bag_id===b.id)?'selected':''}>${esc(b.name)}</option>`).join('')}</select></div>
@@ -868,11 +868,11 @@ async function detailScreen(id){
       <div class="mb" style="display:flex;align-items:center;gap:8px"><b style="flex:1">القطع</b>${ED.item==='new'?'':`<button class="chip noprint" id="ie-add">➕ قطعة</button>`}</div>
       ${(o.ss_order_items||[]).slice().sort((a,c)=>a.id-c.id).map(i=>ED.item===i.id?itemEditor(i):`
         <div class="itm">
-          <div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span>
+          <div class="d"><b>${esc(i.description||'قطعة')}</b>${(+i.price_egp||0)>0?`<span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span>`:`<span class="needp">⚠️ محتاج تسعير</span>`}
             ${BAGS.length?`<div class="ibagrow noprint"><span>👜</span><select data-ibag="${i.id}" aria-label="باج القطعة">${ibagOpts(o,i)}</select></div>`:''}
             ${SELLERS.length?`<div class="ibagrow noprint"><span>💼</span><select data-isel="${i.id}" aria-label="سيلر القطعة">${isellerOpts(o,i)}</select></div>`:''}
           </div>
-          <div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div>
+          <div class="pr">${(+i.price_egp||0)>0?money((+i.price_egp||0)*(+i.qty||1)):'—'}</div>
           <button class="chip noprint" data-iedit="${i.id}">✏️ تعديل</button>
         </div>`).join('')||(ED.item==='new'?'':'<div class="muted">مفيش قطع مسجلة</div>')}
       ${ED.item==='new'?itemEditor(null):''}
@@ -882,7 +882,7 @@ async function detailScreen(id){
         <div class="l tot"><span>الإجمالي</span><b>${money(t.total)}</b></div>
         <div class="l"><span>المدفوع</span><b style="color:var(--green)">${money(t.paid)}</b></div>
         <div class="l rem"><span>الباقي</span><b>${money(t.rem)}</b></div>
-        ${t.cost>0?`<div class="l"><span>التكلفة</span><b>${money(t.cost)}</b></div>
+        ${t.cost>0?`<div class="l"><span>سعر الشراء</span><b>${money(t.cost)}</b></div>
         <div class="l"><span>الربح</span><b style="color:var(--green)">${money(t.profit)}</b></div>`:''}
       </div>
     </div>
@@ -961,11 +961,12 @@ async function detailScreen(id){
   });
   document.querySelectorAll('[data-isave]').forEach(b=>b.onclick=async()=>{
     const d=document.getElementById('ie-d').value.trim(),sz=document.getElementById('ie-s').value.trim();
-    const q=Math.round(numIn(document.getElementById('ie-q').value)),pr=numIn(document.getElementById('ie-p').value);
+    const q=Math.round(numIn(document.getElementById('ie-q').value));
+    const pRaw=document.getElementById('ie-p').value.trim(),pr=pRaw===''?null:numIn(pRaw);
     const cRaw=document.getElementById('ie-c').value.trim(),c=cRaw===''?null:numIn(cRaw);
     if(!d){toast('اكتبي اسم المنتج');return;}
     if(!(q>=1)){toast('العدد لازم 1 أو أكتر');return;}
-    if(!(pr>=0)){toast('اكتبي السعر');return;}
+    if(pr!==null&&!(pr>=0)){toast('سعر البيع مش مظبوط');return;}
     if(c!==null&&!(c>=0)){toast('التكلفة مش مظبوطة');return;}
     const bagEl=document.getElementById('ie-bag'),selEl=document.getElementById('ie-sel');
     const row={description:d,size:sz||null,qty:q,price_egp:pr,cost_egp:c,bag_id:bagEl&&bagEl.value?+bagEl.value:null,seller_id:selEl&&selEl.value?+selEl.value:null};
