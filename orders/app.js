@@ -1137,9 +1137,11 @@ function bagTotals(b,orders){
     paid+=tot>0?Math.round(t.paid*myv/tot*100)/100:0;
   });
   const val=b.value_override!=null?+b.value_override:auto;
-  const rem=Math.max(0,val-paid), excess=Math.max(0,paid-val);
+  const autoPaid=paid;
+  const paidF=b.paid_override!=null?+b.paid_override:paid;
+  const rem=Math.max(0,val-paidF), excess=Math.max(0,paidF-val);
   const state=excess>0?'over':(val>0&&rem===0?'done':'due');
-  return {orders:bo,value:val,auto,paid,rem,excess,state,pct:val>0?Math.min(100,Math.round(paid/val*100)):0,manual:b.value_override!=null};
+  return {orders:bo,value:val,auto,paid:paidF,autoPaid,rem,excess,state,pct:val>0?Math.min(100,Math.round(paidF/val*100)):0,manual:b.value_override!=null,manualPaid:b.paid_override!=null};
 }
 /* ===== seller pricing per bag (سعر السيلر لكل منتج) ===== */
 let BAGPRICES={};
@@ -1369,9 +1371,10 @@ async function bagDetail(id){
         <div class="stat"><b style="color:${btt.rem>0?'var(--red)':'var(--green)'}">${money(btt.rem)}</b><span>لسه متحصلش</span></div>
       </div>
       <div class="prog mt"><i style="width:${btt.pct}%;background:${btt.state==='over'?'var(--violet)':btt.state==='done'?'var(--green)':'var(--pink)'}"></i></div>
-      <div class="muted mt" style="font-size:12px">${btt.pct}% اتحصل${btt.manual?' · القيمة متعدلة يدويًا (الإجمالي التلقائي '+money(btt.auto)+')':' · محسوبة من إجمالي أوردرات الباج ('+btt.orders.length+' أوردر)'}</div>
+      <div class="muted mt" style="font-size:12px">${btt.pct}% اتحصل${btt.manual?' · القيمة متعدلة يدويًا (الإجمالي التلقائي '+money(btt.auto)+')':' · محسوبة من إجمالي أوردرات الباج ('+btt.orders.length+' أوردر)'}${btt.manualPaid?' · المتحصل متسجل يدويًا (دفعات العملاء '+money(btt.autoPaid)+')':''}</div>
       ${btt.state==='over'?`<div class="mt" style="color:var(--violet);font-weight:700;font-size:13px">⬆️ المحصل زاد عن قيمة الباج بـ ${money(btt.excess)} — راجعي الدفعات أو عدّلي قيمة الباج</div>`:btt.state==='done'?`<div class="mt" style="color:var(--green);font-weight:700;font-size:13px">✅ الباج اتحصل بالكامل</div>`:`<div class="mt" style="color:${b.status!=='مفتوح'?'var(--red)':'var(--ink2)'};font-weight:700;font-size:13px">${b.status!=='مفتوح'?'⚠️ الباج '+esc(b.status)+' وفيه باقي متحصلش: '+money(btt.rem):'⏳ الباج لسه مش متحصل بالكامل — الباقي '+money(btt.rem)}</div>`}
       <div class="field mt"><label style="font-size:11.5px">قيمة الباج يدويًا (اتركيه فاضي = تتحسب أوتوماتيك)</label><input id="bagVal" inputmode="decimal" placeholder="${btt.auto?fmt(btt.auto):'إجمالي أوردرات الباج'}" value="${b.value_override!=null?b.value_override:''}"></div>
+      <div class="field"><label style="font-size:11.5px">المتحصل يدويًا (اتركيه فاضي = يتحسب من دفعات العملاء)</label><input id="bagPaid" inputmode="decimal" placeholder="${btt.autoPaid?fmt(btt.autoPaid):'0'}" value="${b.paid_override!=null?b.paid_override:''}"></div>
     </div>
     <div class="card">
       <div class="mb"><b>💸 حسابي مع السيلر للباج ده</b></div>
@@ -1529,6 +1532,22 @@ async function bagDetail(id){
     bagValEl.onchange=()=>saveBagVal(true);
     let bvT=null;
     bagValEl.oninput=()=>{clearTimeout(bvT);bvT=setTimeout(()=>saveBagVal(false),900);};
+  }
+  const saveBagPaid=async(showToast)=>{
+    const el=document.getElementById('bagPaid');if(!el)return;
+    const v=el.value.trim();
+    if(v===(b.paid_override!=null?String(b.paid_override):''))return;
+    const {error}=await sb.from('ss_bags').update({paid_override:v===''?null:+v}).eq('id',id);
+    dqBust();
+    if(error){toast('المتحصل محصلش حفظ، جرب تاني');return;}
+    b.paid_override=v===''?null:+v;
+    if(showToast){toast('المتحصل اتحفظ ✅');bagDetail(id);}
+  };
+  const bagPaidEl=document.getElementById('bagPaid');
+  if(bagPaidEl){
+    bagPaidEl.onchange=()=>saveBagPaid(true);
+    let bpT=null;
+    bagPaidEl.oninput=()=>{clearTimeout(bpT);bpT=setTimeout(()=>saveBagPaid(false),900);};
   }
   const supTotEl=document.getElementById('supTot');
   supTotEl.onchange=()=>saveSupTot(true);
