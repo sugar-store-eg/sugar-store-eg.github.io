@@ -25,6 +25,8 @@
       .replace(/[٠-٩]/g,d=>String(AR.indexOf(d)))
       .replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
   }
+  let EDQ=-1; /* المنتج المفتوح لتعديل العدد */
+  const NEWQ_FROM='2026-12-08';
   function itemsOf(b){return (b&&Array.isArray(b.items))?b.items:[];}
   function sumPrice(items){return items.reduce((a,i)=>a+((+i.price||0)*(+i.qty||1)),0);}
 
@@ -52,13 +54,16 @@
     return map;
   }
 
-  function cardHtml(items,urls,ordQ){
+  function cardHtml(items,urls,ordQ,isNewBag,edq){
     ordQ=ordQ||[];
     return `<div class="bitems">${items.map((i,idx)=>`
       <div class="bitem">
         ${urls[i.photo]?`<a href="${urls[i.photo]}" target="_blank" rel="noopener noreferrer"><img class="bimg" src="${urls[i.photo]}" loading="lazy" alt="${esc(i.label||'')}"></a>`:`<div class="bimg"></div>`}
         <div class="bc"><span class="bn">${esc(i.label||'منتج')}</span><span class="bp">شراء ${money(i.price||0)}${(+i.qty||1)>1?' × '+(+i.qty)+' = '+money((+i.price||0)*(+i.qty||1)):''}</span>
-          ${ordQ[idx]?`<div class="boq">العدد من الأوردر: ${ordQ[idx]} · تعديله من الأوردرات</div>`:`<input class="bqty" data-bqty="${idx}" inputmode="numeric" placeholder="العدد" value="${(+i.qty||1)}">`}
+          ${(()=>{const oq=ordQ[idx]||0;
+            if(!isNewBag||!oq)return `<input class="bqty" data-bqty="${idx}" inputmode="numeric" placeholder="العدد" value="${(+i.qty||1)}">`;
+            if(edq===idx)return `<input class="bqty" data-bqty="${idx}" data-ord="${oq}" inputmode="numeric" value="${(+i.qty||1)}"><div class="bwarn" data-bwarn="${idx}" style="display:none"></div>`;
+            return `<div class="boq">العدد من الأوردر: ${oq}<button class="beditq" data-beditq="${idx}">✏️ تعديل العدد</button></div>`;})()}
           <input class="bsell${i.sell!=null?' on':''}" data-bsell="${idx}" inputmode="decimal" placeholder="سعر البيع" value="${i.sell!=null?i.sell:''}"></div>
         <button class="bdel noprint" data-bidel="${idx}" title="حذف المنتج">🗑</button>
       </div>`).join('')}</div>`;
@@ -90,6 +95,7 @@
       return best||0;
     };
     const ordQ=items.map(x=>matchOrd(x.label));
+    const isNewBag=String(b.created_at||'')>=NEWQ_FROM;
     const header=wrap.querySelector('.card');
     if(!header)return;
     const urls=await urlMapOf(items);
@@ -112,7 +118,7 @@
       ${banner}
       <div class="mb"><b>🧾 منتجات الباج (${items.length})</b>${pieces>items.length?`<span class="muted" style="font-size:12px"> · ${pieces} قطعة</span>`:''}</div>
       <div class="muted" style="font-size:12.5px">إجمالي أسعار الشراء: <b>${money(totalItems)}</b> · البيع: <b>${sold}</b> محدد${missing?` · <b style="color:var(--red)">${missing} محتاج تسعير</b>`:''}</div>
-      ${items.length?cardHtml(items,urls,ordQ):'<div class="empty" style="padding:18px 10px"><span class="ic">🧾</span>مفيش منتجات مسجلة في الباج ده لسه</div>'}
+      ${items.length?cardHtml(items,urls,ordQ,isNewBag,EDQ):'<div class="empty" style="padding:18px 10px"><span class="ic">🧾</span>مفيش منتجات مسجلة في الباج ده لسه</div>'}
       <div class="row noprint" style="margin-top:10px">
         <button class="btn line sm" id="biAdd" style="flex:1">➕ ضيفي منتجات للباج</button>
       </div>
@@ -135,18 +141,37 @@
     header.insertAdjacentHTML('afterend',html);
 
     // العدد لكل منتج
+    const saveQty=async(idx,q)=>{
+      const cur=itemsOf(b).slice();
+      if(!cur[idx])return;
+      if(q===(+cur[idx].qty||1)){EDQ=-1;bagDetail(+id);return;}
+      cur[idx].qty=q;
+      const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
+      if(error){toast('مش عارف أحفظ العدد');return;}
+      b.items=cur;dqBust();EDQ=-1;toast('اتحفظ العدد');bagDetail(+id);
+    };
+    wrap.querySelectorAll('[data-beditq]').forEach(bn=>{
+      bn.onclick=()=>{EDQ=+bn.dataset.beditq;bagDetail(+id);};
+    });
     wrap.querySelectorAll('[data-bqty]').forEach(inp=>{
-      inp.onchange=async()=>{
+      inp.onchange=()=>{
         const idx=+inp.dataset.bqty;
         const cur=itemsOf(b).slice();
         if(!cur[idx])return;
         const q=parseInt(String(inp.value).replace(/[^\d]/g,''),10);
         if(!(q>0)){toast('العدد لازم يكون 1 أو أكتر');inp.value=(+cur[idx].qty||1);return;}
-        if(q===(+cur[idx].qty||1))return;
-        cur[idx].qty=q;
-        const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
-        if(error){toast('مش عارف أحفظ العدد');return;}
-        b.items=cur;dqBust();toast('اتحفظ العدد');bagDetail(+id);
+        const ord=+inp.dataset.ord||0;
+        const box=wrap.querySelector('[data-bwarn="'+idx+'"]');
+        if(ord&&q!==ord&&box){
+          const cust=esc((b.seller_id?'':'')+'');
+          box.style.display='block';
+          box.innerHTML=`<div style="color:var(--red);font-weight:800;font-size:12px;line-height:1.6;margin-top:6px">⚠️ العدد في أوردر العميلة ${ord} — الرقم اللي كتبتيه ${q} مش مطابق للعميلة صاحبة المنتج. الحفظ هيخلّي الباج مختلف عن أوردرها.</div>
+            <div class="row" style="gap:6px;margin-top:6px"><button class="btn green sm" data-byes="${idx}">أيوة، احفظ (${q})</button><button class="btn ghost sm" data-bno="${idx}">رجوع</button></div>`;
+          box.querySelector('[data-byes]').onclick=()=>saveQty(idx,q);
+          box.querySelector('[data-bno]').onclick=()=>{EDQ=-1;bagDetail(+id);};
+          return;
+        }
+        saveQty(idx,q);
       };
     });
 
