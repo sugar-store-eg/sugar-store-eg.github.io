@@ -1146,7 +1146,7 @@ function bagTotals(b,orders){
 }
 /* ===== seller pricing per bag (سعر السيلر لكل منتج) ===== */
 const bagSellerIdOf=bid=>{const bb=(typeof bagById==='function')?bagById(bid):null;return bb&&bb.seller_id?String(bb.seller_id):null;};
-const ledgerMine=(rows,sid)=>(rows||[]).filter(r=>sid?(String(r.seller_id)===String(sid)||(r.bag_id&&bagSellerIdOf(r.bag_id)===String(sid))):(!r.seller_id&&!bagSellerIdOf(r.bag_id)));
+const ledgerMine=(rows,sid)=>{const want=sid?String(sid):'';return (rows||[]).filter(r=>{if(r.bag_id){const bb=bagById(r.bag_id);if(bb)return String(bb.seller_id||'')===want;}return String(r.seller_id||'')===want;});};
 let BAGPRICES={};
 async function loadBagPrices(){
   const rows=await dq('bagprices',async()=>{const {data,error}=await sb.from('ss_bag_prices').select('*');if(error)return [];return data||[];});
@@ -1530,8 +1530,9 @@ async function bagDetail(id){
   document.getElementById('bagSeller').onchange=async()=>{
     const v=document.getElementById('bagSeller').value;
     await sb.from('ss_bags').update({seller_id:+v||null}).eq('id',id);
-    if(v){
-      try{await sb.from('supplier_ledger').update({seller_id:+v}).eq('bag_id',id).is('seller_id',null);}catch(e){}
+    try{await sb.from('supplier_ledger').update({seller_id:+v||null}).eq('bag_id',id);}catch(e){}
+    if(false){
+      try{await sb.from('supplier_ledger').update({seller_id:+v}).eq('bag_id',id);}catch(e){}
     }
     dqBust();
     toast(v?'السيلر اتسجل ✅':'اتشال السيلر');bagDetail(id);
