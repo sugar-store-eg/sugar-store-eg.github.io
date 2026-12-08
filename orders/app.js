@@ -360,7 +360,7 @@ function shell(title,sub,body,tab){
     <a href="#/summary" class="${tab==='summary'?'on':''}"><span class="ic">📊</span>ملخص</a>
     <a href="#/settings" class="${tab==='settings'?'on':''}"><span class="ic">⚙️</span>إعدادات</a>
   </nav>`;
-  document.body.classList.toggle('calm',tab==='home');
+  document.body.classList.add('calm');
   document.getElementById('themeBtn').onclick=toggleTheme;
   document.getElementById('calcBtn').onclick=()=>{location.hash='#/calc';};
   document.getElementById('searchBtn').onclick=()=>{location.hash='#/search';};
@@ -2637,6 +2637,7 @@ async function homeScreen(){
   const m0=cairoDay(new Date()).slice(0,7);
   const mOrders=all.filter(o=>String(cairoDay(new Date(o.created_at))).slice(0,7)===m0);
   const tot=mOrders.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);return a;},{total:0,paid:0,rem:0});
+  const allTot=all.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);return a;},{total:0,paid:0,rem:0});
   const alerts=homeAlerts({orders:all,bagsL,sellersL,led,notesAll,PRICES});
   const supOwed=(bagsL||[]).reduce((a,b)=>a+bagOwed(b,all,PRICES),0);
   const supPaid=(led||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
@@ -2652,6 +2653,7 @@ async function homeScreen(){
       <div class="s g"><span class="lbl">اتحصل</span><b>${money(tot.paid)}</b></div>
       <div class="s r"><span class="lbl">الباقي على العميلات</span><b>${money(tot.rem)}</b></div>
     </div>
+    <div class="hsub">إجمالي كل الأوردرات: ${money(allTot.total)}</div>
     <a class="halert" href="#/alerts">
       <div class="h"><div class="ic">${HVG.flag}</div><div class="t"><b>محتاج تصرف</b><span>${alerts.length?alerts.length+' حاجات مستنية':'كله تمام'}</span></div></div>
       ${al?`<div class="pills">${al.map(a=>`<span class="hpill ${a.c||''}">${esc(a.ic+' '+a.txt).slice(0,44)}</span>`).join('')}</div>`:''}

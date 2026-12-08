@@ -353,3 +353,34 @@ body.calm .tabbar{background:var(--card);border-top-color:var(--calm-line)}
 .tabbar2::-webkit-scrollbar{display:none;height:0}
 .tabbar2 .tbtn{flex:1 0 auto;border:0;background:none;font-family:inherit;font-size:12px;font-weight:700;color:var(--calm-ink3);padding:8px 10px;border-radius:10px;white-space:nowrap;cursor:pointer}
 .tabbar2 .tbtn.on{background:var(--calm-brand-t);color:var(--calm-brand)}
+
+/* ===== calm theme everywhere (v87) ===== */
+body.calm{
+ --bg:var(--calm-bg);--card:#fff;--ink:var(--calm-ink);--ink2:var(--calm-ink2);
+ --line:var(--calm-line);--soft:#f7f2f3;
+ --pink:var(--calm-brand);--pink-d:#a02f58;--pink-soft:var(--calm-brand-t);
+ --green:var(--calm-green);--green-soft:var(--calm-green-t);
+ --red:var(--calm-red);--red-soft:var(--calm-red-t);
+ --amber:var(--calm-amber);--amber-soft:var(--calm-amber-t);
+ --violet:#6b5b95;--violet-soft:#f0edf6;--blue:#3b6b8f;--blue-soft:#eaf1f6;
+ --shadow:0 1px 2px rgba(18,40,48,.04);
+}
+[data-theme=dark] body.calm{--card:#241a1e;--soft:#2f2228;--pink-d:#e07aa2;--violet:#b9a8e6;--violet-soft:#2c2440;--blue:#8bb8d6;--blue-soft:#1f2c36}
+.hsub{font-size:11px;color:var(--calm-ink3);text-align:center;margin-top:7px}
+@media screen{
+ body.calm .topbar{background:var(--calm-bg);border-bottom-color:var(--calm-line)}
+ body.calm .tabbar{background:#fff;border-top:1px solid var(--calm-line)}
+ body.calm .card{border-radius:16px;border-color:var(--calm-line);box-shadow:0 1px 2px rgba(18,40,48,.04)}
+ body.calm .stat{border-radius:14px;box-shadow:none;border-color:var(--calm-line)}
+ body.calm .chip{background:#fff;border:1px solid var(--calm-line);color:var(--calm-ink2);font-weight:700}
+ body.calm .chip.on{background:var(--calm-brand-t);border-color:#f6dce7;color:var(--calm-brand)}
+ body.calm .btn{border-radius:12px}
+ body.calm .btn.ghost{background:#fff;border:1px solid var(--calm-line);color:var(--calm-ink2)}
+ body.calm .btn.line{border:1px solid var(--calm-line);color:var(--calm-brand)}
+ body.calm .field input,body.calm .field textarea,body.calm .field select{border-color:var(--calm-line);border-radius:12px;background:#fff}
+ body.calm .field input:focus,body.calm .field textarea:focus{border-color:#e7c3d2}
+ body.calm .tint-red{background:#fdf6f7!important;border:1px solid #f0d9dd!important}
+ body.calm .tint-green{background:#f7faf8!important;border:1px solid #d9e8de!important}
+ body.calm .st{border-radius:8px}
+ body.calm .empty .ic{font-size:34px}
+}
