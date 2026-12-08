@@ -285,3 +285,6 @@ input[type=date]{color-scheme:light}
 .bitem .bsell.on{border-style:solid;border-color:var(--green);color:var(--green);font-weight:700}
 .bitem .bsell:focus{outline:none;border-color:var(--pink)}
 .needp{display:inline-block;margin-top:3px;background:#fff1e6;color:#b45309;border:1px solid #f3c99a;border-radius:8px;padding:2px 7px;font-size:11.5px;font-weight:700}
+
+/* v74: سعر الشراء للقراءة فقط في شاشة السيلر (رقم واحد مع منتجات الباج) */
+.pinro{padding:9px 10px;border:1.5px solid var(--line);border-radius:10px;background:#faf7f2;font-weight:800;text-align:center;font-size:13.5px}

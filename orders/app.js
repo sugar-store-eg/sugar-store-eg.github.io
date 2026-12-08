@@ -1154,21 +1154,32 @@ async function loadBagPrices(){
 }
 const itemKeyOf=it=>((String(it.description||'').trim().toLowerCase().replace(/\s+/g,' '))||'بدون اسم')+'|'+String(it.size||'').trim().toLowerCase();
 function bagProducts(bagId,orders,prices){
+  const bb=bagById(bagId);
+  const bagItems=(bb&&bb.items)||[];
   const g={};
+  bagItems.forEach(it=>{
+    const k=itemKeyOf({description:it.label,size:''});
+    const r=g[k]||(g[k]={key:k,label:String(it.label||'').trim()||'منتج',size:'',qty:0,minSale:null,costHint:null,unit:null,ordQty:0,fromBag:true,sell:null});
+    r.qty+=1;
+    if(it.price!=null&&+it.price>0)r.unit=+it.price;
+    r.sell=(it.sell!=null?+it.sell:null);
+  });
   (orders||[]).forEach(o=>(o.ss_order_items||[]).forEach(i=>{
     if(itemBagOf(o,i)!==+bagId)return;
-    const k=itemKeyOf(i);
-    const r=g[k]||(g[k]={key:k,label:String(i.description||'').trim()||'قطعة',size:i.size||'',qty:0,minSale:null,costHint:null});
-    const q=+i.qty||1,sp=+i.price_egp||0,cp=+i.cost_egp||0;
-    r.qty+=q;
+    const k=itemKeyOf(i),q=+i.qty||1,sp=+i.price_egp||0,cp=+i.cost_egp||0;
+    let r=g[k];
+    if(!r)r=g[k]={key:k,label:String(i.description||'').trim()||'قطعة',size:i.size||'',qty:0,minSale:null,costHint:null,unit:null,ordQty:0,fromBag:false,sell:null};
+    r.ordQty+=q;
     if(sp>0&&(r.minSale===null||sp<r.minSale))r.minSale=sp;
     if(cp>0&&(r.costHint===null||cp<r.costHint))r.costHint=cp;
   }));
   const list=Object.values(g);
   list.forEach(r=>{
+    if(r.ordQty>r.qty)r.qty=r.ordQty;
+    if(r.unit==null&&r.costHint!=null)r.unit=r.costHint;
     const pr=((prices||{})[bagId]||{})[r.key];
-    r.explicit=!!pr;
-    r.unit=pr?(+pr.seller_price||0):(r.costHint!=null?r.costHint:null);
+    if(r.unit==null&&pr&&+pr.seller_price>0)r.unit=+pr.seller_price;
+    r.explicit=!!pr||r.fromBag;
     r.line=r.unit!=null?r.unit*r.qty:null;
     r.bad=r.unit!=null&&r.minSale!=null&&r.unit>=r.minSale;
   });
@@ -2275,20 +2286,20 @@ async function sellerBagScreen(bagId){
     ${pc.over?`<div class="card" style="border:2px solid var(--red);background:rgba(214,51,108,.07)">
       <div style="font-weight:800;color:var(--red);font-size:15px">⛔ المستحق للسيلر أكبر من إجمالي الباج</div>
       <div class="mt" style="font-size:13.5px">المستحق للسيلر: <b>${money(pc.due)}</b><br>إجمالي الباج: <b>${money(pc.value)}</b><br>الفرق: <b style="color:var(--red)">${money(pc.due-pc.value)}</b></div>
-      <div class="muted mt" style="font-size:12.5px">ده مستحيل في البيع العادي: سعر السيلر لازم يكون أقل من سعر البيع. عدّلي أسعار المنتجات تحت.</div>
+      <div class="muted mt" style="font-size:12.5px">ده مستحيل في البيع العادي: سعر الشراء لازم يكون أقل من سعر البيع. عدّلي أسعار منتجات الباج.</div>
     </div>`:''}
     <div class="card">
-      <div class="mb"><b>🧾 تسعير المنتجات</b> <span class="muted" style="font-size:12px">سعر السيلر = اللي بتدفعيه له للقطعة</span></div>
+      <div class="mb"><b>🧾 منتجات الباج</b> <span class="muted" style="font-size:12px">سعر الشراء = اللي بتدفعيه للسيلر للقطعة (من منتجات الباج)</span></div>
       ${pc.rows.length?pc.rows.map(r=>`
         <div class="pcard" data-key="${esc(r.key)}" style="border:1.5px solid ${r.bad?'var(--red)':'var(--line)'};border-radius:14px;padding:10px;margin-bottom:10px">
           <div class="h"><b>${esc(r.label)}</b><span class="muted">${r.size?esc(r.size)+' · ':''}${r.qty} قطعة</span></div>
           <div class="muted" style="font-size:12px">سعر البيع للقطعة: ${r.minSale!=null?money(r.minSale):'—'}</div>
           <div class="row mt">
-            <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">سعر السيلر للقطعة</label><input class="pin" data-key="${esc(r.key)}" inputmode="decimal" placeholder="اكتبي السعر" value="${r.unit!=null?r.unit:''}"></div>
+            <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">سعر الشراء للقطعة</label><div class="pinro">${r.unit!=null?money(r.unit):'مش مسجّل'}</div></div>
             <div style="flex:none;text-align:left"><div class="muted" style="font-size:11.5px">إجمالي السطر</div><b>${r.line!=null?money(r.line):'—'}</b></div>
           </div>
-          ${!r.explicit&&r.unit!=null?`<div class="muted" style="font-size:11.5px">ماخد من تكلفة الأوردر — اكتبي سعر السيلر هنا عشان يتثبت للباج</div>`:''}
-          ${r.bad?`<div style="color:var(--red);font-weight:800;font-size:12.5px">⛔ سعر السيلر أكبر من أو يساوي سعر البيع</div>`:''}
+          ${r.fromBag?'':`<div class="muted" style="font-size:11.5px">منتج مش مسجّل في منتجات الباج — السعر من تكلفة الأوردر. ضيفيه في منتجات الباج عشان السعر يبقى واحد.</div>`}
+          ${r.bad?`<div style="color:var(--red);font-weight:800;font-size:12.5px">⛔ سعر الشراء أكبر من أو يساوي سعر البيع</div>`:''}
           <div class="pmsg"></div>
         </div>`).join(''):'<div class="muted">الباج مفيهوش منتجات لسه</div>'}
     </div>
