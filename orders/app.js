@@ -35,6 +35,7 @@ function chVal(k,v){
   if(v===null||v===undefined||v==='')return '—';
   if(Array.isArray(v))return v.length?v.map(x=>x&&x.desc?(x.desc+' '+(x.qty||1)+'×'+(x.price??'')):String(x)).join('، '):'—';
   if(typeof v==='object')return JSON.stringify(v);
+  if(k==='kind')return ({paid:'دفعة',sale:'بضاعة',owed:'مستحق',payment:'دفعة',cost:'تكلفة'})[v]||String(v);
   if(typeof v==='number')return CH_MONEY.test(k)?money(v):String(v);
   if(/^\d{4}-\d{2}-\d{2}T/.test(v))return fmtDT(v);
   return String(v).slice(0,60);
