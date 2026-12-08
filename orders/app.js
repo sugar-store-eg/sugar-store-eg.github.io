@@ -1213,6 +1213,7 @@ function bagPricing(bagId,orders,prices,bagValue){
   const value=+bagValue||0;
   return {rows,due,unpriced,badRows,allPriced,value,over:value>0&&due>value};
 }
+function bagOwed(b,orders,prices){if(b.supplier_total!=null)return +b.supplier_total;const oo=orders||[],pp=prices||{};return bagPricing(b.id,oo,pp,bagTotals(b,oo).value).due;}
 async function syncBagSellerTotal(bagId){
   const orders=await getOrders();
   const prices=await loadBagPrices();
@@ -1629,10 +1630,10 @@ async function moneyScreen(){
 /* ===== supplier ===== */
 async function sellersScreen(){
   shell('حسابات السيلر','كل سيلر وباقي عليه','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  const [,,rows]=await Promise.all([loadBags(),loadSellers(),getSupLedger()]);
+  const [,,rows,ordersAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getSupLedger(),getOrders(),loadBagPrices()]);
   const totFor=sid=>{
     const owed=(rows||[]).filter(r=>r.kind==='owed'&&String(r.seller_id)===String(sid)).reduce((a,r)=>a+(+r.amount_egp||0),0)
-      +BAGS.filter(b=>String(b.seller_id)===String(sid)).reduce((a,b)=>a+(+b.supplier_total||0),0);
+      +BAGS.filter(b=>String(b.seller_id)===String(sid)).reduce((a,b)=>a+bagOwed(b,ordersAll,PRICES),0);
     const paid=(rows||[]).filter(r=>r.kind==='paid'&&String(r.seller_id)===String(sid)).reduce((a,r)=>a+(+r.amount_egp||0),0);
     return {owed,paid};
   };
@@ -1699,7 +1700,7 @@ async function sellerDetail(sid){
   const mine=ledgerMine(rows,sid);
   const myBags=BAGS.filter(b=>sid?String(b.seller_id)===String(sid):!b.seller_id);
   const bagPaid=bid=>mine.filter(r=>r.kind==='paid'&&+r.bag_id===+bid).reduce((a,r)=>a+(+r.amount_egp||0),0);
-  const owed=mine.filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0)+myBags.reduce((a,b)=>a+(+b.supplier_total||0),0);
+  const owed=mine.filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0)+myBags.reduce((a,b)=>a+bagOwed(b,ordersAll,PRICES),0);
   const paid=mine.filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const bagName=id=>{const b=bagById(id);return b?b.name:'';};
   const myItems=[];
@@ -1726,7 +1727,7 @@ async function sellerDetail(sid){
       <div class="mb"><b>👜 باجات السيلر ده</b></div>
       ${myBags.map(b=>{const bp=bagPaid(b.id);const pc=bagPricing(b.id,ordersAll,PRICES,bagTotals(b,ordersAll).value);return `<a class="led" href="#/bags/${b.id}/seller" style="text-decoration:none;color:inherit">
         <span style="flex:1">👜 ${esc(b.name)}${pc.over?' <span style="color:var(--red);font-weight:800;font-size:12px">⛔ مشكلة تسعير</span>':''}</span>
-        <span class="muted">مستحق ${money(+b.supplier_total||0)} · مدفوع ${money(bp)} · <b style="color:${(+b.supplier_total||0)-bp>0?'var(--red)':'var(--green)'}">باقي ${money((+b.supplier_total||0)-bp)}</b></span>
+        <span class="muted">مستحق ${money(bagOwed(b,ordersAll,PRICES))} · مدفوع ${money(bp)} · <b style="color:${bagOwed(b,ordersAll,PRICES)-bp>0?'var(--red)':'var(--green)'}">باقي ${money(bagOwed(b,ordersAll,PRICES)-bp)}</b></span>
       </a>`;}).join('')}
     </div>`:''}
     ${sid?`<div class="card">
@@ -1815,7 +1816,7 @@ async function sellerDetail(sid){
 
 async function sellerStatementScreen(sid){
   shell('كشف حساب سيلر','جاهز يتبعت','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  const [,,rows]=await Promise.all([loadBags(),loadSellers(),getSupLedger()]);
+  const [,,rows,ordersAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getSupLedger(),getOrders(),loadBagPrices()]);
   const seller=sid?sellerById(sid):null;
   if(sid&&!seller){document.querySelector('.wrap').innerHTML='<div class="empty">السيلر مش موجود</div>';return;}
   const mine=ledgerMine(rows,sid);
@@ -1823,7 +1824,7 @@ async function sellerStatementScreen(sid){
   const bagPaid=bid=>mine.filter(r=>r.kind==='paid'&&+r.bag_id===+bid).reduce((a,r)=>a+(+r.amount_egp||0),0);
   const manOwed=mine.filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const manPaid=mine.filter(r=>r.kind==='paid'&&!r.bag_id).reduce((a,r)=>a+(+r.amount_egp||0),0);
-  const tOwed=manOwed+myBags.reduce((a,b)=>a+(+b.supplier_total||0),0);
+  const tOwed=manOwed+myBags.reduce((a,b)=>a+bagOwed(b,ordersAll,PRICES),0);
   const tPaid=mine.filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const bagName=id=>{const bb=bagById(id);return bb?bb.name:'';};
   document.querySelector('.wrap').innerHTML=`
@@ -1837,7 +1838,7 @@ async function sellerStatementScreen(sid){
       <div class="cl"><span>السيلر</span><b>${seller?esc(seller.name):'من غير سيلر محدد'}</b></div>
       <table>
         <tr><th>الباج</th><th>التاريخ</th><th>المستحق</th><th>المدفوع</th><th>الباقي</th></tr>
-        ${myBags.map(b=>{const bp=bagPaid(b.id);return `<tr><td>${esc(b.name)}</td><td>${b.confirm_date?fmtD(b.confirm_date):'-'}</td><td>${fmt(+b.supplier_total||0)}</td><td>${fmt(bp)}</td><td>${fmt((+b.supplier_total||0)-bp)}</td></tr>`;}).join('')||'<tr><td colspan="5">مفيش باجات</td></tr>'}
+        ${myBags.map(b=>{const bp=bagPaid(b.id),od=bagOwed(b,ordersAll,PRICES);return `<tr><td>${esc(b.name)}${b.supplier_total==null?' <span style="font-size:11px;color:#8a7a72">(من القطع)</span>':''}</td><td>${b.confirm_date?fmtD(b.confirm_date):'-'}</td><td>${fmt(od)}</td><td>${fmt(bp)}</td><td>${fmt(od-bp)}</td></tr>`;}).join('')||'<tr><td colspan="5">مفيش باجات</td></tr>'}
         ${manOwed||manPaid?`<tr><td>حركات يدوية</td><td>-</td><td>${fmt(manOwed)}</td><td>${fmt(manPaid)}</td><td>${fmt(manOwed-manPaid)}</td></tr>`:''}
       </table>
       ${(()=>{const pays=mine.filter(r=>r.kind==='paid').sort((a,b2)=>String(a.entry_date||a.created_at).localeCompare(String(b2.entry_date||b2.created_at)));
