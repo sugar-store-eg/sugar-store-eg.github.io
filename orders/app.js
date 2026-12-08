@@ -1160,7 +1160,7 @@ function bagProducts(bagId,orders,prices){
   bagItems.forEach(it=>{
     const k=itemKeyOf({description:it.label,size:''});
     const r=g[k]||(g[k]={key:k,label:String(it.label||'').trim()||'منتج',size:'',qty:0,minSale:null,costHint:null,unit:null,ordQty:0,fromBag:true,sell:null});
-    r.qty+=1;
+    r.qty+=(it.qty!=null&&+it.qty>0?+it.qty:1);
     if(it.price!=null&&+it.price>0)r.unit=+it.price;
     r.sell=(it.sell!=null?+it.sell:null);
   });

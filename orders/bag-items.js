@@ -26,7 +26,7 @@
       .replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
   }
   function itemsOf(b){return (b&&Array.isArray(b.items))?b.items:[];}
-  function sumPrice(items){return items.reduce((a,i)=>a+(+i.price||0),0);}
+  function sumPrice(items){return items.reduce((a,i)=>a+((+i.price||0)*(+i.qty||1)),0);}
 
   function parseList(txt){
     return normDigits(txt).split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
@@ -38,7 +38,8 @@
         if(m){label=m[1].trim();price=m[2];}
         else{label=l;price='';}
       }
-      return {label:label, price:Number(String(price).replace(/[^\d.]/g,''))||0};
+      const q3=parts[2]!=null?parseInt(String(parts[2]).replace(/[^\d]/g,''),10):1;
+      return {label:label, price:Number(String(price).replace(/[^\d.]/g,''))||0, qty:(q3>0?q3:1)};
     }).filter(r=>r.label);
   }
 
@@ -55,7 +56,8 @@
     return `<div class="bitems">${items.map((i,idx)=>`
       <div class="bitem">
         ${urls[i.photo]?`<a href="${urls[i.photo]}" target="_blank" rel="noopener noreferrer"><img class="bimg" src="${urls[i.photo]}" loading="lazy" alt="${esc(i.label||'')}"></a>`:`<div class="bimg"></div>`}
-        <div class="bc"><span class="bn">${esc(i.label||'منتج')}</span><span class="bp">شراء ${money(i.price||0)}</span>
+        <div class="bc"><span class="bn">${esc(i.label||'منتج')}</span><span class="bp">شراء ${money(i.price||0)}${(+i.qty||1)>1?' × '+(+i.qty)+' = '+money((+i.price||0)*(+i.qty||1)):''}</span>
+          <input class="bqty" data-bqty="${idx}" inputmode="numeric" placeholder="العدد" value="${(+i.qty||1)}">
           <input class="bsell${i.sell!=null?' on':''}" data-bsell="${idx}" inputmode="decimal" placeholder="سعر البيع" value="${i.sell!=null?i.sell:''}"></div>
         <button class="bdel noprint" data-bidel="${idx}" title="حذف المنتج">🗑</button>
       </div>`).join('')}</div>`;
@@ -71,6 +73,7 @@
     if(!header)return;
     const urls=await urlMapOf(items);
     const totalItems=sumPrice(items);
+    const pieces=items.reduce((a,i)=>a+(+i.qty||1),0);
     const sold=items.filter(i=>i.sell!=null&&+i.sell>0).length;
     const missing=items.length-sold;
 
@@ -86,7 +89,7 @@
     const html=`
     <div class="card">
       ${banner}
-      <div class="mb"><b>🧾 منتجات الباج (${items.length})</b></div>
+      <div class="mb"><b>🧾 منتجات الباج (${items.length})</b>${pieces>items.length?`<span class="muted" style="font-size:12px"> · ${pieces} قطعة</span>`:''}</div>
       <div class="muted" style="font-size:12.5px">إجمالي أسعار الشراء: <b>${money(totalItems)}</b> · البيع: <b>${sold}</b> محدد${missing?` · <b style="color:var(--red)">${missing} محتاج تسعير</b>`:''}</div>
       ${items.length?cardHtml(items,urls):'<div class="empty" style="padding:18px 10px"><span class="ic">🧾</span>مفيش منتجات مسجلة في الباج ده لسه</div>'}
       <div class="row noprint" style="margin-top:10px">
@@ -109,6 +112,22 @@
       </div>
     </div>`:''}`;
     header.insertAdjacentHTML('afterend',html);
+
+    // العدد لكل منتج
+    wrap.querySelectorAll('[data-bqty]').forEach(inp=>{
+      inp.onchange=async()=>{
+        const idx=+inp.dataset.bqty;
+        const cur=itemsOf(b).slice();
+        if(!cur[idx])return;
+        const q=parseInt(String(inp.value).replace(/[^\d]/g,''),10);
+        if(!(q>0)){toast('العدد لازم يكون 1 أو أكتر');inp.value=(+cur[idx].qty||1);return;}
+        if(q===(+cur[idx].qty||1))return;
+        cur[idx].qty=q;
+        const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
+        if(error){toast('مش عارف أحفظ العدد');return;}
+        b.items=cur;dqBust();toast('اتحفظ العدد');bagDetail(+id);
+      };
+    });
 
     // سعر البيع لكل منتج (سعر الشراء ثابت من قائمة الباج)
     wrap.querySelectorAll('[data-bsell]').forEach(inp=>{
@@ -201,7 +220,7 @@
             path='ss/bag-'+id+'-'+base+'-'+i+'.jpg';
             await uploadPhoto(path,blob,'image/jpeg');
           }
-          cur.push({label:rows[i].label,price:rows[i].price,photo:path});
+          cur.push({label:rows[i].label,price:rows[i].price,qty:rows[i].qty||1,sell:null,photo:path});
         }
         const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
         if(error)throw error;
