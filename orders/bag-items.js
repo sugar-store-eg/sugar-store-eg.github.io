@@ -52,12 +52,13 @@
     return map;
   }
 
-  function cardHtml(items,urls){
+  function cardHtml(items,urls,ordQ){
+    ordQ=ordQ||[];
     return `<div class="bitems">${items.map((i,idx)=>`
       <div class="bitem">
         ${urls[i.photo]?`<a href="${urls[i.photo]}" target="_blank" rel="noopener noreferrer"><img class="bimg" src="${urls[i.photo]}" loading="lazy" alt="${esc(i.label||'')}"></a>`:`<div class="bimg"></div>`}
         <div class="bc"><span class="bn">${esc(i.label||'منتج')}</span><span class="bp">شراء ${money(i.price||0)}${(+i.qty||1)>1?' × '+(+i.qty)+' = '+money((+i.price||0)*(+i.qty||1)):''}</span>
-          <input class="bqty" data-bqty="${idx}" inputmode="numeric" placeholder="العدد" value="${(+i.qty||1)}">
+          ${ordQ[idx]?`<div class="boq">العدد من الأوردر: ${ordQ[idx]} · تعديله من الأوردرات</div>`:`<input class="bqty" data-bqty="${idx}" inputmode="numeric" placeholder="العدد" value="${(+i.qty||1)}">`}
           <input class="bsell${i.sell!=null?' on':''}" data-bsell="${idx}" inputmode="decimal" placeholder="سعر البيع" value="${i.sell!=null?i.sell:''}"></div>
         <button class="bdel noprint" data-bidel="${idx}" title="حذف المنتج">🗑</button>
       </div>`).join('')}</div>`;
@@ -69,6 +70,26 @@
     const b=(BAGS||[]).find(x=>x.id===+id);
     if(!b)return;
     const items=itemsOf(b);
+    let ordQty={};
+    try{
+      const ords=await getOrders();
+      (ords||[]).forEach(o=>(o.ss_order_items||[]).forEach(i=>{
+        if(typeof itemBagOf==='function'&&itemBagOf(o,i)!==+id)return;
+        const d=String(i.description||'').trim().toLowerCase();
+        if(!d)return;
+        ordQty[d]=(ordQty[d]||0)+(+i.qty||1);
+      }));
+    }catch(e){}
+    const matchOrd=lab=>{
+      const L=String(lab||'').trim().toLowerCase();
+      if(!L)return 0;
+      let best=0,bestLen=-1;
+      Object.keys(ordQty).forEach(d=>{
+        if(L.indexOf(d)>=0||d.indexOf(L)>=0){if(d.length>bestLen){bestLen=d.length;best=ordQty[d];}}
+      });
+      return best||0;
+    };
+    const ordQ=items.map(x=>matchOrd(x.label));
     const header=wrap.querySelector('.card');
     if(!header)return;
     const urls=await urlMapOf(items);
@@ -91,7 +112,7 @@
       ${banner}
       <div class="mb"><b>🧾 منتجات الباج (${items.length})</b>${pieces>items.length?`<span class="muted" style="font-size:12px"> · ${pieces} قطعة</span>`:''}</div>
       <div class="muted" style="font-size:12.5px">إجمالي أسعار الشراء: <b>${money(totalItems)}</b> · البيع: <b>${sold}</b> محدد${missing?` · <b style="color:var(--red)">${missing} محتاج تسعير</b>`:''}</div>
-      ${items.length?cardHtml(items,urls):'<div class="empty" style="padding:18px 10px"><span class="ic">🧾</span>مفيش منتجات مسجلة في الباج ده لسه</div>'}
+      ${items.length?cardHtml(items,urls,ordQ):'<div class="empty" style="padding:18px 10px"><span class="ic">🧾</span>مفيش منتجات مسجلة في الباج ده لسه</div>'}
       <div class="row noprint" style="margin-top:10px">
         <button class="btn line sm" id="biAdd" style="flex:1">➕ ضيفي منتجات للباج</button>
       </div>

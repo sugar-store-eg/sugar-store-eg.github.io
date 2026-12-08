@@ -2309,7 +2309,7 @@ async function sellerBagScreen(bagId){
       ${pc.rows.length?pc.rows.map(r=>`
         <div class="pcard" data-key="${esc(r.key)}" style="border:1.5px solid ${r.bad?'var(--red)':'var(--line)'};border-radius:14px;padding:10px;margin-bottom:10px">
           <div class="h"><b>${esc(r.label)}</b><span class="muted">${r.size?esc(r.size)+' · ':''}${r.qty} قطعة</span></div>
-          <div class="muted" style="font-size:12px">سعر البيع للقطعة: ${r.minSale!=null?money(r.minSale):'—'}</div>
+          <div class="muted" style="font-size:12px">سعر البيع للقطعة: ${r.minSale!=null?money(r.minSale):'—'}${r.ordQty?` · العدد جاي من الأوردر — تعديله من الأوردرات`:''}</div>
           <div class="row mt">
             <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">سعر الشراء للقطعة</label><div class="pinro">${r.unit!=null?money(r.unit):'مش مسجّل'}</div></div>
             <div style="flex:none;text-align:left"><div class="muted" style="font-size:11.5px">إجمالي السطر</div><b>${r.line!=null?money(r.line):'—'}</b></div>
