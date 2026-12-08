@@ -360,6 +360,7 @@ function shell(title,sub,body,tab){
     <a href="#/summary" class="${tab==='summary'?'on':''}"><span class="ic">📊</span>ملخص</a>
     <a href="#/settings" class="${tab==='settings'?'on':''}"><span class="ic">⚙️</span>إعدادات</a>
   </nav>`;
+  document.body.classList.toggle('calm',tab==='home');
   document.getElementById('themeBtn').onclick=toggleTheme;
   document.getElementById('calcBtn').onclick=()=>{location.hash='#/calc';};
   document.getElementById('searchBtn').onclick=()=>{location.hash='#/search';};
@@ -483,16 +484,21 @@ async function ordersScreen(){
   const [orders,formNew]=await Promise.all([getOrdersAll(),getFormNew(),loadBags()]);
   const counts={'الكل':(orders||[]).length};
   STATUSES.concat(['ملغي']).forEach(s=>counts[s]=(orders||[]).filter(o=>o.status===s).length);
+  counts['عليها باقي']=(orders||[]).filter(o=>orderTotals(o).rem>0).length;
+  counts['مش في باج']=(orders||[]).filter(o=>o.bag_id==null).length;
   const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
   let list=(orders||[]);
-  if(listFilter!=='الكل')list=list.filter(o=>o.status===listFilter);
+  if(listFilter==='عليها باقي')list=list.filter(o=>orderTotals(o).rem>0);
+  else if(listFilter==='مش في باج')list=list.filter(o=>o.bag_id==null);
+  else if(listFilter!=='الكل')list=list.filter(o=>o.status===listFilter);
   if(listQ.trim()){const t=norm(listQ);list=list.filter(o=>norm(o.customer_name).includes(t)||(o.customer_phone||'').includes(listQ.trim()));}
   const wrap=document.querySelector('.wrap');
   wrap.innerHTML=`
     ${(formNew||[]).length?`<div class="card" style="border-color:var(--pink)"><b>📨 في ${formNew.length} طلب من فورم العملاء</b><div class="muted mb">لسه متضافش هنا</div><a class="btn sm" href="#/import" style="text-decoration:none;color:#fff;display:flex">راجعيهم وضيفيهم</a></div>`:''}
     <div class="field"><input id="q" placeholder="🔍 دوّر بالاسم أو الموبايل" value="${esc(listQ)}"></div>
     ${viewToggle('orders')}
-    <div class="chips"><a class="chip" href="#/bags" style="text-decoration:none">👜 الباجات</a><a class="chip" href="#/assign" style="text-decoration:none">🧩 تعيين المنتجات</a>${['الكل'].concat(STATUSES,['ملغي']).map(s=>`<button class="chip ${listFilter===s?'on':''}" data-s="${s}">${s} ${counts[s]?'('+counts[s]+')':''}</button>`).join('')}</div>
+    <div class="tabbar2">${['الكل','عليها باقي','مش في باج'].concat(STATUSES,['ملغي']).map(s=>`<button class="tbtn ${listFilter===s?'on':''}" data-s="${s}">${s}${counts[s]?' '+counts[s]:''}</button>`).join('')}</div>
+    <div class="chips" style="margin-bottom:10px"><a class="chip" href="#/bags" style="text-decoration:none">👜 الباجات</a><a class="chip" href="#/assign" style="text-decoration:none">🧩 تعيين المنتجات</a></div>
     <div id="lst" class="${getView('orders')==='grid'?'grid2':''}">
     ${list.length?list.map(o=>{const t=orderTotals(o);return `
       <a class="card ocard ${t.rem>0?'tint-red':'tint-green'}" href="#/order/${o.id}">
@@ -502,7 +508,7 @@ async function ordersScreen(){
       </a>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات هنا</div>'}
     </div>`;
   bindViewToggle('orders',ordersScreen);
-  wrap.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{listFilter=c.dataset.s;ordersScreen();});
+  wrap.querySelectorAll('.tbtn[data-s]').forEach(c=>c.onclick=()=>{listFilter=c.dataset.s;ordersScreen();});
   const q=document.getElementById('q');
   q.oninput=()=>{listQ=q.value;clearTimeout(q._t);q._t=setTimeout(ordersScreen,350);};
   if(listQ){q.focus();q.setSelectionRange(q.value.length,q.value.length);}
@@ -1228,6 +1234,7 @@ async function syncBagSellerTotal(bagId){
 }
 function pmsg(card,msg){const el=card?card.querySelector('.pmsg'):null;if(!el)return;el.style.color='var(--red)';el.style.fontWeight='800';el.style.fontSize='12.5px';el.textContent=msg;}
 let bagPick=new Set();
+let bagTab='الكل';
 async function bagsScreen(){
   bagPick=new Set([...bagPick]);
   shell('الباجات','علّمي على الأوردرات واعملي باج','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
@@ -1269,7 +1276,8 @@ async function bagsScreen(){
         </select>
       </div>`;}).join(''):'<div class="empty"><span class="ic">✅</span>كل الأوردرات اتطلبت — مفيش حاجة مستنية</div>'}
     <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
-    ${BAGS.length?`<div class="baggrid">${BAGS.map(b=>{
+    <div class="tabbar2">${[['الكل',BAGS.length],['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['خلصت',BAGS.filter(b=>b.status==='وصل').length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
+    ${BAGS.length?`<div class="baggrid">${BAGS.filter(b=>bagTab==='الكل'?true:bagTab==='خلصت'?b.status==='وصل':b.status!=='وصل').map(b=>{
       const bo=ordered.filter(o=>inBag(o,b.id));
       const btt=bagTotals(b,ordered);
       const sp=(bagSupPaid[b.id]||0), st=+b.supplier_total||0;
@@ -1294,6 +1302,7 @@ async function bagsScreen(){
         <div class="muted">${o.customer_phone?esc(o.customer_phone)+' · ':''}${money(t.total)}${t.rem>0?` · الباقي <b style="color:var(--red)">${money(t.rem)}</b>`:' · ✅ خالص'}</div>
       </a>`;}).join('');})()}
     <a class="btn ghost" href="#/orders" style="text-decoration:none;display:flex">رجوع للأوردرات</a>`;
+  document.querySelectorAll('[data-bt]').forEach(x=>x.onclick=()=>{bagTab=x.dataset.bt;bagsScreen();});
   const updCount=()=>{document.getElementById('bCount').textContent=bagPick.size;};
   updCount();
   document.querySelectorAll('.pickrow').forEach(row=>{
@@ -1626,6 +1635,7 @@ async function moneyScreen(){
 }
 
 /* ===== supplier ===== */
+let sellerTab='الكل';
 async function sellersScreen(){
   shell('حسابات السيلر','كل سيلر وباقي عليه','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
   const [,,rows,ordersAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getSupLedger(),getOrders(),loadBagPrices()]);
@@ -1639,13 +1649,15 @@ async function sellersScreen(){
   SELLERS.forEach(x=>{const t=totFor(x.id);tO+=t.owed;tP+=t.paid;});
   tO+=all0.owed;tP+=all0.paid;
   const hasNone=BAGS.some(b=>!b.seller_id&&(+b.supplier_total>0))||(rows||[]).some(r=>!r.seller_id);
+  setTimeout(()=>{document.querySelectorAll('[data-st]').forEach(x=>x.onclick=()=>{sellerTab=x.dataset.st;sellersScreen();});},0);
   document.querySelector('.wrap').innerHTML=`
     <div class="stats">
       <div class="stat"><b>${money(tO)}</b><span>إجمالي المستحق للسيلر</span></div>
       <div class="stat"><b style="color:var(--green)">${money(tP)}</b><span>اللي دفعناه</span></div>
       <div class="stat"><b style="color:${tO-tP>0?'var(--red)':'var(--green)'}">${money(tO-tP)}</b><span>الباقي للسيلر</span></div>
     </div>
-    ${SELLERS.map(x=>{const t=totFor(x.id);return `
+    <div class="tabbar2">${[['الكل',SELLERS.length],['عليه فلوس',SELLERS.filter(x=>{const t=totFor(x.id);return t.owed-t.paid>0.5;}).length]].map(([t,n])=>`<button class="tbtn ${sellerTab===t?'on':''}" data-st="${t}">${t} ${n}</button>`).join('')}</div>
+    ${SELLERS.filter(x=>{if(sellerTab==='الكل')return true;const t=totFor(x.id);return t.owed-t.paid>0.5;}).map(x=>{const t=totFor(x.id);return `
       <a class="card ocard ${t.owed-t.paid>0.5?'tint-red':'tint-green'}" href="#/sellers/${x.id}" style="text-decoration:none;color:inherit;display:block">
         <div class="h"><b>💼 ${esc(x.name)}</b></div>
         <div class="nums"><span>مستحق <b>${money(t.owed)}</b></span><span>مدفوع <b style="color:var(--green)">${money(t.paid)}</b></span><span>الباقي <b style="color:${t.owed-t.paid>0?'var(--red)':'var(--green)'}">${money(t.owed-t.paid)}</b></span></div>
@@ -2578,111 +2590,106 @@ function calcScreen(){
 }
 
 /* ===== home / dashboard ===== */
-async function homeScreen(){
-  shell('الرئيسية','كل حاجة في نظرة واحدة',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'home');
-  const [orders,pays,led,bagsL,sellersL,notesAll,PRICES,trs,tled]=await Promise.all([getOrders(),getPayments(),getSupLedger(),loadBags(),loadSellers(),getNotes(),loadBagPrices(),getTraders(),getTraderLedger()]);
+const HVG={
+ orders:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3.5 8.5 12 4l8.5 4.5v7L12 20l-8.5-4.5z"/><path d="M3.5 8.5 12 13l8.5-4.5M12 13v7"/></svg>',
+ bags:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
+ sellers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.8 20c1.4-3.3 4-4.9 7.2-4.9s5.8 1.6 7.2 4.9"/></svg>',
+ money:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="2.6" y="6" width="18.8" height="12.5" rx="3"/><path d="M2.6 10.4h18.8"/><circle cx="17" cy="14.8" r="1.25" fill="currentColor" stroke="none"/></svg>',
+ reports:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 19V5M4 19h16"/><path d="M8 15v-4M12.5 15V7M17 15v-6"/></svg>',
+ flag:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V4.5"/><path d="M6 5.2c3.6-1.7 6.4 1.6 12 0v8.6c-5.6 1.6-8.4-1.7-12 0"/></svg>',
+ go:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6l6 6-6 6"/></svg>'
+};
+function homeAlerts(d){
+  const {orders,bagsL,sellersL,led,notesAll,PRICES}=d;
+  const all=orders||[];const alerts=[];
   const notesDue=(notesAll||[]).filter(noteDue);
-  const all=orders||[];
-  const tot=all.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);return a;},{total:0,paid:0,rem:0});
-  const cnt=st=>all.filter(o=>o.status===st).length;
   const owing=all.filter(o=>orderTotals(o).rem>0);
   const unbagged=all.filter(o=>o.bag_id==null);
-  const openBags=(bagsL||[]).filter(b=>b.status!=='وصل');
-  const owed=(bagsL||[]).reduce((a,b)=>a+(+b.supplier_total||0),0);
-  const paidSup=(led||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
-  const supRem=owed-paidSup;
-  const sellerBal=(sellersL||[]).map(s=>{
-    const o=(bagsL||[]).filter(b=>+b.seller_id===+s.id).reduce((a,b)=>a+(+b.supplier_total||0),0);
-    const p=(led||[]).filter(r=>r.kind==='paid'&&String(r.seller_id)===String(s.id)).reduce((a,r)=>a+(+r.amount_egp||0),0);
-    return {name:s.name,bal:o-p};
-  }).filter(x=>x.bal>0.5);
-  const trList=trs||[];
-  const trAgg={};
-  (tled||[]).forEach(r=>{const k=r.trader_id;trAgg[k]=trAgg[k]||{took:0,paid:0};if(r.kind==='sale')trAgg[k].took+=+r.amount_egp||0;else trAgg[k].paid+=+r.amount_egp||0;});
-  const trTook=Object.values(trAgg).reduce((a,x)=>a+x.took,0);
-  const trPaid=Object.values(trAgg).reduce((a,x)=>a+x.paid,0);
-  const trRem=trTook-trPaid;
   const bagStatsAll=(bagsL||[]).map(b=>{const x=bagTotals(b,all);return {b,...x};});
   const bagAlerts=bagStatsAll.filter(x=>x.state==='due');
   const overBags=bagStatsAll.filter(x=>x.state==='over');
   const badPricing=(bagsL||[]).map(b=>bagPricing(b.id,all,PRICES,bagTotals(b,all).value)).filter(x=>x.over);
   const lateBags=bagAlerts.filter(x=>x.b.status!=='مفتوح');
-  const alerts=[];
-  if(lateBags.length)alerts.push({ic:'🚨',txt:`${lateBags.length} باج ${lateBags[0].b.status} وفيه باقي متحصلش (${money(lateBags.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags',color:'var(--red)'});
+  if(lateBags.length)alerts.push({ic:'🚨',c:'r',txt:`${lateBags.length} باج ${lateBags[0].b.status} وفيه باقي متحصلش (${money(lateBags.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags'});
   const openUnpaid=bagAlerts.filter(x=>x.b.status==='مفتوح');
-  if(openUnpaid.length)alerts.push({ic:'⏳',txt:`${openUnpaid.length} باج لسه متحصلش بالكامل (${money(openUnpaid.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags',color:'var(--ink2)'});
-  if(overBags.length)alerts.push({ic:'⬆️',txt:`${overBags.length} باج المحصل فيه زاد عن قيمته بـ ${money(overBags.reduce((a,x)=>a+x.excess,0))}`,href:'#/bags',color:'var(--violet)'});
-  if(badPricing.length)alerts.push({ic:'⛔',txt:`${badPricing.length} باج فيها مشكلة تسعير: المستحق للسيلر أكبر من إجمالي الباج`,href:'#/bags',color:'var(--red)'});
-  if(unbagged.length)alerts.push({ic:'📦',txt:`${unbagged.length} أوردر مش في باج`,href:'#/bags',color:'var(--pink)'});
-  if(owing.length)alerts.push({ic:'💰',txt:`${owing.length} عميلة عليها باقي (${money(owing.reduce((a,o)=>a+orderTotals(o).rem,0))})`,href:'#/dues',color:'var(--red)'});
-  const odCust={};
-  owing.forEach(o=>{const k=custKey(o);if(!odCust[k]||String(o.created_at)<String(odCust[k]))odCust[k]=o.created_at;});
-  const overdue=Object.values(odCust).filter(d=>daysSince(d)>=(settings.dueDays||7));
-  if(overdue.length)alerts.push({ic:'⏰',txt:`${overdue.length} عميلة متأخرة أكتر من ${settings.dueDays||7} أيام`,href:'#/dues',color:'var(--red)'});
-  if(notesDue.length)alerts.unshift({ic:'📝',txt:`${notesDue.length} ملاحظة مستنية تتفكر (${notesDue[0].body.slice(0,36)}${notesDue[0].entity_label?' — '+notesDue[0].entity_label:''})`,href:'#/notes',color:'var(--red)'});
-  if(sellerBal.length)alerts.push({ic:'💸',txt:`${sellerBal.length} سيلر ليه فلوس (${money(sellerBal.reduce((a,x)=>a+x.bal,0))})`,href:'#/sellers',color:'var(--red)'});
-  if(!(bagsL||[]).length)alerts.push({ic:'👜',txt:'لسه مفيش باجات — اعملي أول باج',href:'#/bags',color:'var(--ink2)'});
+  if(openUnpaid.length)alerts.push({ic:'⏳',c:'',txt:`${openUnpaid.length} باج لسه متحصلش بالكامل (${money(openUnpaid.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags'});
+  if(overBags.length)alerts.push({ic:'⬆️',c:'',txt:`${overBags.length} باج المحصل فيه زاد عن قيمته بـ ${money(overBags.reduce((a,x)=>a+x.excess,0))}`,href:'#/bags'});
+  if(badPricing.length)alerts.push({ic:'⛔',c:'r',txt:`${badPricing.length} باج فيها مشكلة تسعير: المستحق للسيلر أكبر من إجمالي الباج`,href:'#/bags'});
+  if(unbagged.length)alerts.push({ic:'📦',c:'a',txt:`${unbagged.length} أوردر مش في باج`,href:'#/bags'});
+  if(owing.length)alerts.push({ic:'💰',c:'r',txt:`${owing.length} عميلة عليها باقي (${money(owing.reduce((a,o)=>a+orderTotals(o).rem,0))})`,href:'#/dues'});
+  const odCust={};owing.forEach(o=>{const k=custKey(o);if(!odCust[k]||String(o.created_at)<String(odCust[k]))odCust[k]=o.created_at;});
+  const overdue=Object.values(odCust).filter(dd=>daysSince(dd)>=(settings.dueDays||7));
+  if(overdue.length)alerts.push({ic:'⏰',c:'r',txt:`${overdue.length} عميلة متأخرة أكتر من ${settings.dueDays||7} أيام`,href:'#/dues'});
+  if(notesDue.length)alerts.unshift({ic:'📝',c:'r',txt:`${notesDue.length} ملاحظة مستنية تتفكر (${notesDue[0].body.slice(0,36)}${notesDue[0].entity_label?' — '+notesDue[0].entity_label:''})`,href:'#/notes'});
+  const sellerBal=(sellersL||[]).map(x=>{
+    const o=(bagsL||[]).filter(b=>+b.seller_id===+x.id).reduce((a,b)=>a+bagOwed(b,all,PRICES),0);
+    const p=(led||[]).filter(r=>r.kind==='paid'&&ledgerMine([r],x.id).length).reduce((a,r)=>a+(+r.amount_egp||0),0);
+    return {name:x.name,bal:o-p};
+  }).filter(x=>x.bal>0.5);
+  if(sellerBal.length)alerts.push({ic:'💸',c:'r',txt:`${sellerBal.length} سيلر ليه فلوس (${money(sellerBal.reduce((a,x)=>a+x.bal,0))})`,href:'#/sellers'});
+  if(!(bagsL||[]).length)alerts.push({ic:'👜',c:'',txt:'لسه مفيش باجات — اعملي أول باج',href:'#/bags'});
+  return alerts;
+}
+async function homeScreen(){
+  shell('الرئيسية','كل حاجة في نظرة واحدة',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'home');
+  const [orders,pays,led,bagsL,sellersL,notesAll,PRICES,trs,tled]=await Promise.all([getOrders(),getPayments(),getSupLedger(),loadBags(),loadSellers(),getNotes(),loadBagPrices(),getTraders(),getTraderLedger()]);
+  const all=orders||[];
+  const m0=cairoDay(new Date()).slice(0,7);
+  const mOrders=all.filter(o=>String(cairoDay(new Date(o.created_at))).slice(0,7)===m0);
+  const tot=mOrders.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);return a;},{total:0,paid:0,rem:0});
+  const alerts=homeAlerts({orders:all,bagsL,sellersL,led,notesAll,PRICES});
+  const supOwed=(bagsL||[]).reduce((a,b)=>a+bagOwed(b,all,PRICES),0);
+  const supPaid=(led||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const supRem=supOwed-supPaid;
+  const trAgg={};(tled||[]).forEach(r=>{const k=r.trader_id;trAgg[k]=trAgg[k]||{took:0,paid:0};if(r.kind==='sale')trAgg[k].took+=+r.amount_egp||0;else trAgg[k].paid+=+r.amount_egp||0;});
+  const trRem=Object.values(trAgg).reduce((a,x)=>a+x.took-x.paid,0);
+  const sq=(href,icon,name,sub,num,cls)=>`<a class="hsq" href="${href}"><div class="ic ${cls||''}">${HVG[icon]}</div>${num!=null?`<div class="num">${num}</div>`:`<div class="go">${HVG.go}</div>`}<div class="end"><b>${name}</b><span>${sub}</span></div></a>`;
+  const al=alerts.slice(0,3);
   document.querySelector('.wrap').innerHTML=`
-    <div class="stats">
-      <div class="stat"><b>${money(tot.total)}</b><span>إجمالي المبيعات</span></div>
-      <div class="stat"><b style="color:var(--green)">${money(tot.paid)}</b><span>اتحصّل</span></div>
-      <div class="stat"><b style="color:${tot.rem>0?'var(--red)':'var(--green)'}">${money(tot.rem)}</b><span>الباقي على العميلات</span></div>
+  <div class="h2">
+    <div class="hstrip">
+      <div class="s p"><span class="lbl">مبيعات الشهر</span><b>${money(tot.total)}</b></div>
+      <div class="s g"><span class="lbl">اتحصل</span><b>${money(tot.paid)}</b></div>
+      <div class="s r"><span class="lbl">الباقي على العميلات</span><b>${money(tot.rem)}</b></div>
     </div>
-    <div class="card">
-      <div class="mb"><b>📊 الأوردرات (${all.length})</b></div>
-      <div class="seg">
-        <a href="#/orders" style="text-decoration:none;color:inherit;display:block;text-align:center">📝 جديد<br><b>${cnt('جديد')}</b></a>
-        <a href="#/orders" style="text-decoration:none;color:inherit;display:block;text-align:center">🛍️ اتطلب<br><b>${cnt('اتطلب من شي إن')}</b></a>
-        <a href="#/orders" style="text-decoration:none;color:inherit;display:block;text-align:center">📦 وصل<br><b>${cnt('وصل')}</b></a>
-        <a href="#/orders" style="text-decoration:none;color:inherit;display:block;text-align:center">✅ اتسلم<br><b>${cnt('اتسلم')}</b></a>
-      </div>
+    <a class="halert" href="#/alerts">
+      <div class="h"><div class="ic">${HVG.flag}</div><div class="t"><b>محتاج تصرف</b><span>${alerts.length?alerts.length+' حاجات مستنية':'كله تمام'}</span></div></div>
+      ${al?`<div class="pills">${al.map(a=>`<span class="hpill ${a.c||''}">${esc(a.ic+' '+a.txt).slice(0,44)}</span>`).join('')}</div>`:''}
+    </a>
+    <div class="hgrid">
+      ${sq('#/orders','orders','الأوردرات','كل الطلبات',all.length,'p')}
+      ${sq('#/bags','bags','الباجات','شغالة ومخلصة',(bagsL||[]).length,'g')}
+      ${sq('#/sellers','sellers','السيلرات','حساب كل سيلر',(sellersL||[]).length,'a')}
+      ${sq('#/money','money','الفلوس','الباقي عليا للسيلرين',money(supRem),'')}
+      ${sq('#/summary','reports','التقارير','ملخص الفترة',null,'')}
+      ${sq('#/alerts','flag','محتاج تصرف','حاجات مستنية',alerts.length,'r')}
     </div>
-    <div class="card">
-      <div class="mb"><b>👜 الباجات المفتوحة (${openBags.length})</b></div>
-      ${openBags.length?openBags.slice(0,4).map(b=>{const x=bagTotals(b,all);return `<a href="#/bags/${b.id}" style="text-decoration:none;color:inherit"><div class="led"><span style="flex:1">${esc(b.name)}<br><span class="muted" style="font-size:11.5px">${money(x.paid)} من ${money(x.value)}</span></span><span class="st">${esc(b.status)}</span>${x.state==='over'?`<span class="muted" style="color:var(--violet);font-size:12px">زيادة ${money(x.excess)}</span>`:x.state==='done'?'<span style="font-size:12px;color:var(--green)">✅</span>':`<span class="muted" style="color:var(--red);font-size:12px">باقي ${money(x.rem)}</span>`}</div></a>`;}).join(''):'<div class="muted">مفيش باجات مفتوحة</div>'}
-      <a class="btn ghost sm mt" href="#/bags" style="text-decoration:none;display:flex">كل الباجات</a>
+    <div class="hquick">
+      <a class="btn" href="#/new">➕ أوردر جديد</a>
+      <a class="btn ghost" href="#/bags">👜 باج جديد</a>
     </div>
-    <div class="card">
-      <div class="mb"><b>💼 حساب السيلرز</b></div>
-      <div class="stats">
-        <div class="stat"><b>${money(owed)}</b><span>المستحق للسيلرز</span></div>
-        <div class="stat"><b style="color:var(--green)">${money(paidSup)}</b><span>اتدفع</span></div>
-        <div class="stat"><b style="color:${supRem>0?'var(--red)':'var(--green)'}">${money(supRem)}</b><span>الباقي عليا</span></div>
-      </div>
-      <a class="btn ghost sm mt" href="#/sellers" style="text-decoration:none;display:flex">حسابات السيلرز</a>
+    <div class="hlinks">
+      <a href="#/dues">المتأخرات</a>
+      <a href="#/notes">الملاحظات</a>
+      <a href="#/search">بحث سريع</a>
+      <a href="#/log">سجل التغييرات</a>
+      <a href="#/reviews">تقييمات العملاء</a>
+      <a href="#/traders">التجار</a>
+      <a href="#/assign">تعيين المنتجات</a>
+      <a href="#/calc">حاسبة السعر</a>
     </div>
-    <div class="card">
-      <div class="mb"><b>🧑‍🤝‍🧑 تجار الجملة (${trList.length})</b></div>
-      <div class="stats">
-        <div class="stat"><b>${money(trTook)}</b><span>إجمالي فواتيرهم</span></div>
-        <div class="stat"><b style="color:var(--green)">${money(trPaid)}</b><span>المدفوع منهم</span></div>
-        <div class="stat"><b style="color:${trRem>0.5?'var(--red)':'var(--green)'}">${money(trRem)}</b><span>الباقي عليهم</span></div>
-      </div>
-      <a class="btn ghost sm mt" href="#/traders" style="text-decoration:none;display:flex">كل التجار</a>
-    </div>
-    <div class="card">
-      <div class="mb"><b>🔔 تنبيهات</b></div>
-      ${alerts.length?alerts.map(a=>`<a href="${a.href}" style="text-decoration:none;color:inherit"><div class="led"><span style="flex:none">${a.ic}</span><span style="flex:1;color:${a.color}">${a.txt}</span><span class="muted">›</span></div></a>`).join(''):'<div class="muted">كله تمام ✅</div>'}
-    </div>
-    <div class="card">
-      <div class="mb"><b>⚡ اختصارات</b></div>
-      <div class="row" style="flex-wrap:wrap">
-        <a class="btn sm" href="#/new" style="text-decoration:none;color:#fff;flex:1;min-width:44%">➕ أوردر جديد</a>
-        <a class="btn sm" href="#/calc" style="text-decoration:none;color:#fff;flex:1;min-width:44%">🧮 حاسبة السعر</a>
-      </div>
-      <div class="row mt" style="flex-wrap:wrap">
-        <a class="btn ghost sm" href="#/bags" style="text-decoration:none;flex:1;min-width:44%">👜 باج جديد</a>
-        <a class="btn ghost sm" href="#/money" style="text-decoration:none;flex:1;min-width:44%">💰 الفلوس</a>
-      </div>
-      <div class="row mt" style="flex-wrap:wrap">
-        <a class="btn ghost sm" href="#/notes" style="text-decoration:none;flex:1;min-width:44%;position:relative">📝 الملاحظات${notesDue.length?`<span style="background:var(--red);color:#fff;border-radius:99px;padding:1px 7px;font-size:11px;font-weight:800">${notesDue.length}</span>`:''}</a>
-        <a class="btn ghost sm" href="#/search" style="text-decoration:none;flex:1;min-width:44%">🔍 بحث سريع</a>
-        <a class="btn ghost sm" href="#/dues" style="text-decoration:none;flex:1;min-width:44%">🧾 المتأخرات</a>
-        <a class="btn ghost sm" href="#/log" style="text-decoration:none;flex:1;min-width:44%">📜 سجل التغييرات</a>
-        <a class="btn ghost sm" href="#/reviews" style="text-decoration:none;flex:1;min-width:44%">⭐ تقييمات العملاء<span id="rvPending"></span></a>
-      </div>
-    </div>`;
-  try{sb.from('ss_reviews').select('id').eq('status','pending').then(r=>{const n=((r&&r.data)||[]).length;const el=document.getElementById('rvPending');if(el&&n)el.textContent=' ('+n+')';},()=>{});}catch(e){}
+    ${trRem>0.5?`<div style="font-size:11.5px;color:var(--calm-ink3);margin-top:10px">الباقي عند التجار: ${money(trRem)}</div>`:''}
+  </div>`;
+  try{sb.from('ss_reviews').select('id').eq('status','pending').then(r=>{const n=((r&&r.data)||[]).length;const el=document.querySelector('.hlinks a[href="#/reviews"]');if(el&&n)el.textContent='تقييمات العملاء ('+n+')';},()=>{});}catch(e){}
+}
+async function alertsScreen(){
+  shell('محتاج تصرف','كل اللي مستني منك',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'home');
+  const [orders,led,bagsL,sellersL,notesAll,PRICES]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),getNotes(),loadBagPrices()]);
+  const alerts=homeAlerts({orders,bagsL,sellersL,led,notesAll,PRICES});
+  document.querySelector('.wrap').innerHTML=`
+  <div class="h2">
+    ${alerts.length?alerts.map(a=>`<a class="halert" href="${a.href}" style="background:var(--card)"><div class="h"><div class="ic" style="background:var(--calm-slate-t);color:var(--calm-slate)">${esc(a.ic)}</div><div class="t"><b style="font-size:13.5px">${esc(a.txt)}</b></div><div class="go" style="position:static;color:var(--calm-ink3)">${HVG.go}</div></div></a>`).join(''):'<div class="empty"><span class="ic">✅</span>كله تمام — مفيش حاجة مستنية</div>'}
+  </div>`;
 }
 
 /* ===== summary ===== */
@@ -3057,6 +3064,7 @@ async function route(){
   const cu=h.match(/^#\/customer\/(.+)$/);
   if(cu){await customerScreen(decodeURIComponent(cu[1]));await mountNotesForRoute();return;}
   if(h==='#/home'||h==='#/'||h==='')return homeScreen();
+  if(h==='#/alerts')return alertsScreen();
   if(h==='#/supplier'||h==='#/sellers')return sellersScreen();
   const slS=h.match(/^#\/sellers\/(\d+)\/statement$/);
   if(slS)return sellerStatementScreen(+slS[1]);
