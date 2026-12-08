@@ -1168,6 +1168,22 @@ function bagProducts(bagId,orders,prices){
     if(itemBagOf(o,i)!==+bagId)return;
     const k=itemKeyOf(i),q=+i.qty||1,sp=+i.price_egp||0,cp=+i.cost_egp||0;
     let r=g[k];
+    if(!r){
+      /* مطابقة بالاسم الجزئي: نختار أطول اسم منتج في الباج يحتوي اسم القطعة (أو العكس) */
+      const want=String(i.description||'').trim().toLowerCase();
+      let best=null;
+      if(want){
+        Object.keys(g).forEach(kk=>{
+          const r2=g[kk];
+          if(!r2||!r2.fromBag)return;
+          const lab=String(r2.label||'').trim().toLowerCase();
+          if(!lab)return;
+          if(lab.indexOf(want)<0&&want.indexOf(lab)<0)return;
+          if(!best||lab.length>String(best.label||'').trim().length)best=r2;
+        });
+      }
+      if(best)r=best;
+    }
     if(!r)r=g[k]={key:k,label:String(i.description||'').trim()||'قطعة',size:i.size||'',qty:0,minSale:null,costHint:null,unit:null,ordQty:0,fromBag:false,sell:null};
     r.ordQty+=q;
     if(sp>0&&(r.minSale===null||sp<r.minSale))r.minSale=sp;
