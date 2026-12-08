@@ -1268,7 +1268,7 @@ async function bagsScreen(){
         <div style="flex:1;min-width:0">
           <div class="h"><b>${esc(o.customer_name)}</b>${o.bag_id&&bagById(o.bag_id)?`<span class="muted" style="font-size:12px">👜 ${esc(bagById(o.bag_id).name)}</span>`:''}</div>
           <div class="muted" style="font-size:12.5px">${itms||'—'}</div>
-          <div class="muted" style="font-size:12.5px">${o.customer_phone?esc(o.customer_phone)+' · ':''}${money(t.total)}</div>
+          <div class="muted" style="font-size:12.5px">${o.customer_phone?esc(o.customer_phone)+' · ':''}<span style="white-space:nowrap">${money(t.total)}</span></div>
         </div>
         <div style="flex:none;width:112px">
         <div style="font-size:10.5px;color:var(--calm-ink3);font-weight:700;margin-bottom:3px">الباج</div>
