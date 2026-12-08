@@ -1145,6 +1145,8 @@ function bagTotals(b,orders){
   return {orders:bo,value:val,auto,paid:paidF,autoPaid,rem,excess,state,pct:val>0?Math.min(100,Math.round(paidF/val*100)):0,manual:b.value_override!=null,manualPaid:b.paid_override!=null};
 }
 /* ===== seller pricing per bag (سعر السيلر لكل منتج) ===== */
+const bagSellerIdOf=bid=>{const bb=(typeof bagById==='function')?bagById(bid):null;return bb&&bb.seller_id?String(bb.seller_id):null;};
+const ledgerMine=(rows,sid)=>(rows||[]).filter(r=>sid?(String(r.seller_id)===String(sid)||(r.bag_id&&bagSellerIdOf(r.bag_id)===String(sid))):(!r.seller_id&&!bagSellerIdOf(r.bag_id)));
 let BAGPRICES={};
 async function loadBagPrices(){
   const rows=await dq('bagprices',async()=>{const {data,error}=await sb.from('ss_bag_prices').select('*');if(error)return [];return data||[];});
@@ -1527,6 +1529,9 @@ async function bagDetail(id){
   document.getElementById('bagSeller').onchange=async()=>{
     const v=document.getElementById('bagSeller').value;
     await sb.from('ss_bags').update({seller_id:+v||null}).eq('id',id);
+    if(v){
+      try{await sb.from('supplier_ledger').update({seller_id:+v}).eq('bag_id',id).is('seller_id',null);}catch(e){}
+    }
     dqBust();
     toast(v?'السيلر اتسجل ✅':'اتشال السيلر');bagDetail(id);
   };
@@ -1691,7 +1696,7 @@ async function sellerDetail(sid){
   const [,,rows,ordersAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getSupLedger(),getOrders(),loadBagPrices()]);
   const seller=sid?sellerById(sid):null;
   if(sid&&!seller){document.querySelector('.wrap').innerHTML='<div class="empty">السيلر مش موجود</div>';return;}
-  const mine=(rows||[]).filter(r=>sid?String(r.seller_id)===String(sid):!r.seller_id);
+  const mine=ledgerMine(rows,sid);
   const myBags=BAGS.filter(b=>sid?String(b.seller_id)===String(sid):!b.seller_id);
   const bagPaid=bid=>mine.filter(r=>r.kind==='paid'&&+r.bag_id===+bid).reduce((a,r)=>a+(+r.amount_egp||0),0);
   const owed=mine.filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0)+myBags.reduce((a,b)=>a+(+b.supplier_total||0),0);
@@ -1813,7 +1818,7 @@ async function sellerStatementScreen(sid){
   const [,,rows]=await Promise.all([loadBags(),loadSellers(),getSupLedger()]);
   const seller=sid?sellerById(sid):null;
   if(sid&&!seller){document.querySelector('.wrap').innerHTML='<div class="empty">السيلر مش موجود</div>';return;}
-  const mine=(rows||[]).filter(r=>sid?String(r.seller_id)===String(sid):!r.seller_id);
+  const mine=ledgerMine(rows,sid);
   const myBags=BAGS.filter(b=>sid?String(b.seller_id)===String(sid):!b.seller_id);
   const bagPaid=bid=>mine.filter(r=>r.kind==='paid'&&+r.bag_id===+bid).reduce((a,r)=>a+(+r.amount_egp||0),0);
   const manOwed=mine.filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0);
