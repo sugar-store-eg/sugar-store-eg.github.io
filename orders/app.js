@@ -1162,6 +1162,7 @@ function bagProducts(bagId,orders,prices){
     const r=g[k]||(g[k]={key:k,label:String(it.label||'').trim()||'منتج',size:'',qty:0,minSale:null,costHint:null,unit:null,ordQty:0,fromBag:true,sell:null});
     r.qty+=(it.qty!=null&&+it.qty>0?+it.qty:1);
     if(it.price!=null&&+it.price>0)r.unit=+it.price;
+    if(it.photo)r.photo=it.photo;
     r.sell=(it.sell!=null?+it.sell:null);
   });
   (orders||[]).forEach(o=>(o.ss_order_items||[]).forEach(i=>{
@@ -2370,6 +2371,13 @@ async function sellerBagViewScreen(bagId){
   const pc=bagPricing(bagId,ordersAll,PRICES,btt.value);
   const pays=(ledAll||[]).filter(r=>+r.bag_id===+bagId&&r.kind==='paid').sort((a,c)=>String(a.entry_date||a.created_at).localeCompare(String(c.entry_date||c.created_at)));
   const paid=pays.reduce((a,r)=>a+(+r.amount_egp||0),0);
+  /* صور منتجات الباج للفاتورة */
+  let bagPhotoUrls={};
+  try{
+    const paths=[...new Set((b.items||[]).map(x=>x.photo).filter(Boolean))];
+    const us=await signedPhotos(paths);
+    paths.forEach((p,i)=>{bagPhotoUrls[p]=us[i]||'';});
+  }catch(e){}
   const bagOrders=ordersAll.filter(o=>inBag(o,bagId));
   const paths=[...new Set(bagOrders.flatMap(o=>o.photos||[]))];
   const urls=await signedPhotos(paths);
@@ -2384,8 +2392,8 @@ async function sellerBagViewScreen(bagId){
       <div class="cl"><span>السيلر</span><b>${seller?esc(seller.name):'—'}</b></div>
       <div class="cl"><span>الباج</span><b>${esc(b.name)}</b></div>
       <table>
-        <tr><th>المنتج</th><th>العدد</th><th>سعر القطعة</th><th>الإجمالي</th></tr>
-        ${pc.rows.map(r=>`<tr><td>${esc(r.label)}${r.size?' ('+esc(r.size)+')':''}</td><td>${r.qty}</td><td>${r.unit!=null?fmt(r.unit):'—'}</td><td>${r.line!=null?fmt(r.line):'—'}</td></tr>`).join('')||'<tr><td colspan="4">مفيش منتجات</td></tr>'}
+        <tr><th></th><th>المنتج</th><th>العدد</th><th>سعر القطعة</th><th>الإجمالي</th></tr>
+        ${pc.rows.map(r=>`<tr><td style="width:54px">${r.photo&&bagPhotoUrls[r.photo]?`<img src="${bagPhotoUrls[r.photo]}" crossorigin="anonymous" style="width:46px;height:46px;object-fit:cover;border-radius:8px;display:block">`:''}</td><td>${esc(r.label)}${r.size?' ('+esc(r.size)+')':''}</td><td>${r.qty}</td><td>${r.unit!=null?fmt(r.unit):'—'}</td><td>${r.line!=null?fmt(r.line):'—'}</td></tr>`).join('')||'<tr><td colspan="5">مفيش منتجات</td></tr>'}
       </table>
       <div class="sums">
         <div class="cl"><span>إجمالي الباج</span><b>${money(pc.due)}</b></div>
