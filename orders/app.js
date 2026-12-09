@@ -1177,6 +1177,11 @@ const normAr=t=>String(t||'')
   .replace(/\s+/g,' ').trim().toLowerCase();
 const toksAr=t=>normAr(t).split(' ').filter(Boolean);
 const tokHitAr=(a,b)=>!!a&&!!b&&(a===b||(a.length>=3&&b.length>=3&&(a.indexOf(b)===0||b.indexOf(a)===0)));
+const ARNUM={واحد:'1',اول:'1',سنه:'1',سنتين:'2',اتنين:'2',تلات:'3',تلاته:'3',ثلاثه:'3',اربع:'4',اربعه:'4',خمس:'5',خمسه:'5',ست:'6',سته:'6',سبع:'7',سبعه:'7',تمان:'8',تمانيه:'8',تسع:'9',تسعه:'9',عشر:'10',عشره:'10'};
+const numsIn=t=>{let x=normAr(t).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  Object.keys(ARNUM).forEach(w=>{x=x.replace(new RegExp(w,'g'),' '+ARNUM[w]+' ');});
+  return (x.match(/\d+/g)||[]).map(Number);};
+const sizeClash=(a,b)=>{const x=numsIn(a),y=numsIn(b);return !!(x.length&&y.length&&!x.some(n=>y.indexOf(n)>=0));};
 const itemKeyOf=it=>(normAr(it&&it.description)||'بدون اسم')+'|'+normAr(it&&it.size);
 function bagProducts(bagId,orders,prices){
   const bb=bagById(bagId);
@@ -1214,7 +1219,11 @@ function bagProducts(bagId,orders,prices){
           });
         }
       }
-      if(best)r=best;
+      if(best){
+        r=best;
+        /* مطابقة بالاسم بس — لو المقاسات بتقول حاجة تانية، ننبّه بدل ما نسكت */
+        if(sizeClash((i.description||'')+' '+(i.size||''),r.label))r.clash=1;
+      }
     }
     if(!r)r=g[k]={key:k,label:String(i.description||'').trim()||'قطعة',size:i.size||'',qty:0,minSale:null,costHint:null,unit:null,ordQty:0,fromBag:false,sell:null};
     r.ordQty+=q;
@@ -2376,8 +2385,10 @@ async function sellerBagScreen(bagId){
             <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">سعر الشراء للقطعة</label><div class="pinro">${r.unit!=null?money(r.unit):'مش مسجّل'}</div></div>
             <div style="flex:none;text-align:left"><div class="muted" style="font-size:11.5px">إجمالي السطر</div><b>${r.line!=null?money(r.line):'—'}</b></div>
           </div>
-          ${r.fromBag?'':`<div class="muted" style="font-size:11.5px">القطعة دي مش مربوطة بمنتج في الباج — اربطيها بمنتج من الباج عشان السعر والعدد يبقوا واحد.</div>
-            <select class="linkbag noprint" data-key="${esc(r.key)}" style="margin-top:6px;font-size:12.5px"><option value="">🔗 اربطيها بمنتج في الباج...</option>${pc.rows.filter(x=>x.fromBag).map(x=>`<option value="${esc(x.key)}">${esc(x.label)}${x.unit!=null?' · '+money(x.unit):''}</option>`).join('')}</select>`}
+          ${r.clash?`<div class="muted" style="font-size:11.5px;color:var(--violet)">⚠️ اتطابقت بالاسم، بس المقاس في الأوردر مختلف — راجعيها</div>`:''}
+          ${r.fromBag?'':`<div class="muted" style="font-size:11.5px">القطعة دي لسه مش مسجّلة في منتجات الباج — اربطيها بمنتج موجود، أو ضيفيها كمنتج جديد.</div>
+            <select class="linkbag noprint" data-key="${esc(r.key)}" style="margin-top:6px;font-size:12.5px"><option value="">🔗 اربطيها بمنتج في الباج...</option>${pc.rows.filter(x=>x.fromBag).map(x=>`<option value="${esc(x.key)}">${esc(x.label)}${x.unit!=null?' · '+money(x.unit):''}</option>`).join('')}</select>
+            <button class="chip noprint addbagitem" data-key="${esc(r.key)}" style="margin-top:6px">➕ ضيفيها كمنتج جديد في الباج</button>`}
           ${r.bad?`<div style="color:var(--red);font-weight:800;font-size:12.5px">⛔ سعر الشراء أكبر من أو يساوي سعر البيع</div>`:''}
           <div class="pmsg"></div>
         </div>`).join(''):'<div class="muted">الباج مفيهوش منتجات لسه</div>'}
@@ -2396,6 +2407,23 @@ async function sellerBagScreen(bagId){
       </div>
     </div>
     <a class="btn ghost" href="#/sellers/${seller?seller.id:0}" style="text-decoration:none;display:flex">رجوع لحساب السيلر</a>`;
+  document.querySelectorAll('.addbagitem').forEach(btn=>{
+    btn.onclick=async()=>{
+      const key=btn.dataset.key,row=pc.rows.find(x=>x.key===key);
+      if(!row)return;
+      if(!confirm('هضيف "'+row.label+'" لمنتجات الباج كمنتج جديد.\nبعد كده تحطي سعر الشراء بتاعه من شاشة منتجات الباج. تمام؟'))return;
+      const bag=BAGS.find(x=>+x.id===+bagId);
+      if(!bag)return;
+      const its=Array.isArray(bag.items)?bag.items.slice():[];
+      if(its.some(x=>itemKeyOf({description:x.label,size:''})===itemKeyOf({description:row.label,size:''}))){toast('المنتج موجود بالفعل في الباج');return;}
+      its.push({label:row.label,price:(row.costHint!=null?+row.costHint:0),qty:+row.ordQty||1,sell:null});
+      const {error}=await sb.from('ss_bags').update({items:its}).eq('id',bagId);
+      if(error){toast('مش عارف أضيف المنتج، جربي تاني');return;}
+      dqBust();
+      toast('المنتج اتضاف لمنتجات الباج ✅');
+      sellerBagScreen(bagId);
+    };
+  });
   document.querySelectorAll('.linkbag').forEach(sel=>{
     sel.onchange=async()=>{
       const key=sel.dataset.key,target=sel.value;
