@@ -75,24 +75,41 @@
     const b=(BAGS||[]).find(x=>x.id===+id);
     if(!b)return;
     const items=itemsOf(b);
-    let ordQty={};
+    /* تطبيع عربي للمقارنة: تشكيل/تطويل، ة-ه، ى-ي، أ-ا، علامات ترقيم */
+    const nrm=s=>String(s==null?'':s)
+      .replace(/[\u0640]/g,'')
+      .replace(/[\u064B-\u0652\u0670]/g,'')
+      .replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي')
+      .replace(/[^\w\u0621-\u064A0-9\s]/g,' ')
+      .replace(/\s+/g,' ').trim().toLowerCase();
+    const tks=s=>nrm(s).split(' ').filter(Boolean);
+    const thit=(a,b)=>!!a&&!!b&&(a===b||(a.length>=3&&b.length>=3&&(a.indexOf(b)===0||b.indexOf(a)===0)));
+    const ordList=[];
     try{
       const ords=await getOrders();
       (ords||[]).forEach(o=>(o.ss_order_items||[]).forEach(i=>{
         if(typeof itemBagOf==='function'&&itemBagOf(o,i)!==+id)return;
-        const d=String(i.description||'').trim().toLowerCase();
+        const d=nrm(i.description);
         if(!d)return;
-        ordQty[d]=(ordQty[d]||0)+(+i.qty||1);
+        ordList.push({norm:d,toks:tks(i.description),qty:+i.qty||1});
       }));
     }catch(e){}
     const matchOrd=lab=>{
-      const L=String(lab||'').trim().toLowerCase();
+      const L=nrm(lab);
       if(!L)return 0;
+      const lt=tks(lab);
+      /* ١) كل كلمات قطعة العميلة موجودة في اسم منتج الباج — نختار الأكثر تفصيلًا */
       let best=0,bestLen=-1;
-      Object.keys(ordQty).forEach(d=>{
-        if(L.indexOf(d)>=0||d.indexOf(L)>=0){if(d.length>bestLen){bestLen=d.length;best=ordQty[d];}}
+      ordList.forEach(o=>{
+        if(!o.toks.length)return;
+        if(!o.toks.every(t=>lt.some(x=>thit(t,x))))return;
+        if(o.toks.length>bestLen){bestLen=o.toks.length;best=o.qty;}
       });
-      return best||0;
+      if(best)return best;
+      /* ٢) احتواء نصّي بعد التطبيع */
+      let b2=0,b2len=-1;
+      ordList.forEach(o=>{if(o.norm.indexOf(L)>=0||L.indexOf(o.norm)>=0){if(o.norm.length>b2len){b2len=o.norm.length;b2=o.qty;}}});
+      return b2;
     };
     const ordQ=items.map(x=>matchOrd(x.label));
     const isNewBag=String(b.created_at||'')>=NEWQ_FROM;

@@ -559,7 +559,7 @@ let draftItems=[];
 async function newScreen(){
   draftItems=[{description:'',size:'',qty:1,price_egp:'',cost_egp:''}];
   await loadBags();
-  const openBags=BAGS.filter(b=>b.status!=='وصل');
+  const openBags=BAGS.slice();
   shell('أوردر جديد','يتكتب في نص دقيقة ⚡',`
   <form id="f">
     <div class="card">
@@ -1168,7 +1168,16 @@ async function loadBagPrices(){
   (rows||[]).forEach(r=>{(map[r.bag_id]=map[r.bag_id]||{})[r.item_key]=r;});
   BAGPRICES=map;return map;
 }
-const itemKeyOf=it=>((String(it.description||'').trim().toLowerCase().replace(/\s+/g,' '))||'بدون اسم')+'|'+String(it.size||'').trim().toLowerCase();
+/* تطبيع عربي: تشكيل/تطويل/ة-ه/ى-ي/أ-ا/علامات ترقيم + مسافات */
+const normAr=t=>String(t||'')
+  .replace(/[\u0640]/g,'')
+  .replace(/[\u064B-\u0652\u0670]/g,'')
+  .replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي')
+  .replace(/[^\w\u0621-\u064A0-9\s]/g,' ')
+  .replace(/\s+/g,' ').trim().toLowerCase();
+const toksAr=t=>normAr(t).split(' ').filter(Boolean);
+const tokHitAr=(a,b)=>!!a&&!!b&&(a===b||(a.length>=3&&b.length>=3&&(a.indexOf(b)===0||b.indexOf(a)===0)));
+const itemKeyOf=it=>(normAr(it&&it.description)||'بدون اسم')+'|'+normAr(it&&it.size);
 function bagProducts(bagId,orders,prices){
   const bb=bagById(bagId);
   const bagItems=(bb&&bb.items)||[];
@@ -1186,18 +1195,24 @@ function bagProducts(bagId,orders,prices){
     const k=itemKeyOf(i),q=+i.qty||1,sp=+i.price_egp||0,cp=+i.cost_egp||0;
     let r=g[k];
     if(!r){
-      /* مطابقة بالاسم الجزئي: نختار أطول اسم منتج في الباج يحتوي اسم القطعة (أو العكس) */
-      const want=String(i.description||'').trim().toLowerCase();
+      /* مطابقة ذكية مع منتجات الباج:
+         ١) كل كلمات اسم القطعة موجودة في اسم منتج الباج (بعد تطبيع الحروف) — بشرط إن المطابقة واحدة بس
+         ٢) وإلا: احتواء نصّي بعد التطبيع (نختار أطول اسم) */
+      const want=normAr(i.description), wt=toksAr(i.description);
       let best=null;
       if(want){
-        Object.keys(g).forEach(kk=>{
-          const r2=g[kk];
-          if(!r2||!r2.fromBag)return;
-          const lab=String(r2.label||'').trim().toLowerCase();
-          if(!lab)return;
-          if(lab.indexOf(want)<0&&want.indexOf(lab)<0)return;
-          if(!best||lab.length>String(best.label||'').trim().length)best=r2;
-        });
+        const cands=Object.keys(g).map(kk=>g[kk]).filter(r2=>r2&&r2.fromBag);
+        const hits=cands.filter(r2=>{const lt=toksAr(r2.label);return wt.length>0&&wt.every(t=>lt.some(x=>tokHitAr(t,x)));});
+        if(hits.length===1)best=hits[0];
+        if(!best){
+          let bestLen=-1;
+          cands.forEach(r2=>{
+            const lab=normAr(r2.label);
+            if(!lab)return;
+            if(lab.indexOf(want)<0&&want.indexOf(lab)<0)return;
+            if(lab.length>bestLen){bestLen=lab.length;best=r2;}
+          });
+        }
       }
       if(best)r=best;
     }
@@ -2361,7 +2376,8 @@ async function sellerBagScreen(bagId){
             <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">سعر الشراء للقطعة</label><div class="pinro">${r.unit!=null?money(r.unit):'مش مسجّل'}</div></div>
             <div style="flex:none;text-align:left"><div class="muted" style="font-size:11.5px">إجمالي السطر</div><b>${r.line!=null?money(r.line):'—'}</b></div>
           </div>
-          ${r.fromBag?'':`<div class="muted" style="font-size:11.5px">منتج مش مسجّل في منتجات الباج — السعر من تكلفة الأوردر. ضيفيه في منتجات الباج عشان السعر يبقى واحد.</div>`}
+          ${r.fromBag?'':`<div class="muted" style="font-size:11.5px">القطعة دي مش مربوطة بمنتج في الباج — اربطيها بمنتج من الباج عشان السعر والعدد يبقوا واحد.</div>
+            <select class="linkbag noprint" data-key="${esc(r.key)}" style="margin-top:6px;font-size:12.5px"><option value="">🔗 اربطيها بمنتج في الباج...</option>${pc.rows.filter(x=>x.fromBag).map(x=>`<option value="${esc(x.key)}">${esc(x.label)}${x.unit!=null?' · '+money(x.unit):''}</option>`).join('')}</select>`}
           ${r.bad?`<div style="color:var(--red);font-weight:800;font-size:12.5px">⛔ سعر الشراء أكبر من أو يساوي سعر البيع</div>`:''}
           <div class="pmsg"></div>
         </div>`).join(''):'<div class="muted">الباج مفيهوش منتجات لسه</div>'}
@@ -2380,6 +2396,25 @@ async function sellerBagScreen(bagId){
       </div>
     </div>
     <a class="btn ghost" href="#/sellers/${seller?seller.id:0}" style="text-decoration:none;display:flex">رجوع لحساب السيلر</a>`;
+  document.querySelectorAll('.linkbag').forEach(sel=>{
+    sel.onchange=async()=>{
+      const key=sel.dataset.key,target=sel.value;
+      if(!target)return;
+      const row=pc.rows.find(x=>x.key===target);
+      if(!row){sel.value='';return;}
+      if(!confirm('هربط القطعة دي بمنتج الباج: "'+row.label+'".\nهيتغير اسم القطعة في أوردر العميلة لنفس الاسم عشان يتطابقوا. تمام؟')){sel.value='';return;}
+      const its=[];
+      (ordersAll||[]).forEach(o=>(o.ss_order_items||[]).forEach(i=>{if(itemBagOf(o,i)===+bagId&&itemKeyOf(i)===key)its.push(i);}));
+      if(!its.length){toast('مش لاقي القطعة في الأوردرات');sel.value='';return;}
+      for(const it of its){
+        const {error}=await sb.from('ss_order_items').update({description:row.label,size:row.size||null}).eq('id',it.id);
+        if(error){toast('الربط محصلش، جربي تاني');return;}
+      }
+      dqBust();
+      toast('القطعة اتربطت بمنتج الباج ✅');
+      sellerBagScreen(bagId);
+    };
+  });
   document.querySelectorAll('.pin').forEach(inp=>{
     inp.onchange=async()=>{
       const key=inp.dataset.key,card=inp.closest('.pcard');
@@ -2550,7 +2585,6 @@ async function customerScreen(key){
 }
 
 /* ===== quick search ===== */
-const normAr=t=>String(t||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064B-\u0652]/g,'').toLowerCase().trim();
 async function searchScreen(){
   shell('بحث سريع','بالاسم أو التليفون أو رقم الأوردر',`
     <div class="field"><input id="sq" placeholder="اكتب اسم العميلة أو رقم التليفون أو رقم الأوردر..." autocomplete="off"></div>
