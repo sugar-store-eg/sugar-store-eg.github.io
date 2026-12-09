@@ -67,7 +67,7 @@
       <div class="bitem">
         <div class="bimgwrap">
           ${urls[i.photo]?`<a href="${urls[i.photo]}" target="_blank" rel="noopener noreferrer"><img class="bimg" src="${urls[i.photo]}" loading="lazy" alt="${esc(i.label||'')}"></a>`:`<div class="bimg"></div>`}
-          ${(assigned[idx]||[]).length?`<div class="bband"><span>👤 راح لـ ${esc((assigned[idx]||[]).map(x=>x.name).join('، '))}</span><span>${fmtD((assigned[idx]||[])[0].date)}</span></div>`:''}
+          ${(assigned[idx]||[]).length?`<div class="bband"><span>👤 راح لـ ${esc((assigned[idx]||[]).map(x=>(+x.qty||1)>1?x.name+' ×'+(+x.qty||1):x.name).join('، '))}</span><span>${fmtD((assigned[idx]||[])[0].date)}</span></div>`:''}
         </div>
         <div class="bc"><span class="bn">${esc(i.label||'منتج')}</span><span class="bp">شراء ${money(i.price||0)}${(+i.qty||1)>1?' × '+(+i.qty)+' = '+money((+i.price||0)*(+i.qty||1)):''}</span>
           ${(()=>{const oq=ordQ[idx]||0;
@@ -76,8 +76,8 @@
             return `<div class="boq">العدد من الأوردر: ${oq}<button class="beditq" data-beditq="${idx}">✏️ تعديل العدد</button></div>`;})()}
           <input class="bsell${i.sell!=null?' on':''}" data-bsell="${idx}" inputmode="decimal" placeholder="سعر البيع" value="${i.sell!=null?i.sell:''}">
           ${(()=>{const a=assigned[idx]||[],q=+i.qty||1,aq=a.reduce((s,x)=>s+(+x.qty||1),0),av=q-aq;
-            if(av>0)return `<button class="bassign noprint" data-bassign="${idx}">👤 حطه على عميل${a.length?' ('+av+' متاح)':''}</button>`;
-            return `<div class="bavail">✅ خلص — راح كله على عميل</div>`;})()}
+            if(av<=0)return `<div class="bavail done">✅ خلص — ${q>1?q+' قطع ':''}راح كله على عميل</div>`;
+            return `<div class="bavail">متاح ${av}${q>1?' من '+q:''}</div><button class="bassign noprint" data-bassign="${idx}">👤 حطه على عميل</button>`;})()}
           ${(assigned[idx]||[]).length?`<button class="bassign undo noprint" data-bunassign="${idx}">↩️ فك الربط</button>`:''}
           ${asg===idx?`<div class="asgbox" data-asgbox="${idx}"></div>`:''}</div>
         <button class="bdel noprint" data-bidel="${idx}" title="حذف المنتج">🗑</button>
