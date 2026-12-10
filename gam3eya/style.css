@@ -1,0 +1,306 @@
+:root {
+    --ds-ink: #251f21;
+    --ds-ink-2: #585254;
+    --ds-ink-3: rgb(37 31 33 / 0.5);
+    --ds-hairline: rgb(77 53 51 / 0.12);
+    --ds-teal: #73a89a;
+    --ds-teal-ink: #3f6f63;
+    --ds-muted: #f6f2ef;
+    --ds-sand: #f4efec;
+    --ds-red: #ed313e;
+    --ds-success-wash: rgb(115 168 154 / 0.12);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    background: var(--ds-sand);
+    color: var(--ds-ink);
+    font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", "Geeza Pro", sans-serif;
+    -webkit-text-size-adjust: 100%;
+}
+
+.app-shell {
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 20px 16px 28px;
+}
+
+.app-head h1 {
+    margin: 0 0 6px;
+    font-size: 24px;
+    letter-spacing: -0.01em;
+}
+
+.app-head p {
+    margin: 0 0 12px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--ds-ink-2);
+}
+
+#view {
+    background: #fff;
+    border-radius: 20px;
+    padding: 4px 16px;
+    margin-top: 12px;
+    box-shadow: 0 2px 14px rgb(77 53 51 / 0.06);
+}
+
+.app-foot {
+    margin: 14px 4px 0;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ds-ink-2);
+}
+
+.gami-tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--ds-hairline);
+}
+
+.gami-tab {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 4px;
+    font-size: 14px;
+    color: var(--ds-ink-2);
+    text-decoration: none;
+    box-shadow: inset 0 -2px 0 transparent;
+}
+
+.gami-tab.is-on {
+    color: var(--ds-ink);
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--ds-teal);
+}
+
+.gami-block { padding: 16px 0; border-bottom: 1px solid var(--ds-hairline); }
+.gami-block:last-child { border-bottom: none; }
+
+.gami-h { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+
+.gami-field { display: block; }
+.gami-field-label { display: block; font-size: 12px; color: var(--ds-ink-2); margin-bottom: 6px; }
+
+.gami-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--ds-hairline);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ds-ink);
+    font: inherit;
+    font-size: 15px;
+}
+
+.gami-input:focus { outline: 2px solid var(--ds-teal); outline-offset: 1px; }
+
+.gami-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.gami-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 8px;
+    border-radius: 12px;
+    background: var(--ds-muted);
+    text-align: center;
+}
+
+.gami-stat-label { font-size: 11px; color: var(--ds-ink-2); }
+.gami-stat-value { font-size: 14px; font-weight: 600; }
+.gami-stat-value.is-teal { color: var(--ds-teal-ink); }
+.gami-stat-value.is-red { color: var(--ds-red); }
+
+.gami-bar {
+    height: 8px;
+    margin: 14px 0 6px;
+    border-radius: 999px;
+    background: var(--ds-hairline);
+    overflow: hidden;
+}
+
+.gami-bar-fill { height: 100%; border-radius: 999px; background: var(--ds-teal); transition: width 0.2s ease; }
+
+.gami-note { margin: 0; font-size: 12px; color: var(--ds-ink-2); }
+
+.gami-rows { display: flex; flex-direction: column; }
+
+.gami-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--ds-hairline);
+}
+
+.gami-row:last-child { border-bottom: none; }
+
+.gami-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gami-name { font-size: 15px; font-weight: 600; }
+.gami-row.is-paid .gami-name { color: var(--ds-ink-2); font-weight: 500; }
+.gami-sub { font-size: 12px; color: var(--ds-ink-2); }
+
+.gami-row-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.gami-amount { font-size: 13.5px; font-weight: 600; }
+.gami-amount.is-red { color: var(--ds-red); }
+
+.gami-pill {
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--ds-hairline);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--ds-ink-2);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.gami-pill.is-on {
+    border-color: var(--ds-teal);
+    background: var(--ds-success-wash);
+    color: var(--ds-teal-ink);
+    font-weight: 600;
+}
+
+.gami-x {
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 999px;
+    background: none;
+    color: var(--ds-ink-3);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.gami-x:hover { background: var(--ds-muted); }
+
+.gami-add { display: flex; gap: 8px; margin-top: 12px; }
+
+.gami-btn {
+    min-height: 44px;
+    padding: 0 18px;
+    border: none;
+    border-radius: 8px;
+    background: var(--ds-ink);
+    color: #fff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.gami-form { display: flex; flex-direction: column; gap: 8px; }
+.gami-chips { display: flex; gap: 8px; }
+
+.gami-chip {
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--ds-hairline);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--ds-ink-2);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.gami-chip.is-on {
+    border-color: var(--ds-teal);
+    background: var(--ds-success-wash);
+    color: var(--ds-teal-ink);
+    font-weight: 600;
+}
+
+.gami-empty { margin: 0; font-size: 13px; color: var(--ds-ink-2); }
+
+.gami-card {
+    margin: 12px 0 16px;
+    padding: 18px;
+    border: 1px solid var(--ds-hairline);
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 2px 14px rgb(77 53 51 / 0.07);
+}
+
+.gami-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--ds-ink-2);
+}
+
+.gami-card-date { font-variant-numeric: tabular-nums; }
+
+.gami-card-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 14px 0 16px;
+    border-bottom: 1px solid var(--ds-hairline);
+}
+
+.gami-card-label { font-size: 12px; color: var(--ds-ink-2); }
+.gami-card-number { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
+.gami-card-sub { font-size: 13px; color: var(--ds-ink-2); }
+.gami-card-rows { display: flex; flex-direction: column; }
+
+.gami-card-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--ds-hairline);
+    font-size: 13px;
+    color: var(--ds-ink-2);
+}
+
+.gami-card-row:last-child { border-bottom: none; }
+.gami-card-row-value { color: var(--ds-ink); font-weight: 600; text-align: end; }
+.gami-card-foot { padding-top: 6px; }
+
+.gami-links { display: flex; flex-wrap: wrap; gap: 18px; padding: 4px 0 16px; }
+
+.gami-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ds-teal-ink);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+@media (min-width: 768px) {
+    .app-shell { padding: 28px 24px 36px; }
+    .app-head h1 { font-size: 28px; }
+    .gami-stats { gap: 12px; }
+    .gami-stat { padding: 12px; }
+    .gami-stat-value { font-size: 16px; }
+    .gami-card-number { font-size: 40px; }
+    .gami-card { padding: 22px; }
+}
