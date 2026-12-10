@@ -190,7 +190,10 @@ html, body {
 
 .gami-x:hover { background: var(--ds-muted); }
 
-.gami-add { display: flex; gap: 8px; margin-top: 12px; }
+.gami-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.gami-add-member .gami-input { flex: 1 1 0; min-width: 0; }
+.gami-add-member #member-name { flex: 1 1 100%; }
+.gami-add-member .gami-btn { flex: 0 0 auto; }
 
 .gami-btn {
     min-height: 44px;
@@ -304,3 +307,45 @@ html, body {
     .gami-card-number { font-size: 40px; }
     .gami-card { padding: 22px; }
 }
+
+.gami-member { padding: 12px 0; border-bottom: 1px solid var(--ds-hairline); }
+.gami-member:last-child { border-bottom: none; }
+
+.gami-member-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.gami-remaining { font-size: 12.5px; font-weight: 600; }
+.gami-remaining.is-due { color: var(--ds-red); }
+.gami-remaining.is-done { color: var(--ds-teal-ink); }
+
+.gami-member-fields {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.gami-mini { display: flex; flex-direction: column; gap: 4px; flex: 1 1 0; min-width: 0; }
+.gami-mini span { font-size: 11px; color: var(--ds-ink-2); text-align: center; }
+
+.gami-mini-input {
+    width: 100%;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 1px solid var(--ds-hairline);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ds-ink);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.gami-mini-input:focus { outline: 2px solid var(--ds-teal); outline-offset: 1px; }
+
+.gami-hint { margin: 8px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--ds-ink-2); }

@@ -2,13 +2,12 @@
     var KEY = 'gami.v1';
 
     var SEED = {
-        amount: 1000,
         members: [
-            { id: 'm1', name: 'أحمد', paid: true },
-            { id: 'm2', name: 'محمود', paid: true },
-            { id: 'm3', name: 'سارة', paid: false },
-            { id: 'm4', name: 'كريم', paid: false },
-            { id: 'm5', name: 'هدى', paid: false }
+            { id: 'm1', name: 'أحمد', amount: 1000, paidAmount: 1000 },
+            { id: 'm2', name: 'محمود', amount: 1000, paidAmount: 600 },
+            { id: 'm3', name: 'سارة', amount: 750, paidAmount: 0 },
+            { id: 'm4', name: 'كريم', amount: 500, paidAmount: 250 },
+            { id: 'm5', name: 'هدى', amount: 1200, paidAmount: 0 }
         ],
         ops: [
             { id: 'o1', name: 'فادي', kind: 'باقة نت', amount: 120, returned: false, day: '5/12' },
@@ -22,18 +21,28 @@
     }
 
     function load() {
+        var data = null;
         try {
             var raw = localStorage.getItem(KEY);
             if (raw) {
                 var parsed = JSON.parse(raw);
-                if (parsed && Array.isArray(parsed.members) && Array.isArray(parsed.ops)) return parsed;
+                if (parsed && Array.isArray(parsed.members) && Array.isArray(parsed.ops)) data = parsed;
             }
-        } catch (error) { /* storage blocked: fall back to the demo */ }
-        return clone(SEED);
+        } catch (error) { /* storage blocked: use the demo */ }
+
+        if (!data) return clone(SEED);
+
+        var fallback = Number(data.amount) || 0;
+        data.members.forEach(function (member) {
+            if (typeof member.amount !== 'number') member.amount = fallback;
+            if (typeof member.paidAmount !== 'number') member.paidAmount = member.paid ? member.amount : 0;
+            delete member.paid;
+        });
+        delete data.amount;
+        return data;
     }
 
     var state = load();
-    var amountRaw = String(state.amount);
     var kind = 'شحن رصيد';
     var focusId = null;
 
@@ -65,10 +74,15 @@
     }
 
     function jamTotals() {
-        var paid = state.members.filter(function (member) { return member.paid; }).length;
-        var total = state.amount * state.members.length;
-        var collected = state.amount * paid;
-        return { paid: paid, total: total, collected: collected, left: total - collected };
+        var total = 0;
+        var collected = 0;
+        var settled = 0;
+        state.members.forEach(function (member) {
+            total += member.amount;
+            collected += member.paidAmount;
+            if (member.paidAmount >= member.amount && member.amount > 0) settled += 1;
+        });
+        return { settled: settled, total: total, collected: collected, left: total - collected };
     }
 
     function debts() {
@@ -107,33 +121,44 @@
 
     function jamView() {
         var totals = jamTotals();
+
         var rows = state.members.map(function (member) {
-            return '<div class="gami-row' + (member.paid ? ' is-paid' : '') + '">' +
-                '<div class="gami-row-main"><span class="gami-name">' + esc(member.name) + '</span>' +
-                '<span class="gami-sub">' + money(state.amount) + '</span></div>' +
-                '<div class="gami-row-actions">' +
-                '<button type="button" class="gami-pill' + (member.paid ? ' is-on' : '') + '" data-act="toggle-member" data-id="' + member.id + '" aria-pressed="' + member.paid + '">' +
-                (member.paid ? 'دفع' : 'لسه') + '</button>' +
+            var rest = member.amount - member.paidAmount;
+            var restText = rest > 0 ? 'الباقي ' + money(rest) : rest < 0 ? 'دفع زيادة ' + money(-rest) : 'خلص';
+            var restClass = rest > 0 ? ' is-due' : ' is-done';
+            return '<div class="gami-member">' +
+                '<div class="gami-member-top">' +
+                '<span class="gami-name">' + esc(member.name) + '</span>' +
+                '<span class="gami-remaining' + restClass + '">' + esc(restText) + '</span>' +
+                '</div>' +
+                '<div class="gami-member-fields">' +
+                '<label class="gami-mini"><span>المطلوب</span>' +
+                '<input class="gami-mini-input" id="amount-' + member.id + '" data-act="member-amount" data-id="' + member.id +
+                '" inputmode="numeric" value="' + member.amount + '"></label>' +
+                '<label class="gami-mini"><span>دفع كام</span>' +
+                '<input class="gami-mini-input" id="paid-' + member.id + '" data-act="member-paid" data-id="' + member.id +
+                '" inputmode="numeric" value="' + member.paidAmount + '"></label>' +
                 '<button type="button" class="gami-x" data-act="del-member" data-id="' + member.id + '" aria-label="امسح ' + esc(member.name) + '">×</button>' +
                 '</div></div>';
         }).join('');
 
         return '<div class="gami-block">' +
-            '<label class="gami-field"><span class="gami-field-label">المبلغ على كل فرد</span>' +
-            '<input class="gami-input" id="amount-input" data-act="amount" inputmode="numeric" value="' + esc(amountRaw) + '"></label>' +
             stats([
                 { label: 'المفروض يتلم', value: money(totals.total) },
                 { label: 'اتلم', value: money(totals.collected), tone: 'teal' },
                 { label: 'الباقي', value: money(totals.left), tone: totals.left > 0 ? 'red' : '' }
             ]) +
             bar(totals.collected, totals.total) +
-            '<p class="gami-note">دفع ' + totals.paid + ' من ' + state.members.length + '</p>' +
+            '<p class="gami-note">خلص ' + totals.settled + ' من ' + state.members.length + '</p>' +
             '</div>' +
             '<div class="gami-block">' +
-            '<h2 class="gami-h">الأعضاء</h2>' +
-            (state.members.length ? '<div class="gami-rows">' + rows + '</div>' : '<p class="gami-empty">لسه مفيش أعضاء. اكتب اسم تحت وابدأ.</p>') +
-            '<div class="gami-add"><input class="gami-input" id="member-name" placeholder="اسم العضو">' +
+            '<h2 class="gami-h">الأعضاء ومبالغهم</h2>' +
+            (state.members.length ? '<div class="gami-rows">' + rows + '</div>' : '<p class="gami-empty">لسه مفيش أعضاء. اكتب الاسم والمبلغ تحت وابدأ.</p>') +
+            '<div class="gami-add gami-add-member">' +
+            '<input class="gami-input" id="member-name" placeholder="اسم العضو">' +
+            '<input class="gami-input" id="member-amount" inputmode="numeric" placeholder="المبلغ">' +
             '<button type="button" class="gami-btn" data-act="add-member">ضيف</button></div>' +
+            '<p class="gami-hint">كل واحد له مبلغه. سجّل اللي دفعه في «دفع كام» والباقي بيتحسب لوحده، وتقدر تعدّل أي رقم في الصف.</p>' +
             '</div>';
     }
 
@@ -200,7 +225,7 @@
             (state.ops.length ? esc(state.ops[state.ops.length - 1].name) + ' · ' + money(state.ops[state.ops.length - 1].amount) : 'مفيش') +
             '</span></div></div>' +
             '<div class="gami-card-foot">' + bar(jam.collected, jam.total) +
-            '<span class="gami-note">دفع ' + jam.paid + ' من ' + state.members.length + ' في الجمعية</span></div>' +
+            '<span class="gami-note">خلص ' + jam.settled + ' من ' + state.members.length + ' في الجمعية</span></div>' +
             '</div>' +
             '<div class="gami-links"><a class="gami-link" href="#/">افتح الجمعية</a><a class="gami-link" href="#/credit">افتح الرصيد والباقات</a></div>' +
             '<div class="gami-links"><button type="button" class="gami-link" data-act="reset">امسح البيانات التجريبية</button></div>';
@@ -252,19 +277,20 @@
         var act = target.getAttribute('data-act');
         var id = target.getAttribute('data-id');
 
-        if (act === 'toggle-member') {
-            update(function (draft) {
-                draft.members.forEach(function (member) { if (member.id === id) member.paid = !member.paid; });
-            });
-        } else if (act === 'del-member') {
+        if (act === 'del-member') {
             update(function (draft) {
                 draft.members = draft.members.filter(function (member) { return member.id !== id; });
             });
         } else if (act === 'add-member') {
             var nameField = document.getElementById('member-name');
+            var amountField = document.getElementById('member-amount');
             var name = nameField ? nameField.value.trim() : '';
+            var amount = digits(amountField ? amountField.value : '');
             if (!name) { if (nameField) nameField.focus(); return; }
-            update(function (draft) { draft.members.push({ id: uid(), name: name, paid: false }); });
+            if (amount <= 0) { if (amountField) amountField.focus(); return; }
+            update(function (draft) {
+                draft.members.push({ id: uid(), name: name, amount: amount, paidAmount: 0 });
+            });
         } else if (act === 'kind') {
             kind = target.getAttribute('data-kind');
             render();
@@ -291,11 +317,7 @@
             });
         } else if (act === 'reset') {
             if (target.getAttribute('data-armed') === '1') {
-                state = clone(SEED);
-                state.members = [];
-                state.ops = [];
-                amountRaw = '1000';
-                state.amount = 1000;
+                state = { members: [], ops: [] };
                 save();
                 render();
             } else {
@@ -306,17 +328,24 @@
     });
 
     document.addEventListener('input', function (event) {
-        if (event.target.id !== 'amount-input') return;
-        amountRaw = event.target.value;
-        state.amount = digits(amountRaw);
-        save();
-        focusId = 'amount-input';
-        render();
+        var act = event.target.getAttribute && event.target.getAttribute('data-act');
+        if (act === 'member-amount' || act === 'member-paid') {
+            var id = event.target.getAttribute('data-id');
+            var value = digits(event.target.value);
+            state.members.forEach(function (member) {
+                if (member.id !== id) return;
+                if (act === 'member-amount') member.amount = value;
+                else member.paidAmount = value;
+            });
+            save();
+            focusId = event.target.id;
+            render();
+        }
     });
 
     document.addEventListener('keydown', function (event) {
         if (event.key !== 'Enter') return;
-        if (event.target.id === 'member-name') {
+        if (event.target.id === 'member-name' || event.target.id === 'member-amount') {
             event.preventDefault();
             var addMember = document.querySelector('[data-act="add-member"]');
             if (addMember) addMember.click();
