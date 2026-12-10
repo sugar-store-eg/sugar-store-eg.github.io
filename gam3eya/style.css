@@ -308,44 +308,91 @@ html, body {
     .gami-card { padding: 22px; }
 }
 
-.gami-member { padding: 12px 0; border-bottom: 1px solid var(--ds-hairline); }
-.gami-member:last-child { border-bottom: none; }
 
-.gami-member-top {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
+.gami-table-head,
+.gami-trow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 3.1rem 3.1rem 3.1rem 2.6rem;
+    align-items: center;
+    column-gap: 4px;
 }
 
-.gami-remaining { font-size: 12.5px; font-weight: 600; }
-.gami-remaining.is-due { color: var(--ds-red); }
-.gami-remaining.is-done { color: var(--ds-teal-ink); }
-
-.gami-member-fields {
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-    margin-top: 8px;
+.gami-table-head {
+    margin-top: 4px;
+    padding: 0 0 6px;
+    border-bottom: 1px solid var(--ds-hairline);
+    font-size: 10.5px;
+    color: var(--ds-ink-2);
+    text-align: center;
 }
 
-.gami-mini { display: flex; flex-direction: column; gap: 4px; flex: 1 1 0; min-width: 0; }
-.gami-mini span { font-size: 11px; color: var(--ds-ink-2); text-align: center; }
+.gami-table-head span:first-child { text-align: right; }
 
-.gami-mini-input {
+.gami-trow { padding: 7px 0; border-bottom: 1px solid var(--ds-hairline); }
+.gami-trow:last-child { border-bottom: none; }
+
+.gami-tname { display: flex; align-items: center; gap: 2px; min-width: 0; }
+
+.gami-tname .gami-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 13.5px;
+}
+
+.gami-tname .gami-x { flex: 0 0 auto; margin: 0; padding: 0 2px; font-size: 15px; }
+
+.gami-cell-input {
     width: 100%;
-    min-height: 40px;
-    padding: 0 10px;
+    min-height: 34px;
+    padding: 0 2px;
     border: 1px solid var(--ds-hairline);
-    border-radius: 8px;
+    border-radius: 7px;
     background: #fff;
     color: var(--ds-ink);
     font: inherit;
-    font-size: 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: center;
+    -moz-appearance: textfield;
+}
+
+.gami-cell-input:focus { outline: 2px solid var(--ds-teal); outline-offset: 1px; }
+.gami-cell-input.is-paid { color: var(--ds-teal-ink); }
+
+.gami-cell-rest {
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: center;
+    color: var(--ds-ink);
+}
+
+.gami-cell-rest.is-due { color: var(--ds-red); }
+
+.gami-status {
+    display: inline-block;
+    padding: 3px 0;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.05);
+    color: var(--ds-ink-2);
+    font-size: 10.5px;
     font-weight: 600;
     text-align: center;
 }
 
-.gami-mini-input:focus { outline: 2px solid var(--ds-teal); outline-offset: 1px; }
+.gami-status.is-done { background: rgba(45, 122, 106, 0.14); color: var(--ds-teal-ink); }
 
 .gami-hint { margin: 8px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--ds-ink-2); }
+
+@media (max-width: 360px) {
+    .gami-table-head,
+    .gami-trow { grid-template-columns: minmax(0, 1fr) 2.6rem 2.6rem 2.6rem 2.3rem; column-gap: 3px; }
+    .gami-tname { gap: 0; }
+    .gami-tname .gami-name { font-size: 12.5px; }
+    .gami-tname .gami-x { padding: 0; font-size: 13px; }
+    .gami-cell-input { font-size: 11.5px; min-height: 32px; padding: 0 1px; }
+    .gami-cell-rest { font-size: 11.5px; }
+    .gami-status { font-size: 10px; }
+}

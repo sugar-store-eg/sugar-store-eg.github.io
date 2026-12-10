@@ -54,6 +54,10 @@
         return Number(value || 0).toLocaleString('en-US') + ' ج.م';
     }
 
+    function num(value) {
+        return Number(value || 0).toLocaleString('en-US');
+    }
+
     function digits(value) {
         return Number(String(value).replace(/[^0-9]/g, '')) || 0;
     }
@@ -123,23 +127,19 @@
         var totals = jamTotals();
 
         var rows = state.members.map(function (member) {
-            var rest = member.amount - member.paidAmount;
-            var restText = rest > 0 ? 'الباقي ' + money(rest) : rest < 0 ? 'دفع زيادة ' + money(-rest) : 'خلص';
-            var restClass = rest > 0 ? ' is-due' : ' is-done';
-            return '<div class="gami-member">' +
-                '<div class="gami-member-top">' +
-                '<span class="gami-name">' + esc(member.name) + '</span>' +
-                '<span class="gami-remaining' + restClass + '">' + esc(restText) + '</span>' +
-                '</div>' +
-                '<div class="gami-member-fields">' +
-                '<label class="gami-mini"><span>المطلوب</span>' +
-                '<input class="gami-mini-input" id="amount-' + member.id + '" data-act="member-amount" data-id="' + member.id +
-                '" inputmode="numeric" value="' + member.amount + '"></label>' +
-                '<label class="gami-mini"><span>دفع كام</span>' +
-                '<input class="gami-mini-input" id="paid-' + member.id + '" data-act="member-paid" data-id="' + member.id +
-                '" inputmode="numeric" value="' + member.paidAmount + '"></label>' +
-                '<button type="button" class="gami-x" data-act="del-member" data-id="' + member.id + '" aria-label="امسح ' + esc(member.name) + '">×</button>' +
-                '</div></div>';
+            var rest = Math.max(0, member.amount - member.paidAmount);
+            var done = member.amount > 0 && member.paidAmount >= member.amount;
+            return '<div class="gami-trow">' +
+                '<div class="gami-tname"><span class="gami-name">' + esc(member.name) + '</span>' +
+                '<button type="button" class="gami-x" data-act="del-member" data-id="' + member.id + '" aria-label="امسح ' + esc(member.name) + '">×</button></div>' +
+                '<input class="gami-cell-input" id="amount-' + member.id + '" data-act="member-amount" data-id="' + member.id +
+                '" inputmode="numeric" value="' + member.amount + '" aria-label="المطلوب من ' + esc(member.name) + '">' +
+                '<input class="gami-cell-input' + (member.paidAmount > 0 ? ' is-paid' : '') + '" id="paid-' + member.id +
+                '" data-act="member-paid" data-id="' + member.id + '" inputmode="numeric" value="' + member.paidAmount +
+                '" aria-label="دفع ' + esc(member.name) + '">' +
+                '<span class="gami-cell-rest' + (rest > 0 ? ' is-due' : '') + '">' + num(rest) + '</span>' +
+                '<span class="gami-status' + (done ? ' is-done' : '') + '">' + (done ? 'تم' : 'لسه') + '</span>' +
+                '</div>';
         }).join('');
 
         return '<div class="gami-block">' +
@@ -153,12 +153,15 @@
             '</div>' +
             '<div class="gami-block">' +
             '<h2 class="gami-h">الأعضاء ومبالغهم</h2>' +
-            (state.members.length ? '<div class="gami-rows">' + rows + '</div>' : '<p class="gami-empty">لسه مفيش أعضاء. اكتب الاسم والمبلغ تحت وابدأ.</p>') +
+            (state.members.length
+                ? '<div class="gami-table-head"><span>الاسم</span><span>المطلوب</span><span>دفع</span><span>الباقي</span><span>الحالة</span></div>' +
+                  '<div class="gami-table">' + rows + '</div>'
+                : '<p class="gami-empty">لسه مفيش أعضاء. اكتب الاسم والمبلغ تحت وابدأ.</p>') +
             '<div class="gami-add gami-add-member">' +
             '<input class="gami-input" id="member-name" placeholder="اسم العضو">' +
             '<input class="gami-input" id="member-amount" inputmode="numeric" placeholder="المبلغ">' +
             '<button type="button" class="gami-btn" data-act="add-member">ضيف</button></div>' +
-            '<p class="gami-hint">كل واحد له مبلغه. سجّل اللي دفعه في «دفع كام» والباقي بيتحسب لوحده، وتقدر تعدّل أي رقم في الصف.</p>' +
+            '<p class="gami-hint">اكتب المطلوب ودفع كام لكل واحد، والباقي والحالة بيتحسبوا لوحدهم. أي رقم في الجدول تقدر تعدّله في أي وقت.</p>' +
             '</div>';
     }
 
