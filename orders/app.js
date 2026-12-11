@@ -259,18 +259,23 @@ async function signedPhotos(paths){
   return out.filter(Boolean);
 }
 
-function openPhotoBox(urls,i){
+function openPhotoBox(urls,i,ctx){
   urls=(urls||[]).filter(Boolean);if(!urls.length)return;
   let k=Math.max(0,Math.min(i||0,urls.length-1));
   const d=document.createElement('div');d.className='lbx';
   const draw=()=>{d.innerHTML='<button class="x" data-lbx="x">✕</button><img src="'+urls[k]+'" alt="صورة">'
+    +(ctx&&(ctx.onReplace||ctx.onDelete)?'<div class="lbbtns">'
+        +(ctx.onReplace?'<button data-lbx="rep">🔄 غيّر الصورة</button>':'')
+        +(ctx.onDelete?'<button data-lbx="del" class="del">🗑 امسح الصورة</button>':'')+'</div>':'')
     +(urls.length>1?'<button class="pv" data-lbx="p">›</button><button class="nx" data-lbx="n">‹</button><div class="c">'+(k+1)+' / '+urls.length+'</div>':'');};
   const close=()=>{d.remove();document.removeEventListener('keydown',key);};
   const key=e=>{if(e.key==='Escape')close();};
   d.onclick=e=>{const b=e.target.closest('[data-lbx]'),a=b&&b.dataset.lbx;
     if(a==='x'||(!b&&e.target===d))return close();
     if(a==='p'){k=(k-1+urls.length)%urls.length;draw();}
-    if(a==='n'){k=(k+1)%urls.length;draw();}};
+    if(a==='n'){k=(k+1)%urls.length;draw();}
+    if(a==='rep'&&ctx&&ctx.onReplace){close();ctx.onReplace(k);return;}
+    if(a==='del'&&ctx&&ctx.onDelete){close();ctx.onDelete(k);return;}};
   draw();document.body.appendChild(d);document.addEventListener('keydown',key);
 }
 
@@ -2240,7 +2245,42 @@ async function traderDetail(id){
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>
     <a class="btn ghost" href="#/traders" style="text-decoration:none;display:flex">رجوع للتجار</a>`;
-  document.querySelectorAll('[data-lph]').forEach(a=>a.onclick=e=>{e.preventDefault();openPhotoBox(PHU[+a.dataset.lph]||[],0);});
+  const photoCtxFor=(rid)=>{
+    const row=rowsAll.find(x=>+x.id===rid)||{};
+    const paths=Array.isArray(row.photos)?row.photos.slice():[];
+    return {
+      onReplace:(k)=>{
+        const inp=document.createElement('input');inp.type='file';inp.accept='image/*';
+        inp.onchange=async()=>{
+          const f=inp.files&&inp.files[0];if(!f)return;
+          try{
+            toast('بترفع الصورة...');
+            const blob=await withTimeout(compressPhoto(f),30000,'compress');
+            const ext=(blob===f)?((f.name.split('.').pop()||'jpg').toLowerCase()):'jpg';
+            const path='ss/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
+            await uploadPhoto(path,blob,blob.type||'image/jpeg');
+            const cur=paths.slice();cur[k]=path;
+            const {error}=await sb.from('ss_trader_ledger').update({photos:cur}).eq('id',rid);
+            if(error){toast('الصورة اترفعت بس مش اتحفظت: '+error.message);return;}
+            chWrite({action:'update',entity:'ss_trader_ledger',entity_id:String(rid),
+              label:'تغيير صورة في حركة تاجر',before:{photos_count:paths.length},after:{photos_count:cur.length}});
+            dqBust();toast('الصورة اتغيرت — الحركة والمبلغ زي ما هما ✅');traderDetail(id);
+          }catch(e){toast('مش عارف أرفع الصورة: '+((e&&e.message)||e));}
+        };
+        inp.click();
+      },
+      onDelete:async(k)=>{
+        if(!confirm('تمسحي الصورة دي من الحركة؟\nالمبلغ والحركة مش هيتغيروا — الصورة بس اللي هتتشال.'))return;
+        const cur=paths.slice();cur.splice(k,1);
+        const {error}=await sb.from('ss_trader_ledger').update({photos:cur}).eq('id',rid);
+        if(error){toast('مش عارف أمسح: '+error.message);return;}
+        chWrite({action:'update',entity:'ss_trader_ledger',entity_id:String(rid),
+          label:'مسح صورة من حركة تاجر',before:{photos_count:paths.length},after:{photos_count:cur.length}});
+        dqBust();toast('الصورة اتشالت — الحركة والمبلغ زي ما هما ✅');traderDetail(id);
+      }
+    };
+  };
+  document.querySelectorAll('[data-lph]').forEach(a=>a.onclick=e=>{e.preventDefault();const rid=+a.dataset.lph;openPhotoBox(PHU[rid]||[],0,photoCtxFor(rid));});
   const tHeadReload=()=>traderDetail(id);
   document.getElementById('th-edit')?.addEventListener('click',()=>{TED.head=!TED.head;tHeadReload();});
   document.getElementById('th-x')?.addEventListener('click',()=>{TED.head=false;tHeadReload();});

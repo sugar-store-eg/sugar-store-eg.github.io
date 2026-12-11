@@ -407,6 +407,9 @@ body.calm .tabbar a{flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap}
 .lbx .pv,.lbx .nx{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.94);color:#a61e4d;border:0;border-radius:50%;width:44px;height:44px;font-size:22px;font-weight:800;cursor:pointer}
 .lbx .pv{right:10px}.lbx .nx{left:10px}
 .lbx .c{position:absolute;bottom:16px;left:0;right:0;text-align:center;color:#fff;font-size:13px;font-weight:700;letter-spacing:.5px;direction:ltr}
+.lbx .lbbtns{position:absolute;bottom:54px;left:0;right:0;display:flex;gap:10px;justify-content:center}
+.lbx .lbbtns button{border:0;border-radius:12px;padding:9px 16px;font-family:inherit;font-weight:800;font-size:13.5px;background:rgba(255,255,255,.96);color:#a61e4d;box-shadow:0 2px 10px rgba(0,0,0,.35);cursor:pointer}
+.lbx .lbbtns button.del{color:#e03131}
 
 /* ===== إلغاء بدل المسح ===== */
 .cxbadge{display:inline-block;background:#f3ecf0;color:#8a5a72;border:1px solid #e4d3dd;border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:800;line-height:1.7}
