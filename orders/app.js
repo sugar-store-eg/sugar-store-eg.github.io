@@ -15,7 +15,7 @@ const fmtD=iso=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'nu
 
 /* ===== سجل التغييرات (who did what, old -> new) ===== */
 const CH_ENT={ss_orders:'أوردر',ss_order_items:'قطعة',ss_payments:'دفعة',ss_bags:'باج',ss_bag_prices:'سعر في الباج',ss_sellers:'سيلر',supplier_ledger:'حركة سيلر',ss_traders:'تاجر',ss_trader_ledger:'حركة تاجر'};
-const CH_ACT={insert:'إضافة',update:'تعديل',delete:'حذف',cancel:'إلغاء'};
+const CH_ACT={insert:'إضافة',update:'تعديل',delete:'حذف',cancel:'إلغاء',adjust:'تسوية'};
 const CH_LBL={customer_name:'اسم العميلة',customer_phone:'الموبايل',address:'العنوان',status:'الحالة',delivery:'الاستلام',delivery_fee:'الشحن',paid_egp:'المدفوع',paid_override:'المدفوع من العميل (يدوي)',notes:'ملاحظات',link:'لينك المنتج',bag_id:'الباج',description:'وصف القطعة',size:'المقاس',qty:'العدد',price_egp:'السعر',cost_egp:'التكلفة',amount:'المبلغ',method:'الطريقة',note:'ملاحظة',name:'الاسم',confirm_date:'تاريخ التأكيد',supplier_total:'إجمالي السيلر',seller_id:'السيلر',value_override:'قيمة مخصصة',phone:'الموبايل',kind:'النوع',entry_date:'التاريخ',amount_egp:'المبلغ',items:'القطع',item_key:'القطعة',seller_price:'سعر السيلر',label:'الاسم',trader_id:'التاجر',order_id:'الأوردر',entered_by:'سجّله'};
 const CH_MONEY=/price|amount|fee|total|paid|cost/;
 const fmtDT=iso=>{try{return new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}).format(new Date(iso));}catch(e){return String(iso||'');}};
@@ -104,7 +104,7 @@ sb.from=function(t){
 let CHROWS=null,CHFILTER='all';
 function chCard(r){
   const act=CH_ACT[r.action]||r.action;
-  const col=r.action==='delete'?'#e03131':(r.action==='insert'?'#2f9e44':'#a61e4d');
+  const col=r.action==='delete'?'#e03131':(r.action==='insert'?'#2f9e44':(r.action==='adjust'?'#a05d12':'#a61e4d'));
   let diffs=chDiff(r.entity,r.before,r.after);
   if(r.action==='insert')diffs=diffs.filter(function(x){return ['order_id','bag_id','seller_id','trader_id'].indexOf(x[0])<0;}).slice(0,5);
   const lines=diffs.slice(0,7).map(function(d){
@@ -855,7 +855,7 @@ async function newScreen(){
 }
 
 /* ===== order detail ===== */
-let ED={item:null,ship:false,info:false,pay:null};
+let ED={item:null,ship:false,info:false,pay:null,paid:false};
 const numIn=v=>{const n=parseFloat(String(v||'').replace(/[^\d.]/g,''));return isFinite(n)?n:NaN;};
 function itemEditor(i){
   const isNew=!i;i=i||{};
@@ -883,7 +883,7 @@ function itemEditor(i){
 }
 let EDID=null;
 async function detailScreen(id){
-  if(EDID!==+id){ED={item:null,ship:false,info:false,pay:null};EDID=+id;}
+  if(EDID!==+id){ED={item:null,ship:false,info:false,pay:null,paid:false};EDID=+id;}
   shell('تفاصيل الأوردر','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
   const [oList,paysAll]=await Promise.all([getOrdersAll(),getPayments(),loadBags(),loadSellers()]);
   const o=oList.find(x=>+x.id===+id);
@@ -892,6 +892,7 @@ async function detailScreen(id){
   const oBag=o.bag_id?bagById(o.bag_id):null;
   const t=orderTotals(o);
   const photos=await signedPhotos(o.photos);
+  let adj=[];try{adj=(await dq('adj'+id,async()=>{const {data}=await sb.from('ss_changelog').select('*').eq('entity','ss_orders').eq('entity_id',String(id)).eq('action','adjust').order('at',{ascending:false}).limit(5);return data||[];}))||[];}catch(e){adj=[];}
   const curIdx=STATUSES.indexOf(o.status);
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
@@ -953,8 +954,11 @@ async function detailScreen(id){
         <div class="l"><span>القطع</span><b>${money(t.items)}</b></div>
         ${ED.ship?`<div class="l" style="gap:6px"><span>الشحن</span><input id="ship-v" inputmode="decimal" value="${+o.delivery_fee||0}" style="width:90px;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:6px;font:inherit"><button class="chip" id="ship-save">حفظ</button><button class="chip" id="ship-x">إلغاء</button></div>`:`<div class="l"><span>الشحن</span><b>${money(o.delivery_fee||0)} <button class="chip noprint" id="ship-edit">✏️ تعديل</button></b></div>`}
         <div class="l tot"><span>الإجمالي</span><b>${money(t.total)}</b></div>
-        <div class="l"><span>المدفوع</span><b style="color:var(--green)">${money(t.paid)}</b></div>
+        ${ED.paid?`<div class="l" style="gap:6px"><span>المدفوع</span><input id="paid-v" inputmode="decimal" value="${t.paid}" style="width:95px;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:6px;font:inherit"><button class="chip" id="paid-save">حفظ</button><button class="chip" id="paid-x">إلغاء</button></div>
+        <div class="field" style="margin:8px 0 0"><label style="font-size:11.5px">سبب التعديل (بيتسجل في السجل)</label><input id="paid-why" value="المنتج رجع" placeholder="مثال: المنتج رجع واتنقل لباج تانية"></div>
+        <div class="muted" id="paid-prev" style="font-size:12px"></div>`:`<div class="l"><span>المدفوع</span><b style="color:var(--green)">${money(t.paid)} <button class="chip noprint" id="paid-edit">✏️ تعديل</button></b></div>`}
         <div class="l rem"><span>الباقي</span><b>${money(t.rem)}</b></div>
+        ${(adj||[]).map(a=>`<div class="muted" style="font-size:12px;color:#a05d12">🧾 ${esc(a.label||'')} · ${esc(fmtDT(a.at))}</div>`).join('')}
         ${t.cost>0?`<div class="l"><span>سعر الشراء</span><b>${money(t.cost)}</b></div>
         <div class="l"><span>الربح</span><b style="color:var(--green)">${money(t.profit)}</b></div>`:''}
       </div>
@@ -1033,6 +1037,38 @@ async function detailScreen(id){
     const {error}=await sb.from('ss_orders').update({delivery_fee:v}).eq('id',id);
     if(error){toast('مش عارف أحفظ: '+error.message);return;}
     dqBust();ED.ship=false;toast('الشحن اتعدل ✅');redo();
+  });
+
+  /* ===== تعديل المدفوع: بيخصم/بيزود المدفوع ويسجل الفرق صريح في السجل ===== */
+  document.getElementById('paid-edit')?.addEventListener('click',()=>{ED.paid=true;ED.item=null;ED.ship=false;redo();});
+  document.getElementById('paid-x')?.addEventListener('click',()=>{ED.paid=false;redo();});
+  (()=>{
+    const pv=document.getElementById('paid-v');if(!pv)return;
+    const prev=document.getElementById('paid-prev');
+    const upd=()=>{
+      const v=numIn(pv.value);
+      if(!prev)return;
+      if(!isFinite(v)||v<0){prev.textContent='اكتبي مبلغ صح';prev.style.color='var(--red)';return;}
+      const r=Math.round((t.total-v)*100)/100;
+      prev.style.color=r<0?'var(--violet)':'var(--ink2)';
+      prev.textContent='الباقي بعد التعديل: '+money(r)+(r<0?' (زيادة '+money(-r)+' عن الإجمالي)':'');
+    };
+    pv.oninput=upd;upd();
+  })();
+  document.getElementById('paid-save')?.addEventListener('click',async()=>{
+    const v=numIn(document.getElementById('paid-v').value);
+    if(!isFinite(v)||v<0){toast('اكتبي المبلغ صح');return;}
+    const old=+o.paid_egp||0,diff=Math.round((v-old)*100)/100;
+    if(Math.abs(diff)<0.01){ED.paid=false;redo();return;}
+    const why=((document.getElementById('paid-why')||{}).value||'').trim();
+    const {error}=await sb.from('ss_orders').update({paid_egp:v}).eq('id',id);
+    if(error){toast('مش عارف أحفظ: '+error.message);return;}
+    chWrite({action:'adjust',entity:'ss_orders',entity_id:String(id),
+      label:'تسوية مدفوع: '+(diff<0?'−':'+')+money(Math.abs(diff))+(why?' · '+why:' · من غير سبب مكتوب'),
+      before:{paid_egp:old},after:{paid_egp:v}});
+    dqBust();ED.paid=false;
+    toast(diff<0?('المدفوع اتخصم '+money(-diff)+' — الفرق متسجل في السجل ✅'):('المدفوع اتزود '+money(diff)+' ✅'));
+    redo();
   });
   document.querySelectorAll('[data-isave]').forEach(b=>b.onclick=async()=>{
     const d=document.getElementById('ie-d').value.trim(),sz=document.getElementById('ie-s').value.trim();
@@ -1615,8 +1651,8 @@ async function bagDetail(id){
       </div>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات في الباج ده لسه — ضيفيها من الأوردر نفسه</div>'}
     <a class="btn ghost" href="#/bags" style="text-decoration:none;display:flex">رجوع للباجات</a>`;
   document.querySelectorAll('a[href^="#/"]').forEach(a=>{a.addEventListener('click',()=>{const el=document.getElementById('supTot');if(el&&el.value.trim()!==(b.supplier_total!=null?String(b.supplier_total):''))saveSupTot(false);});});
-  document.querySelectorAll('[data-bitem]').forEach(x=>x.onclick=()=>{const [oid,iid]=x.dataset.bitem.split(':').map(Number);ED={item:iid,ship:false,info:false,pay:null};EDID=oid;location.hash='#/order/'+oid;});
-  document.querySelectorAll('[data-baddi]').forEach(x=>x.onclick=()=>{const oid=+x.dataset.baddi;ED={item:'new',ship:false,info:false,pay:null};EDID=oid;location.hash='#/order/'+oid;});
+  document.querySelectorAll('[data-bitem]').forEach(x=>x.onclick=()=>{const [oid,iid]=x.dataset.bitem.split(':').map(Number);ED={item:iid,ship:false,info:false,pay:null,paid:false};EDID=oid;location.hash='#/order/'+oid;});
+  document.querySelectorAll('[data-baddi]').forEach(x=>x.onclick=()=>{const oid=+x.dataset.baddi;ED={item:'new',ship:false,info:false,pay:null,paid:false};EDID=oid;location.hash='#/order/'+oid;});
   document.getElementById('bag-edit')?.addEventListener('click',()=>{BED.head=!BED.head;bagDetail(id);});
   document.getElementById('be-x')?.addEventListener('click',()=>{BED.head=false;bagDetail(id);});
   document.getElementById('be-save')?.addEventListener('click',async()=>{
