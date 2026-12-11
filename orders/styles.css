@@ -511,6 +511,9 @@ body.drnav .wrap{padding-bottom:26px}
   #lst,#duesList,#tradersList,#sellersList,.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start;margin-bottom:12px}
   #lst>.card,#duesList>.card,#tradersList>.card,#sellersList>.card,.grid2>.card,.grid2>a{margin-bottom:0}
   .baggrid{grid-template-columns:repeat(auto-fill,minmax(228px,1fr))}
+  /* الأرقام جوه الكارت بتنزل تحت بعض بدل ما تتقطع */
+  #lst .nums,#duesList .nums,#tradersList .nums,#sellersList .nums{flex-direction:column;gap:2px;font-size:12.5px}
+  #lst .nums span,#duesList .nums span,#tradersList .nums span,#sellersList .nums span{white-space:nowrap}
   .vt{display:none}
   /* الرئيسية: الأكورديونات اتنين جنب بعض */
   .accs{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
