@@ -409,11 +409,13 @@ function bindViewToggle(n,rerender){
 }
 
 /* shell */
+const DRAWER_NAV=(()=>{try{return new URLSearchParams(location.search).get('nav')==='drawer';}catch(e){return false;}})();
 function shell(title,sub,body,tab){
   try{const mm=(location.hash||'').match(/^#\/order\/(\d+)\/invoice/);document.title=(mm&&window.__invTitle)?(window.__invTitle+' | شوجر ستور'):'شوجر ستور | الأوردرات';}catch(e){}
   root.innerHTML=`
   <div class="topbar">
     <img src="logo.jpg" alt="شوجر ستور">
+    ${DRAWER_NAV?'<button class="iconbtn" id="menuBtn" title="القائمة">☰</button>':''}
     <div class="tt"><b>${title}</b><span>${sub||''}</span></div>
     <button class="iconbtn bagsq" id="bagsBtn" title="الباجات">👜</button>
     <button class="iconbtn" id="searchBtn" title="بحث سريع">🔍</button>
@@ -436,7 +438,60 @@ function shell(title,sub,body,tab){
   document.getElementById('searchBtn').onclick=()=>{location.hash='#/search';};
   document.getElementById('bagsBtn').onclick=()=>{location.hash='#/bags';};
   if(String(location.hash||'').indexOf('#/bags')===0){const bb=document.getElementById('bagsBtn');if(bb)bb.classList.add('on');}
+  if(DRAWER_NAV){
+    const tb=document.querySelector('.tabbar');if(tb)tb.remove();
+    ['bagsBtn','calcBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.remove();});
+    const mb=document.getElementById('menuBtn');if(mb)mb.onclick=()=>openDrawer();
+    mountDrawer();
+  }
 }
+
+/* ===== الستارة (القائمة الجانبية) ===== */
+const DRAWER_ITEMS=[
+  {g:'الرئيسية'},
+  ['#/home','🏠','الرئيسية'],
+  ['#/alerts','🔔','محتاج تصرف'],
+  {g:'الشغل اليومي'},
+  ['#/orders','📦','الأوردرات'],
+  ['#/new','➕','أوردر جديد'],
+  ['#/assign','🧩','تعيين المنتجات'],
+  ['#/search','🔍','بحث سريع'],
+  {g:'الحسابات'},
+  ['#/bags','👜','الباجات'],
+  ['#/sellers','💼','السيلرات'],
+  ['#/traders','🏬','تجار الجملة'],
+  ['#/dues','👥','العملاء والمتأخرات'],
+  ['#/accounts','🧾','كل الحسابات'],
+  {g:'الفلوس والتقارير'},
+  ['#/money','💰','الفلوس'],
+  ['#/summary','📊','الملخص'],
+  ['#/log','🗂','سجل التغييرات'],
+  ['#/reviews','⭐','تقييمات العملاء'],
+  ['#/notes','📝','الملاحظات'],
+  ['#/calc','🧮','حاسبة السعر'],
+  {g:'الإعدادات'},
+  ['#/settings','⚙️','الإعدادات']
+];
+function drawerHtml(){
+  const cur=location.hash||'#/home';
+  const nm=(me&&me.name)||'شوجر ستور';
+  const items=DRAWER_ITEMS.map(it=>{
+    if(it.g)return `<div class="dg">${esc(it.g)}</div>`;
+    const on=(it[0]==='#/home'?(cur==='#/home'||cur==='#/'||cur===''):cur===it[0])?'on':'';
+    return `<a class="di ${on}" href="${it[0]}"><span class="dic">${it[1]}</span>${esc(it[2])}</a>`;
+  }).join('');
+  return `<div class="dh"><img src="logo.jpg" alt=""><div class="dt"><b>شوجر ستور</b><span>${esc(nm)} · أوردرات وحسابات</span></div><button class="iconbtn" id="drClose" title="قفل">✕</button></div>${items}`;
+}
+function mountDrawer(){
+  const o=document.getElementById('dr'),ob=document.getElementById('drbg');
+  if(o)o.remove(); if(ob)ob.remove();
+  const bg=document.createElement('div');bg.className='drbg';bg.id='drbg';bg.onclick=closeDrawer;document.body.appendChild(bg);
+  const d=document.createElement('div');d.className='drawer';d.id='dr';d.innerHTML=drawerHtml();document.body.appendChild(d);
+  const cl=document.getElementById('drClose');if(cl)cl.onclick=closeDrawer;
+  d.querySelectorAll('a.di').forEach(a=>a.addEventListener('click',()=>closeDrawer()));
+}
+function openDrawer(){const d=document.getElementById('dr'),b=document.getElementById('drbg');if(d)d.classList.add('on');if(b)b.classList.add('on');}
+function closeDrawer(){const d=document.getElementById('dr'),b=document.getElementById('drbg');if(d)d.classList.remove('on');if(b)b.classList.remove('on');}
 
 /* ===== account not allowed ===== */
 function notAllowedScreen(email){
@@ -3044,6 +3099,101 @@ async function homeScreen(){
   </div>`;
   try{sb.from('ss_reviews').select('id').eq('status','pending').then(r=>{const n=((r&&r.data)||[]).length;const el=document.querySelector('.hlinks a[href="#/reviews"]');if(el&&n)el.textContent='تقييمات العملاء ('+n+')';},()=>{});}catch(e){}
 }
+async function home2Screen(){
+  shell('الرئيسية','كل حاجة في نظرة واحدة',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'home');
+  const [orders,led,bagsL,sellersL,notesAll,PRICES,trs,tled]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),getNotes(),loadBagPrices(),getTraders(),getTraderLedger()]);
+  const all=orders||[];
+  const m0=cairoDay(new Date()).slice(0,7);
+  const mOrders=all.filter(o=>String(cairoDay(new Date(o.created_at))).slice(0,7)===m0);
+  const tot=mOrders.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);return a;},{total:0,paid:0,rem:0});
+  const allTot=all.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;return a;},{total:0,paid:0});
+  const alerts=homeAlerts({orders:all,bagsL,sellersL,led,notesAll,PRICES});
+  /* باجات */
+  const bagStats=(bagsL||[]).map(b=>({b,...bagTotals(b,all)}));
+  const bagValue=bagStats.reduce((a,x)=>a+(+x.value||0),0);
+  const bagRem=bagStats.reduce((a,x)=>a+Math.max(0,+x.rem||0),0);
+  const openBags=bagStats.filter(x=>x.b.status!=='وصل').sort((a,c)=>String(c.b.created_at||'').localeCompare(String(a.b.created_at||'')));
+  /* سيلرات */
+  const sellerRows=(sellersL||[]).map(x=>{
+    const owed=(bagsL||[]).filter(b=>+b.seller_id===+x.id).reduce((a,b)=>a+bagOwed(b,all,PRICES),0);
+    const paid=(led||[]).filter(r=>r.kind==='paid'&&ledgerMine([r],x.id).length).reduce((a,r)=>a+(+r.amount_egp||0),0);
+    return {id:x.id,name:x.name,owed,paid,rem:owed-paid};
+  }).sort((a,b)=>b.rem-a.rem);
+  const sellerOwe=sellerRows.filter(x=>x.rem>0.5);
+  const sellerRem=sellerRows.reduce((a,x)=>a+Math.max(0,x.rem),0);
+  /* تجار الجملة */
+  const trAgg={};(tled||[]).forEach(r=>{const k=r.trader_id;trAgg[k]=trAgg[k]||{took:0,paid:0};if(r.kind==='sale')trAgg[k].took+=+r.amount_egp||0;else trAgg[k].paid+=+r.amount_egp||0;});
+  const traderRows=(trs||[]).map(t=>{const a=trAgg[t.id]||{took:0,paid:0};return {id:t.id,name:t.name,took:a.took,paid:a.paid,rem:a.took-a.paid};}).sort((a,b)=>b.rem-a.rem);
+  const traderRem=traderRows.reduce((a,x)=>a+Math.max(0,x.rem),0);
+  const traderOwe=traderRows.filter(x=>x.rem>0.5);
+  /* عملاء */
+  const byCust={};
+  all.filter(o=>orderTotals(o).rem>0).forEach(o=>{const k=custKey(o),t=orderTotals(o);if(!byCust[k])byCust[k]={k,name:o.customer_name||'بدون اسم',phone:o.customer_phone||'',rem:0,n:0};byCust[k].rem+=t.rem;byCust[k].n++;});
+  const custRows=Object.values(byCust).sort((a,b)=>b.rem-a.rem);
+  const custTotal=custRows.reduce((a,x)=>a+x.rem,0);
+  const acc=(ic,cls,title,sub,badge,body,open)=>`<div class="acc${open?' on':''}">
+      <div class="acc-h" data-toggle="1">
+        <div class="aic ${cls}">${ic}</div>
+        <div class="at"><b>${title}</b><span>${sub}</span></div>
+        ${badge!=null?`<span class="an">${badge}</span>`:''}
+        <span class="ar">▾</span>
+      </div>
+      <div class="acc-b">${body}</div>
+    </div>`;
+  const row=(href,name,sub,val,cls)=>`<a class="rowc" href="${href}"><div class="rt"><b>${esc(name)}</b><span>${esc(sub)}</span></div><div class="rv ${cls||''}">${val}</div></a>`;
+  document.querySelector('.wrap').innerHTML=`
+  <div class="h2">
+    <div class="hstrip">
+      <div class="s p"><span class="lbl">مبيعات الشهر</span><b>${money(tot.total)}</b></div>
+      <div class="s g"><span class="lbl">اتحصل</span><b>${money(tot.paid)}</b></div>
+      <div class="s r"><span class="lbl">الباقي على العميلات</span><b>${money(tot.rem)}</b></div>
+    </div>
+    <div class="hsub">إجمالي كل الأوردرات: ${money(allTot.total)}</div>
+    <a class="halert" href="#/alerts">
+      <div class="h"><div class="ic">${HVG.flag}</div><div class="t"><b>محتاج تصرف</b><span>${alerts.length?alerts.length+' حاجات مستنية':'كله تمام'}</span></div></div>
+      ${alerts.length?`<div class="pills">${alerts.slice(0,2).map(a=>`<span class="hpill ${a.c||''}">${esc(a.ic+' '+a.txt).slice(0,40)}</span>`).join('')}</div>`:''}
+    </a>
+    <div class="accs">
+    ${acc('👜','p','الباجات',openBags.length?`${openBags.length} شغالة · متبقي تحصيل ${money(bagRem)}`:'كل الباجات خلصت',bagStats.length,
+      `<div class="mini">
+        <div class="m"><span>قيمة الباجات</span><b>${money(bagValue)}</b></div>
+        <div class="m r"><span>متبقي تحصيل</span><b>${money(bagRem)}</b></div>
+        <div class="m"><span>شغالة</span><b>${openBags.length}</b></div>
+      </div>
+      ${openBags.slice(0,4).map(x=>row('#/bags/'+x.b.id,x.b.name,(x.b.status||'')+' · '+money(x.value),x.rem>0.5?money(x.rem):'✅',x.rem>0.5?'r':'g')).join('')}
+      <a class="more" href="#/bags">كل الباجات ‹</a>`,true)}
+    ${acc('💼','a','حسابات السيلرات',sellerOwe.length?`${sellerOwe.length} سيلر ليهم فلوس`:'كله متسدد',sellerOwe.length||null,
+      `<div class="mini">
+        <div class="m"><span>مستحق السيلرات</span><b>${money(sellerRows.reduce((a,x)=>a+x.owed,0))}</b></div>
+        <div class="m"><span>اتدفع</span><b>${money(sellerRows.reduce((a,x)=>a+x.paid,0))}</b></div>
+        <div class="m r"><span>الباقي</span><b>${money(sellerRem)}</b></div>
+      </div>
+      ${(sellerOwe.length?sellerOwe:sellerRows).slice(0,4).map(x=>row('#/sellers/'+x.id,x.name,'مستحق '+money(x.owed)+' · اتدفع '+money(x.paid),money(x.rem),x.rem>0.5?'r':'g')).join('')||'<div class="muted" style="padding:8px 2px;font-size:12px">مفيش سيلرات لسه</div>'}
+      <a class="more" href="#/sellers">كل السيلرات ‹</a>`,false)}
+    ${acc('🏬','v','تجار الجملة',traderOwe.length?`${traderOwe.length} تاجر عليه باقي`:'مفيش باقي عند التجار',traderRows.length||null,
+      `<div class="mini">
+        <div class="m"><span>اتاخد</span><b>${money(traderRows.reduce((a,x)=>a+x.took,0))}</b></div>
+        <div class="m g"><span>اتدفع</span><b>${money(traderRows.reduce((a,x)=>a+x.paid,0))}</b></div>
+        <div class="m r"><span>الباقي عندهم</span><b>${money(traderRem)}</b></div>
+      </div>
+      ${(traderOwe.length?traderOwe:traderRows).slice(0,4).map(x=>row('#/traders/'+x.id,x.name,'اتاخد '+money(x.took)+' · اتدفع '+money(x.paid),money(x.rem),x.rem>0.5?'r':'g')).join('')||'<div class="muted" style="padding:8px 2px;font-size:12px">مفيش تجار لسه</div>'}
+      <a class="more" href="#/traders">كل التجار ‹</a>`,false)}
+    ${acc('👥','g','العملاء','مين عليها باقي ومين متأخر',custRows.length||null,
+      `<div class="mini">
+        <div class="m"><span>عليها باقي</span><b>${custRows.length}</b></div>
+        <div class="m r"><span>إجمالي المتأخرات</span><b>${money(custTotal)}</b></div>
+      </div>
+      ${custRows.slice(0,4).map(x=>row('#/customer/'+encodeURIComponent(x.k),x.name,(x.phone?x.phone+' · ':'')+x.n+' أوردر',money(x.rem),'r')).join('')||'<div class="muted" style="padding:8px 2px;font-size:12px">مفيش حد عليه باقي ✅</div>'}
+      <a class="more" href="#/dues">كل المتأخرات ‹</a>`,false)}
+    </div>
+    <div class="hquick">
+      <a class="btn" href="#/new">➕ أوردر جديد</a>
+      <a class="btn ghost" href="#/bags">👜 باج جديد</a>
+    </div>
+  </div>`;
+  document.querySelectorAll('.acc-h[data-toggle]').forEach(h=>{h.onclick=()=>{const a=h.parentElement;a.classList.toggle('on');};});
+}
+
 async function alertsScreen(){
   shell('محتاج تصرف','كل اللي مستني منك',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'home');
   const [orders,led,bagsL,sellersL,notesAll,PRICES]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),getNotes(),loadBagPrices()]);
@@ -3425,7 +3575,8 @@ async function route(){
   if(h==='#/notes')return notesScreen();
   const cu=h.match(/^#\/customer\/(.+)$/);
   if(cu){await customerScreen(decodeURIComponent(cu[1]));await mountNotesForRoute();return;}
-  if(h==='#/home'||h==='#/'||h==='')return homeScreen();
+  if(h==='#/home2')return home2Screen();
+  if(h==='#/home'||h==='#/'||h==='')return DRAWER_NAV?home2Screen():homeScreen();
   if(h==='#/alerts')return alertsScreen();
   if(h==='#/supplier'||h==='#/sellers')return sellersScreen();
   const slS=h.match(/^#\/sellers\/(\d+)\/statement$/);
