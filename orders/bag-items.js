@@ -600,12 +600,12 @@
       btn.onclick=async e=>{
         e.preventDefault();
         const idx=+btn.dataset.brmphoto;
-        if(!confirm('أشيل صورة «'+((itemsOf(b)[idx]||{}).label||'المنتج')+'»؟'))return;
+        if(!confirm('أشيل صورة «'+((itemsOf(b)[idx]||{}).label||'المنتج')+'»؟\nالمنتج وسعره مش هيتغيروا — الصورة بس اللي هتتشال.'))return;
         const cur=itemsOf(b).slice();
         cur[idx]=Object.assign({},cur[idx],{photo:null});
         const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
         if(error){toast('مش عارف أشيل الصورة');return;}
-        b.items=cur;dqBust();toast('الصورة اتشالت');bagDetail(+id);
+        b.items=cur;dqBust();toast('الصورة اتشالت — المنتج وسعره زي ما هما ✅');bagDetail(+id);
       };
     });
 
