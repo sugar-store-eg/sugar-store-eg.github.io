@@ -410,7 +410,7 @@ function bindViewToggle(n,rerender){
 
 /* shell */
 function shell(title,sub,body,tab){
-  try{document.title='شوجر ستور | الأوردرات';}catch(e){}
+  try{const mm=(location.hash||'').match(/^#\/order\/(\d+)\/invoice/);document.title=(mm&&window.__invTitle)?(window.__invTitle+' | شوجر ستور'):'شوجر ستور | الأوردرات';}catch(e){}
   root.innerHTML=`
   <div class="topbar">
     <img src="logo.jpg" alt="شوجر ستور">
@@ -1294,7 +1294,7 @@ async function invoiceScreen(id){
     </div>
   </div>`;
   document.querySelector('.wrap').classList.add('invpage');
-  try{document.title='فاتورة-'+o.id+(o.customer_name?'-'+o.customer_name:'')+' | شوجر ستور';}catch(e){}
+  try{window.__invTitle='فاتورة-'+o.id+(o.customer_name?'-'+o.customer_name:'');document.title=window.__invTitle+' | شوجر ستور';}catch(e){}
   const makePNG=async()=>{
     const el=document.getElementById('inv');
     const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});
