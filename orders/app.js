@@ -1271,8 +1271,8 @@ async function invoiceScreen(id){
       ${o.address?`<div class="cl"><span>العنوان</span><b>${esc(o.address)}</b></div>`:''}
       <div class="cl"><span>التسليم</span><b>${o.delivery==='توصيل'?'توصيل':'استلام'}</b></div>
       <table>
-        <tr><th></th><th>القطعة</th><th>المقاس</th><th>العدد</th><th>السعر</th></tr>
-        ${invRows.map((i,idx)=>{const u=invPaths[idx]?(invSigned[invPaths[idx]]||''):'';return `<tr><td style="width:56px">${u?`<img src="${u}" crossorigin="anonymous" style="width:46px;height:46px;object-fit:cover;border-radius:8px;display:block">`:`<div class="invph" title="مفيش صورة">👜</div>`}</td><td>${esc(i.description||'قطعة')}</td><td>${esc(i.size||'-')}</td><td>${i.qty}</td><td>${fmt((+i.price_egp||0)*(+i.qty||1))}</td></tr>`;}).join('')}
+        <thead><tr><th></th><th>القطعة</th><th>المقاس</th><th>العدد</th><th>السعر</th></tr></thead>
+        <tbody>${invRows.map((i,idx)=>{const u=invPaths[idx]?(invSigned[invPaths[idx]]||''):'';return `<tr><td style="width:56px">${u?`<img src="${u}" crossorigin="anonymous" style="width:46px;height:46px;object-fit:cover;border-radius:8px;display:block">`:`<div class="invph" title="مفيش صورة">👜</div>`}</td><td>${esc(i.description||'قطعة')}</td><td>${esc(i.size||'-')}</td><td>${i.qty}</td><td>${fmt((+i.price_egp||0)*(+i.qty||1))}</td></tr>`;}).join('')}</tbody>
       </table>
       <div class="sums">
         ${+o.delivery_fee?`<div class="cl"><span>الشحن</span><b>${money(o.delivery_fee)}</b></div>`:''}
@@ -1285,12 +1285,14 @@ async function invoiceScreen(id){
     <div class="invbtns">
       <button class="btn" id="wa">📤 ابعتيها واتساب للعميل</button>
       <div class="row">
-        <button class="btn line" id="img">🖼 حفظ صورة</button>
-        <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
+        <button class="btn line" id="img">🖼 حفظ صورة PNG</button>
+        <button class="btn line" id="pdf">📄 حفظ PDF</button>
       </div>
+      <div class="muted" style="font-size:11.5px;text-align:center;line-height:1.6">زر PDF بيفتح نافذة الطباعة — اختار «حفظ كـ PDF» وهتلاقي الملف في التنزيلات.<br>لو القطع كتير، الفاتورة بتنزل على صفحتين ورا بعض.</div>
       <a class="btn ghost" href="#/order/${o.id}" style="text-decoration:none;display:flex">رجوع للأوردر</a>
     </div>
   </div>`;
+  document.querySelector('.wrap').classList.add('invpage');
   const makePNG=async()=>{
     const el=document.getElementById('inv');
     const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});

@@ -172,6 +172,11 @@ input,textarea,select{font-family:inherit}
 
 /* invoice */
 .invwrap{max-width:480px;margin:0 auto}
+.wrap.invpage{max-width:none;padding:10px 10px 96px}
+.invpage .invwrap{max-width:none}
+.invpage .inv{border-radius:16px;padding:18px 14px}
+.invpage .inv table{font-size:14px}
+@media (min-width:760px){.invpage .invwrap{max-width:880px;margin:0 auto}.invpage .inv{padding:26px 28px}}
 .inv{
   background:#fff;color:#33242b;border-radius:20px;padding:22px 18px;
   border:1px solid #f0d8e1;box-shadow:var(--shadow);
@@ -223,11 +228,17 @@ input,textarea,select{font-family:inherit}
 @keyframes tin{from{opacity:0;transform:translateX(50%) translateY(8px)}}
 .spin{display:inline-block;width:20px;height:20px;border:3px solid var(--line);border-top-color:var(--pink);border-radius:50%;animation:sp 1s linear infinite;vertical-align:middle}
 @keyframes sp{to{transform:rotate(360deg)}}
+@page{size:A4;margin:12mm}
 @media print{
-  body{background:#fff}
-  .topbar,.tabbar,.invbtns,.noprint{display:none!important}
-  .wrap{padding:0;max-width:none}
-  .inv{border:0;box-shadow:none;border-radius:0}
+  html,body{background:#fff}
+  .topbar,.tabbar,.invbtns,.noprint,.phbtns{display:none!important}
+  .wrap,.wrap.invpage{padding:0;max-width:none;margin:0}
+  .invwrap,.invpage .invwrap{max-width:none;margin:0}
+  .inv{border:0;box-shadow:none;border-radius:0;padding:0;background:#fff}
+  .inv thead{display:table-header-group}
+  .inv tr,.inv .head,.inv .sums,.inv .foot{break-inside:avoid;page-break-inside:avoid}
+  .inv td,.inv th{padding:6px 5px}
+  .inv table img,.inv .invph{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
 /* bags grid tiles */
