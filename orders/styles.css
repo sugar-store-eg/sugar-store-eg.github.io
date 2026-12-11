@@ -485,3 +485,6 @@ body.calm .tabbar a{flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap}
 .drawer a.di.on{background:var(--calm-brand-t);color:var(--calm-brand)}
 .drawer a.di .dic{width:24px;text-align:center;font-size:15px;flex:none}
 .drawer .df{margin-top:auto;padding:10px 6px 18px;border-top:1px solid var(--calm-line2)}
+
+/* وضع الستارة: مفيش شريط سفلي، فالمساحة اللي تحته اتشالت */
+body.drnav .wrap{padding-bottom:26px}

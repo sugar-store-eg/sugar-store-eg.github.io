@@ -409,7 +409,7 @@ function bindViewToggle(n,rerender){
 }
 
 /* shell */
-const DRAWER_NAV=(()=>{try{return new URLSearchParams(location.search).get('nav')==='drawer';}catch(e){return false;}})();
+const DRAWER_NAV=(()=>{try{return new URLSearchParams(location.search).get('nav')!=='old';}catch(e){return true;}})();
 function shell(title,sub,body,tab){
   try{const mm=(location.hash||'').match(/^#\/order\/(\d+)\/invoice/);document.title=(mm&&window.__invTitle)?(window.__invTitle+' | شوجر ستور'):'شوجر ستور | الأوردرات';}catch(e){}
   root.innerHTML=`
@@ -439,6 +439,7 @@ function shell(title,sub,body,tab){
   document.getElementById('bagsBtn').onclick=()=>{location.hash='#/bags';};
   if(String(location.hash||'').indexOf('#/bags')===0){const bb=document.getElementById('bagsBtn');if(bb)bb.classList.add('on');}
   if(DRAWER_NAV){
+    document.body.classList.add('drnav');
     const tb=document.querySelector('.tabbar');if(tb)tb.remove();
     ['bagsBtn','calcBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.remove();});
     const mb=document.getElementById('menuBtn');if(mb)mb.onclick=()=>openDrawer();
