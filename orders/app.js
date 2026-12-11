@@ -465,6 +465,7 @@ function shell(title,sub,body,tab){
     <a href="#/settings" class="${tab==='settings'?'on':''}"><span class="ic">⚙️</span>إعدادات</a>
   </nav>`;
   document.body.classList.add('calm');
+  try{const __w=document.querySelector('.wrap');if(__w)__w.dataset.scr=(((location.hash||'#/home').replace(/^#\//,'').split('/')[0])||'home');}catch(e){}
   document.getElementById('themeBtn').onclick=toggleTheme;
   const __bk=document.getElementById('backBtn');
   if(__bk)__bk.onclick=()=>goBack(backFallback(location.hash||'#/home'));
@@ -2009,11 +2010,11 @@ async function sellersScreen(){
       <div class="stat"><b style="color:${tO-tP>0?'var(--red)':'var(--green)'}">${money(tO-tP)}</b><span>الباقي للسيلر</span></div>
     </div>
     <div class="tabbar2">${[['الكل',SELLERS.length],['عليه فلوس',SELLERS.filter(x=>{const t=totFor(x.id);return t.owed-t.paid>0.5;}).length]].map(([t,n])=>`<button class="tbtn ${sellerTab===t?'on':''}" data-st="${t}">${t} ${n}</button>`).join('')}</div>
-    ${SELLERS.filter(x=>{if(sellerTab==='الكل')return true;const t=totFor(x.id);return t.owed-t.paid>0.5;}).map(x=>{const t=totFor(x.id);return `
+    <div id="sellersList" class="grid2">${SELLERS.filter(x=>{if(sellerTab==='الكل')return true;const t=totFor(x.id);return t.owed-t.paid>0.5;}).map(x=>{const t=totFor(x.id);return `
       <a class="card ocard ${t.owed-t.paid>0.5?'tint-red':'tint-green'}" href="#/sellers/${x.id}" style="text-decoration:none;color:inherit;display:block">
         <div class="h"><b>💼 ${esc(x.name)}</b></div>
         <div class="nums"><span>مستحق <b>${money(t.owed)}</b></span><span>مدفوع <b style="color:var(--green)">${money(t.paid)}</b></span><span>الباقي <b style="color:${t.owed-t.paid>0?'var(--red)':'var(--green)'}">${money(t.owed-t.paid)}</b></span></div>
-      </a>`;}).join('')}
+      </a>`;}).join('')}</div>
     ${hasNone?`<a class="card ocard ${all0.owed-all0.paid>0.5?'tint-red':'tint-green'}" href="#/sellers/0" style="text-decoration:none;color:inherit;display:block;border-style:dashed">
         <div class="h"><b>💼 من غير سيلر محدد</b></div>
         <div class="nums"><span>مستحق <b>${money(all0.owed)}</b></span><span>مدفوع <b style="color:var(--green)">${money(all0.paid)}</b></span><span>الباقي <b style="color:${all0.owed-all0.paid>0?'var(--red)':'var(--green)'}">${money(all0.owed-all0.paid)}</b></span></div>
@@ -2250,7 +2251,7 @@ async function tradersScreen(){
   });
   document.querySelector('.wrap').innerHTML=`
     ${viewToggle('traders')}
-    <div class="${getView('traders')==='grid'?'grid2':''}">
+    <div id="tradersList" class="${getView('traders')==='grid'?'grid2':''}">
     ${(trs||[]).map(p=>{
       const a=agg[p.id]||{took:0,paid:0};
       return `<a class="card ocard ${a.took-a.paid>0.5?'tint-red':'tint-green'}" href="#/traders/${p.id}" style="text-decoration:none;color:inherit;display:block">
@@ -3316,7 +3317,7 @@ async function duesScreen(){
       <div class="stat"><b style="color:var(--red)">${money(total)}</b><span>إجمالي المتأخرات</span></div>
     </div>
     ${viewToggle('customers')}
-    <div class="${getView('customers')==='grid'?'grid2':''}">
+    <div id="duesList" class="${getView('customers')==='grid'?'grid2':''}">
     ${list.length?list.map(x=>`
       <div class="card tint-red">
         <div class="h"><a href="#/customer/${encodeURIComponent(x.k)}" style="flex:1;text-decoration:none;color:inherit"><b>${esc(x.name)}</b></a><b style="color:var(--red)">${money(x.rem)}</b></div>

@@ -496,3 +496,38 @@ body.drnav .wrap{padding-bottom:26px}
 .wabtn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:#25d366;color:#fff;vertical-align:-7px;margin-inline-start:6px;text-decoration:none;box-shadow:0 1px 3px rgba(18,140,74,.35)}
 .wabtn svg{width:16px;height:16px;display:block}
 .wabtn:active{background:rgba(37,211,102,.3)}
+
+/* ===== v142: الشاشة الكبيرة (لابتوب / ديسك توب) بتاخد عرضها ===== */
+@media screen and (min-width:900px){
+  body.drnav{--sb:252px}
+  /* شريط التنقل ثابت على اليمين بدل الستارة */
+  body.drnav #menuBtn,body.drnav #drbg,body.drnav #drClose,body.drnav .tabbar{display:none!important}
+  body.drnav #dr{position:fixed;top:0;bottom:0;right:0;width:var(--sb);max-width:var(--sb);transform:none!important;box-shadow:-1px 0 0 var(--calm-line2);z-index:40;overflow-y:auto}
+  body.drnav #dr .dh{padding:18px 16px 14px}
+  body.drnav #dr a.di{font-size:14px;padding:10px 14px}
+  body.drnav .topbar{margin-right:var(--sb);padding:12px 24px}
+  body.drnav .wrap{margin-right:var(--sb);margin-left:0;max-width:none;padding:20px 24px 34px}
+  /* القوائم بتتوزع على أعمدة */
+  #lst,#duesList,#tradersList,#sellersList,.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-items:start;margin-bottom:12px}
+  #lst>.card,#duesList>.card,#tradersList>.card,#sellersList>.card,.grid2>.card,.grid2>a{margin-bottom:0}
+  .baggrid{grid-template-columns:repeat(auto-fill,minmax(228px,1fr))}
+  .vt{display:none}
+  /* الرئيسية: الأكورديونات اتنين جنب بعض */
+  .accs{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+  .accs>.acc{margin-bottom:0}
+  /* الفاتورة والكشف: المستند في ناحية ولوحة الأزرار جنبه */
+  .invpage .invwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start;max-width:1180px;margin:0 auto}
+  .invpage .invwrap>.inv{grid-column:1;grid-row:1;padding:26px 28px}
+  .invpage .invwrap>.invbtns{grid-column:2;grid-row:1;margin:0;position:sticky;top:14px}
+  .invpage .invwrap>*:not(.inv):not(.invbtns){grid-column:1}
+  /* تفاصيل الأوردر: الكروت جنب بعض */
+  .wrap[data-scr="order"]:not(.invpage){display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}
+  .wrap[data-scr="order"]:not(.invpage)>.card{margin-bottom:0}
+  .wrap[data-scr="order"]:not(.invpage)>*:not(.card){grid-column:1/-1}
+  /* أوردر جديد: حقول جنب بعض في عمودين */
+  .wrap[data-scr="new"]{max-width:1080px;margin-right:calc(var(--sb) + max(0px,(100vw - var(--sb) - 1080px)/2))}
+  .wrap[data-scr="new"] form#f{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+  .wrap[data-scr="new"] form#f>.card{margin-bottom:0}
+  .wrap[data-scr="new"] form#f>.card:has(#items){grid-column:1/-1}
+  .wrap[data-scr="new"] form#f>.btn{grid-column:1/-1}
+}
