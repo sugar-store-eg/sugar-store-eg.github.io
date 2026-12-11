@@ -10,6 +10,24 @@ const normPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(d.startsWith('0020'
 const waLink=(p,t)=>`https://wa.me/${normPhone(p)}?text=${encodeURIComponent(t)}`;
 const WASVG='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.5 2 2 6.5 2 12c0 1.8.5 3.4 1.3 4.9L2 22l5.2-1.3c1.4.8 3.1 1.2 4.8 1.2 5.5 0 10-4.5 10-10S17.5 2 12 2zm0 18.2c-1.6 0-3.1-.4-4.4-1.2l-.3-.2-3.1.8.8-3-.2-.3C4 15 3.6 13.5 3.6 12 3.6 7.4 7.4 3.6 12 3.6S20.4 7.4 20.4 12 16.6 20.2 12 20.2z"/><path d="M17.5 14.4c-.3-.2-1.8-.9-2.1-1-.3-.1-.5-.2-.7.2-.2.3-.7 1-.9 1.2-.2.2-.3.2-.6.1-.3-.2-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6.1-.1.3-.4.5-.6.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.2-.7-1.7-.9-2.3-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 1.9 3 4.7 4.1 2.3.9 2.8.8 3.3.7.5-.1 1.6-.7 1.8-1.3.2-.6.2-1.2.2-1.3-.1-.2-.3-.3-.6-.4z"/></svg>';
 const waBtn=p=>p?`<span class="wabtn noprint" data-wa="${normPhone(p)}" role="link" tabindex="0" title="شات واتساب ${esc(p)}" aria-label="شات واتساب">${WASVG}</span>`:'';
+/* ===== PDF حقيقي من أي شاشة فاتورة (html2canvas + jsPDF) ===== */
+async function pdfFromEl(el,name){
+  if(!window.jspdf)throw new Error('no jspdf');
+  const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});
+  const pdf=new window.jspdf.jsPDF({unit:'pt',format:'a4',compress:true});
+  const pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight();
+  const ratio=pw/canvas.width,pagePx=Math.floor(ph/ratio);
+  let y=0,i=0;
+  while(y<canvas.height){
+    const h=Math.min(pagePx,canvas.height-y);
+    const c=document.createElement('canvas');c.width=canvas.width;c.height=h;
+    c.getContext('2d').drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
+    if(i)pdf.addPage();
+    pdf.addImage(c.toDataURL('image/jpeg',0.92),'JPEG',0,0,pw,h*ratio);
+    y+=h;i++;
+  }
+  return new File([pdf.output('blob')],name,{type:'application/pdf'});
+}
 /* أيقونة الواتساب: span مش رابط عشان مايحصلش <a> جوه <a> في الكروت */
 document.addEventListener('click',ev=>{
   const w=ev.target&&ev.target.closest?ev.target.closest('[data-wa]'):null;
@@ -1375,12 +1393,11 @@ async function invoiceScreen(id){
   document.getElementById('wa').onclick=async()=>{
     const b=document.getElementById('wa');b.innerHTML='<span class="spin"></span>';b.disabled=true;
     try{
-      const blob=await makePNG();
-      const file=new File([blob],`فاتورة-${o.id}.png`,{type:'image/png'});
+      const file=await pdfFromEl(document.getElementById('inv'),`فاتورة-${o.id}.pdf`);
       if(navigator.canShare&&navigator.canShare({files:[file]})){
         await navigator.share({files:[file],title:'فاتورة شوجر ستور'});
       }else{
-        const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`فاتورة-${o.id}.png`;a.click();
+        const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=`فاتورة-${o.id}.pdf`;a.click();
         const ph=normPhone(o.customer_phone);
         const txt=encodeURIComponent(`فاتورتك من شوجر ستور 💕\nالإجمالي: ${money(t.total)}\nالمدفوع: ${money(t.paid)}\nالباقي: ${money(t.rem)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
         window.open(ph?`https://wa.me/${ph}?text=${txt}`:`https://wa.me/?text=${txt}`,'_blank');
@@ -2479,12 +2496,11 @@ function invShare(invId,fileBase,phone,txt){
   document.getElementById('wa').onclick=async()=>{
     const b=document.getElementById('wa');const lbl=b.innerHTML;b.innerHTML='<span class="spin"></span>';b.disabled=true;
     try{
-      const blob=await makePNG();
-      const file=new File([blob],`${fileBase}.png`,{type:'image/png'});
+      const file=await pdfFromEl(document.getElementById('inv'),`${fileBase}.pdf`);
       if(navigator.canShare&&navigator.canShare({files:[file]})){
         await navigator.share({files:[file],title:'شوجر ستور'});
       }else{
-        const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${fileBase}.png`;a.click();
+        const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=`${fileBase}.pdf`;a.click();
         const ph=normPhone(phone);
         window.open(ph?`https://wa.me/${ph}?text=${encodeURIComponent(txt)}`:`https://wa.me/?text=${encodeURIComponent(txt)}`,'_blank');
       }
