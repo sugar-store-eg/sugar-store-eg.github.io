@@ -15,8 +15,8 @@ const fmtD=iso=>new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'nu
 
 /* ===== سجل التغييرات (who did what, old -> new) ===== */
 const CH_ENT={ss_orders:'أوردر',ss_order_items:'قطعة',ss_payments:'دفعة',ss_bags:'باج',ss_bag_prices:'سعر في الباج',ss_sellers:'سيلر',supplier_ledger:'حركة سيلر',ss_traders:'تاجر',ss_trader_ledger:'حركة تاجر'};
-const CH_ACT={insert:'إضافة',update:'تعديل',delete:'حذف'};
-const CH_LBL={customer_name:'اسم العميلة',customer_phone:'الموبايل',address:'العنوان',status:'الحالة',delivery:'الاستلام',delivery_fee:'الشحن',paid_egp:'المدفوع',notes:'ملاحظات',link:'لينك المنتج',bag_id:'الباج',description:'وصف القطعة',size:'المقاس',qty:'العدد',price_egp:'السعر',cost_egp:'التكلفة',amount:'المبلغ',method:'الطريقة',note:'ملاحظة',name:'الاسم',confirm_date:'تاريخ التأكيد',supplier_total:'إجمالي السيلر',seller_id:'السيلر',value_override:'قيمة مخصصة',phone:'الموبايل',kind:'النوع',entry_date:'التاريخ',amount_egp:'المبلغ',items:'القطع',item_key:'القطعة',seller_price:'سعر السيلر',label:'الاسم',trader_id:'التاجر',order_id:'الأوردر',entered_by:'سجّله'};
+const CH_ACT={insert:'إضافة',update:'تعديل',delete:'حذف',cancel:'إلغاء'};
+const CH_LBL={customer_name:'اسم العميلة',customer_phone:'الموبايل',address:'العنوان',status:'الحالة',delivery:'الاستلام',delivery_fee:'الشحن',paid_egp:'المدفوع',paid_override:'المدفوع من العميل (يدوي)',notes:'ملاحظات',link:'لينك المنتج',bag_id:'الباج',description:'وصف القطعة',size:'المقاس',qty:'العدد',price_egp:'السعر',cost_egp:'التكلفة',amount:'المبلغ',method:'الطريقة',note:'ملاحظة',name:'الاسم',confirm_date:'تاريخ التأكيد',supplier_total:'إجمالي السيلر',seller_id:'السيلر',value_override:'قيمة مخصصة',phone:'الموبايل',kind:'النوع',entry_date:'التاريخ',amount_egp:'المبلغ',items:'القطع',item_key:'القطعة',seller_price:'سعر السيلر',label:'الاسم',trader_id:'التاجر',order_id:'الأوردر',entered_by:'سجّله'};
 const CH_MONEY=/price|amount|fee|total|paid|cost/;
 const fmtDT=iso=>{try{return new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}).format(new Date(iso));}catch(e){return String(iso||'');}};
 function chWho(){try{return {actor_email:(me&&me.email)||'',actor_name:(me&&me.name)||''};}catch(e){return {actor_email:'',actor_name:''};}}
@@ -147,7 +147,8 @@ const BAGSTC={'مفتوح':'st-جديد','اتأكد':'st-وصل','وصل':'st-�
 const PAYMETHODS=['كاش','فودافون كاش','اتصالات كاش','إنستاباي'];
 const methodOpts=v=>PAYMETHODS.map(m=>`<option ${m===v?'selected':''}>${m}</option>`).join('');
 let BAGS=[];
-async function loadBags(){BAGS=await dq('bags',async()=>{const {data}=await sb.from('ss_bags').select('*').order('created_at',{ascending:false});return data||[];});return BAGS;}
+async function loadBagsAll(){return dq('bagsAll',async()=>{const {data}=await sb.from('ss_bags').select('*').order('created_at',{ascending:false});return data||[];});}
+async function loadBags(){BAGS=await dq('bags',async()=>{const all=await loadBagsAll();return (all||[]).filter(b=>!isBagCancelled(b));});return BAGS;}
 const bagById=id=>BAGS.find(b=>b.id===+id);
 function cairoOffsetMs(ts){
   const p=new Intl.DateTimeFormat('en-US',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(new Date(ts));
@@ -188,6 +189,41 @@ const USERS=[{email:'mohamedabdelmonemezzplusmember+zeinab@gmail.com',name:'زي
 const SUGAR_EMAILS=USERS.map(u=>u.email);
 const OWNER_EMAILS=['mohamedabdelmonemezzplusmember@gmail.com','mohamedabdelmonemezzplusmember+zeinab@gmail.com'];
 const isOwner=em=>OWNER_EMAILS.indexOf(String(em||(me&&me.email)||'').toLowerCase())>=0;
+
+/* ===== الإلغاء بدل المسح — مفيش مسح نهائي للحركات المالية من الواجهة =====
+   الدفعات وحركات السيلر والتجار بتتحفظ والصف بيفضل، وبينكتب في أول الملاحظة:
+   «⛔ملغية · اسم اللي لغى · التاريخ والوقت · الملاحظة الأصلية».
+   الباجات والأوردرات ليها حالة (status) بتتحول لـ«ملغية»/«ملغي»،
+   ومين لغاها وامتى بيتقرا من سجل التغييرات (action='cancel'). */
+const CANCEL_TAG='⛔ملغية';
+const isCancelled=r=>!!r&&String(r.note||'').trim().indexOf(CANCEL_TAG)===0;
+const isBagCancelled=b=>!!b&&b.status==='ملغية';
+const isOrderCancelled=o=>!!o&&o.status==='ملغي';
+function cancelStamp(){
+  const who=(me&&me.name)||'';
+  let when='';
+  try{when=new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}).format(new Date());}
+  catch(e){when=new Date().toISOString().slice(0,16);}
+  return CANCEL_TAG+' · '+who+' · '+when;
+}
+function cancelInfo(r){
+  const s0=String((r&&r.note)||'').trim();
+  if(s0.indexOf(CANCEL_TAG)!==0)return null;
+  const parts=s0.split(' · ');
+  return {who:parts[1]||'',when:parts[2]||'',note:parts.slice(3).join(' · ')};
+}
+const cxBadge=(who,when)=>'<span class="cxbadge">ملغية</span>'+(who?' <span class="muted" style="font-size:11.5px">'+esc(who)+(when?' · '+esc(when):'')+'</span>':'');
+const cancelBadge=r=>{const ci=cancelInfo(r);return ci?cxBadge(ci.who,ci.when):'';};
+let CANCELS={};
+async function loadCancels(){
+  const rows=await dq('cancels',async()=>{const {data}=await sb.from('ss_changelog').select('entity,entity_id,actor_name,at').eq('action','cancel').order('at',{ascending:false}).limit(1000);return data||[];});
+  const m={};(rows||[]).forEach(r=>{const k=r.entity+':'+String(r.entity_id);if(!m[k])m[k]={who:r.actor_name||'',at:r.at};});
+  CANCELS=m;return m;
+}
+const cancelBy=(t,id)=>{const c=CANCELS[t+':'+String(id)];return c?{who:c.who,when:fmtDT(c.at)}:null;};
+async function chCancel(entity,entityId,label,before){
+  try{await chFrom('ss_changelog').insert(Object.assign({at:new Date().toISOString()},chWho(),{action:'cancel',entity,entity_id:String(entityId),label:label||chLabel(entity,before||{}),before:before||null,after:null}));}catch(e){}
+}
 
 let me=null, settings={dueDays:7}, photoCache={};
 const telHref=p=>'tel:'+String(p||'').replace(/[^0-9+]/g,'');
@@ -257,10 +293,12 @@ async function dq(key,fn,ttl=45){
 const getOrders=()=>dq('orders',async()=>{const {data}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي').order('created_at',{ascending:false});return data||[];});
 const getOrdersAll=()=>dq('ordersAll',async()=>{const {data}=await sb.from('ss_orders').select('*,ss_order_items(*)').order('created_at',{ascending:false});return data||[];});
 const getPayments=()=>dq('pays',async()=>{const {data}=await sb.from('ss_payments').select('*');return data||[];});
-const getSupLedger=()=>dq('supLed',async()=>{const {data}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});return data||[];});
+const getSupLedgerAll=()=>dq('supLedAll',async()=>{const {data}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});return data||[];});
+const getSupLedger=()=>dq('supLed',async()=>(await getSupLedgerAll()).filter(r=>!isCancelled(r)));
 const getFormNew=()=>dq('formNew',async()=>{const {data}=await sb.from('orders').select('*').eq('status','جديد').order('created_at',{ascending:false});return data||[];},20);
 const getTraders=()=>dq('traders',async()=>{const {data}=await sb.from('ss_traders').select('*').order('name');return data||[];});
-const getTraderLedger=()=>dq('traderLed',async()=>{const {data}=await sb.from('ss_trader_ledger').select('*');return data||[];});
+const getTraderLedgerAll=()=>dq('traderLedAll',async()=>{const {data}=await sb.from('ss_trader_ledger').select('*');return data||[];});
+const getTraderLedger=()=>dq('traderLed',async()=>(await getTraderLedgerAll()).filter(r=>!isCancelled(r)));
 
 /* network helpers: timeout wrapper + photo compression + direct upload */
 function withTimeout(p,ms,label){
@@ -506,7 +544,7 @@ function loginScreen(picked){
 let listFilter='الكل', listQ='';
 async function ordersScreen(){
   shell('الأوردرات','كل طلبات العملا',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
-  const [orders,formNew]=await Promise.all([getOrdersAll(),getFormNew(),loadBags()]);
+  const [orders,formNew]=await Promise.all([getOrdersAll(),getFormNew(),loadBags(),loadCancels()]);
   const counts={'الكل':(orders||[]).length};
   STATUSES.concat(['ملغي']).forEach(s=>counts[s]=(orders||[]).filter(o=>o.status===s).length);
   counts['عليها باقي']=(orders||[]).filter(o=>orderTotals(o).rem>0).length;
@@ -528,6 +566,7 @@ async function ordersScreen(){
     ${list.length?list.map(o=>{const t=orderTotals(o);return `
       <a class="card ocard ${t.rem>0?'tint-red':'tint-green'}" href="#/order/${o.id}">
         <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
+        ${isOrderCancelled(o)?`<div>${cxBadge((cancelBy('ss_orders',o.id)||{}).who||'',(cancelBy('ss_orders',o.id)||{}).when||'')}</div>`:''}
         <div class="muted">${esc(o.customer_phone||'')} · ${fmtD(o.created_at)}${(()=>{const bs=orderBagIds(o).map(x=>bagById(x)).filter(Boolean);if(!bs.length)return '';return ' · 👜 '+esc(bs[0].name)+(bs.length>1?' +'+(bs.length-1):'');})()}</div>
         <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
       </a>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات هنا</div>'}
@@ -931,9 +970,9 @@ async function detailScreen(id){
         <div class="mb"><b>تعديل الدفعة</b></div>
         <div class="row"><div class="field" style="flex:1"><label>المبلغ</label><input id="pe-a" inputmode="decimal" value="${+p.amount||0}"></div>
         <div class="field" style="flex:1"><label>الطريقة</label><select id="pe-m">${methodOpts(p.method)}${PAYMETHODS.includes(p.method)?'':`<option selected>${esc(p.method||'')}</option>`}</select></div></div>
-        <div class="field"><label>ملاحظة</label><input id="pe-n" value="${esc(p.note||'')}"></div>
-        <div class="row"><button class="btn green sm" data-psave="${p.id}">حفظ</button><button class="btn ghost sm" id="pe-x" style="flex:none;width:auto">إلغاء</button><button class="btn line sm" data-pdel="${p.id}" style="flex:none;width:auto">🗑 حذف الدفعة</button></div>
-      </div>`:`<div class="led"><span class="a in">+${money(p.amount)}</span><span style="flex:1">${esc(p.method||'')}${p.note?' · '+esc(p.note):''}</span><span class="muted">${fmtD(p.created_at)}</span><button class="chip noprint" data-pedit="${p.id}">✏️ تعديل</button></div>`).join('')||'<div class="muted mb">مفيش دفعات مسجلة</div>'}
+        <div class="field"><label>ملاحظة</label><input id="pe-n" value="${esc((cancelInfo(p)||{}).note||p.note||'')}"></div>
+        <div class="row"><button class="btn green sm" data-psave="${p.id}">حفظ</button><button class="btn ghost sm" id="pe-x" style="flex:none;width:auto">رجوع</button><button class="btn line sm" data-pdel="${p.id}" style="flex:none;width:auto">⛔ إلغاء الدفعة</button></div>
+      </div>`:isCancelled(p)?`<div class="led cancelled"><span class="a">${money(p.amount)}</span><span style="flex:1">${cancelBadge(p)}${(cancelInfo(p)||{}).note?' <span class="muted" style="font-size:12px">· '+esc((cancelInfo(p)||{}).note)+'</span>':''}</span><span class="muted">${fmtD(p.created_at)}</span></div>`:`<div class="led"><span class="a in">+${money(p.amount)}</span><span style="flex:1">${esc(p.method||'')}${p.note?' · '+esc(p.note):''}</span><span class="muted">${fmtD(p.created_at)}</span><button class="chip noprint" data-pedit="${p.id}">✏️ تعديل</button></div>`).join('')||'<div class="muted mb">مفيش دفعات مسجلة</div>'}
       <div class="row">
         <div class="field" style="margin:0"><input id="payAmt" inputmode="decimal" placeholder="المبلغ"></div>
         <div class="field" style="margin:0"><input id="payNote" placeholder="ملاحظة (اختياري)"></div>
@@ -942,7 +981,6 @@ async function detailScreen(id){
     </div>
     <div class="row noprint">
       <a class="btn" href="#/order/${o.id}/invoice" style="text-decoration:none;color:#fff">🧾 الفاتورة</a>
-      <button class="btn line" id="del">🗑 حذف</button>
     </div>`;
   const redo=()=>detailScreen(id);
   document.getElementById('info-edit')?.addEventListener('click',()=>{ED.info=!ED.info;redo();});
@@ -961,6 +999,7 @@ async function detailScreen(id){
   document.getElementById('pe-x')?.addEventListener('click',()=>{ED.pay=null;redo();});
   document.querySelectorAll('[data-psave]').forEach(b=>b.onclick=async()=>{
     const old=pays.find(x=>x.id===+b.dataset.psave);if(!old)return;
+    if(isCancelled(old)){toast('الدفعة ملغية — مش بتتعدل');ED.pay=null;redo();return;}
     const a=numIn(document.getElementById('pe-a').value);
     if(!(a>0)){toast('اكتبي المبلغ');return;}
     const {error}=await sb.from('ss_payments').update({amount:a,method:document.getElementById('pe-m').value,note:document.getElementById('pe-n').value.trim()}).eq('id',old.id);
@@ -971,12 +1010,14 @@ async function detailScreen(id){
   });
   document.querySelectorAll('[data-pdel]').forEach(b=>b.onclick=async()=>{
     const old=pays.find(x=>x.id===+b.dataset.pdel);if(!old)return;
-    if(!confirm('هتمسحي الدفعة دي ('+money(old.amount)+')؟ المدفوع هينقص بنفس المبلغ.'))return;
-    const {error}=await sb.from('ss_payments').delete().eq('id',old.id);
-    if(error){toast('مش عارف أمسح: '+error.message);return;}
+    if(isCancelled(old)){toast('الدفعة دي ملغية أصلاً');return;}
+    if(!confirm('هتلغي الدفعة دي ('+money(old.amount)+')؟ الصف هيفضل في الداتا بشارة «ملغية»، والمدفوع هينقص بنفس المبلغ.'))return;
+    const {error}=await sb.from('ss_payments').update({note:cancelStamp()+(old.note?' · '+old.note:'')}).eq('id',old.id);
+    if(error){toast('مش عارف ألغي: '+error.message);return;}
+    await chCancel('ss_payments',old.id,'إلغاء دفعة '+money(+old.amount||0)+' — أوردر #'+(old.order_id||id),old);
     const {error:e2}=await sb.from('ss_orders').update({paid_egp:Math.max(0,(+o.paid_egp||0)-(+old.amount||0))}).eq('id',id);
     dqBust();ED.pay=null;
-    if(e2){toast('الدفعة اتمسحت لكن المدفوع محصلش تحديث، راجعيه');}else toast('الدفعة اتمسحت');redo();
+    if(e2){toast('الدفعة اتلغت لكن المدفوع محصلش تحديث، راجعيه');}else toast('الدفعة اتلغت');redo();
   });
   document.getElementById('ie-add')?.addEventListener('click',()=>{ED.item='new';ED.ship=false;redo();});
   document.querySelectorAll('[data-iedit]').forEach(b=>b.onclick=()=>{ED.item=+b.dataset.iedit;ED.ship=false;redo();});
@@ -1063,9 +1104,11 @@ async function detailScreen(id){
     toast('الحالة اتغيرت ✅');detailScreen(id);
   });
   document.getElementById('cancel')?.addEventListener('click',async()=>{
-    if(!confirm('متأكدة إنك عايزة تلغي الأوردر ده؟'))return;
-    await sb.from('ss_orders').update({status:'ملغي'}).eq('id',id);detailScreen(id);
-    dqBust();
+    if(!confirm('هتلغي الأوردر ده؟ الصف هيفضل في الداتا بشارة «ملغي» ومش هيتحسب في أي رصيد ولا تقرير. تمام؟'))return;
+    const {error}=await sb.from('ss_orders').update({status:'ملغي'}).eq('id',id);
+    if(error){toast('مش عارف ألغي: '+error.message);return;}
+    await chCancel('ss_orders',id,'إلغاء أوردر #'+id+(o.customer_name?' — '+o.customer_name:''),o);
+    dqBust();toast('الأوردر اتلغى');detailScreen(id);
   });
   document.getElementById('addPay').onclick=async()=>{
     const a=+document.getElementById('payAmt').value||0;
@@ -1075,12 +1118,6 @@ async function detailScreen(id){
     await sb.from('ss_orders').update({paid_egp:t.paid+a}).eq('id',id);
     dqBust();
     toast('الدفعة اتسجلت ✅');detailScreen(id);
-  };
-  document.getElementById('del').onclick=async()=>{
-    if(!confirm('هيمسح الأوردر نهائي. متأكدة؟'))return;
-    await sb.from('ss_orders').delete().eq('id',id);
-    dqBust();
-    toast('اتمسح');location.hash='#/orders';
   };
 }
 
@@ -1287,7 +1324,7 @@ let bagTab='الكل';
 async function bagsScreen(){
   bagPick=new Set([...bagPick]);
   shell('الباجات','علّمي على الأوردرات واعملي باج','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  const [orders,supLedAll,,,PRICES]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),loadBagPrices()]);
+  const [orders,supLedAll,,,PRICES,bagsAll]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),loadBagPrices(),loadBagsAll(),loadCancels()]);
   const supLed=supLedAll.filter(r=>r.kind==='paid'&&r.bag_id!=null);
   const bagSupPaid={};
   (supLed||[]).forEach(r=>{bagSupPaid[r.bag_id]=(bagSupPaid[r.bag_id]||0)+(+r.amount_egp||0);});
@@ -1328,8 +1365,15 @@ async function bagsScreen(){
         </div>
       </div>`;}).join(''):'<div class="empty"><span class="ic">✅</span>كل الأوردرات اتطلبت — مفيش حاجة مستنية</div>'}
     <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
-    <div class="tabbar2">${[['الكل',BAGS.length],['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['خلصت',BAGS.filter(b=>b.status==='وصل').length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
-    ${BAGS.length?`<div class="baggrid">${BAGS.filter(b=>bagTab==='الكل'?true:bagTab==='خلصت'?b.status==='وصل':b.status!=='وصل').map(b=>{
+    <div class="tabbar2">${[['الكل',bagsAll.length],['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['خلصت',BAGS.filter(b=>b.status==='وصل').length],['ملغية',bagsAll.filter(isBagCancelled).length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
+    ${bagsAll.length?`<div class="baggrid">${bagsAll.filter(b=>bagTab==='الكل'?true:bagTab==='ملغية'?isBagCancelled(b):bagTab==='خلصت'?b.status==='وصل':b.status!=='وصل'&&!isBagCancelled(b)).map(b=>{
+      if(isBagCancelled(b)){const ci=cancelBy('ss_bags',b.id);return `<a class="bagtile cancelled" href="#/bags/${b.id}">
+        <span class="bt-ic">👜</span>
+        <b>${esc(b.name)}</b>
+        ${b.confirm_date?`<span class="muted">${fmtD(b.confirm_date)}</span>`:''}
+        <span>${cxBadge(ci?ci.who:'',ci?ci.when:'')}</span>
+        <span class="muted">مش محسوب في أي رصيد</span>
+      </a>`;}
       const bo=ordered.filter(o=>inBag(o,b.id));
       const btt=bagTotals(b,ordered);
       const sp=(bagSupPaid[b.id]||0), st=+b.supplier_total||0;
@@ -1430,8 +1474,8 @@ let BED={head:false,pay:null},BEDID=null;
 async function bagDetail(id){
   if(BEDID!==+id){BED={head:false,pay:null};BEDID=+id;}
   shell('الباج','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  const [,,ordersAll,supAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getOrders(),getSupLedger(),loadBagPrices()]);
-  const b=bagById(id);
+  const [,,ordersAll,supAll,PRICES,bagsAll]=await Promise.all([loadBags(),loadSellers(),getOrders(),getSupLedgerAll(),loadBagPrices(),loadBagsAll(),loadCancels()]);
+  const b=(bagsAll||[]).find(x=>+x.id===+id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
   const list=ordersAll.filter(o=>inBag(o,id)).sort((a,c)=>String(a.created_at).localeCompare(String(c.created_at)));
   let tTotal=0,tPaid=0,supSuggest=0;
@@ -1440,15 +1484,16 @@ async function bagDetail(id){
   const btt=bagTotals(b,ordersAll);
   tTotal=btt.auto;tPaid=btt.paid;
   const pc=bagPricing(id,ordersAll,PRICES,btt.value);
-  const supPaid=supRows.reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const supPaid=supRows.filter(r=>!isCancelled(r)).reduce((a,r)=>a+(+r.amount_egp||0),0);
   const photoMap={};
   await Promise.all(list.map(async o=>{photoMap[o.id]=await signedPhotos(o.photos);}));
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
       <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
+      ${isBagCancelled(b)?`<div class="mt">${cxBadge((cancelBy('ss_bags',id)||{}).who||'',(cancelBy('ss_bags',id)||{}).when||'')}<div class="muted" style="font-size:12px">الباج ده مش محسوب في أي رصيد ولا تقرير، وصفّه محفوظ في الداتا.</div></div>`:''}
       <div class="muted">${b.confirm_date?'تاريخ الباج: '+fmtD(b.confirm_date):'لسه ماتحددش تاريخ'} · ${list.length} ${list.length===1?'أوردر':'أوردرات'}${b.seller_id&&sellerById(b.seller_id)?' · 💼 '+esc(sellerById(b.seller_id).name):''}</div>
     </div>
-    <div class="noprint" style="margin:-4px 0 10px;display:flex;gap:8px"><button class="chip" id="bag-edit">✏️ تعديل اسم الباج وتاريخه</button><button class="chip" id="bag-del">🗑 حذف الباج</button></div>
+    <div class="noprint" style="margin:-4px 0 10px;display:flex;gap:8px"><button class="chip" id="bag-edit">✏️ تعديل اسم الباج وتاريخه</button>${isBagCancelled(b)?'':`<button class="chip" id="bag-del">⛔ إلغاء الباج</button>`}</div>
     ${BED.head?`<div class="edcard">
       <div class="field"><label>اسم الباج</label><input id="be-n" value="${esc(b.name||'')}"></div>
       <div class="field"><label>تاريخ الباج (اتركيه فاضي لو لسه)</label><input id="be-d" type="date" value="${b.confirm_date?esc(String(b.confirm_date).slice(0,10)):''}"></div>
@@ -1513,15 +1558,15 @@ async function bagDetail(id){
           <div class="row"><div class="field" style="flex:1"><label>المبلغ</label><input id="bp-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
           <div class="field" style="flex:1"><label>الطريقة</label><select id="bp-m">${methodOpts(r.method)}${PAYMETHODS.includes(r.method)||!r.method?'':`<option selected>${esc(r.method)}</option>`}</select></div></div>
           <div class="field"><label>ملاحظة</label><input id="bp-n" value="${esc(r.note||'')}"></div>
-          <div class="row"><button class="btn green sm" data-bpsave="${r.id}">حفظ</button><button class="btn ghost sm" id="bp-x" style="flex:none;width:auto">إلغاء</button><button class="btn line sm" data-bpdel="${r.id}" style="flex:none;width:auto">🗑 حذف الدفعة</button></div>
-        </div>`:`<div class="led"><span class="a in">+${money(r.amount_egp)}</span><span style="flex:1">دفعتي للسيلر${r.method?' · '+esc(r.method):''}${r.note?' · '+esc(r.note):''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span><button class="chip noprint" data-bpedit="${r.id}">✏️ تعديل</button></div>`).join(''):'<div class="muted">مفيش دفعات للسيلر لسه</div>'}
+          <div class="row"><button class="btn green sm" data-bpsave="${r.id}">حفظ</button><button class="btn ghost sm" id="bp-x" style="flex:none;width:auto">رجوع</button><button class="btn line sm" data-bpdel="${r.id}" style="flex:none;width:auto">⛔ إلغاء الدفعة</button></div>
+        </div>`:isCancelled(r)?`<div class="led cancelled"><span class="a">${money(r.amount_egp)}</span><span style="flex:1">${cancelBadge(r)}${(cancelInfo(r)||{}).note?' <span class="muted" style="font-size:12px">· '+esc((cancelInfo(r)||{}).note)+'</span>':''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span></div>`:`<div class="led"><span class="a in">+${money(r.amount_egp)}</span><span style="flex:1">دفعتي للسيلر${r.method?' · '+esc(r.method):''}${r.note?' · '+esc(r.note):''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span><button class="chip noprint" data-bpedit="${r.id}">✏️ تعديل</button></div>`).join(''):'<div class="muted">مفيش دفعات للسيلر لسه</div>'}
       </div>
     </div>
     <div class="card noprint">
       <div class="mb"><b>حالة الباج</b></div>
-      <div class="seg" id="bSeg">
+      ${isBagCancelled(b)?'<div class="muted">الباج ملغي — حالته مش بتتغير. لو رجع للشغل اعمل باج جديد.</div>':`<div class="seg" id="bSeg">
         ${BAGST.map(st=>`<button data-s="${st}" class="${b.status===st?'on':''}">${st==='مفتوح'?'📝 مفتوح':st==='اتأكد'?'✅ اتأكد':'📦 وصل'}</button>`).join('')}
-      </div>
+      </div>`}
     </div>
     ${list.length?list.map(o=>{const t=orderTotals(o);const ph=photoMap[o.id]||[];return `
       <div class="card">
@@ -1575,15 +1620,12 @@ async function bagDetail(id){
     dqBust();BED.head=false;bagDetail(id);
   });
   document.getElementById('bag-del')?.addEventListener('click',async()=>{
-    if(supRows.length){toast('الباج عليه دفعات للسيلر، امسحي الدفعات الأول');return;}
-    if(!confirm('هتمسحي الباج ده؟ الأوردرات اللي فيه مش هتتمسح، هتتفك من الباج بس، وأسعار السيلر بتاعته هتتمسح.'))return;
-    let r=await sb.from('ss_orders').update({bag_id:null}).eq('bag_id',id);
-    if(r.error){toast('مش عارف أفك الأوردرات: '+r.error.message);return;}
-    await sb.from('ss_bag_prices').delete().eq('bag_id',id);
-    r=await sb.from('ss_bags').delete().eq('id',id);
-    dqBust();
-    if(r.error){toast('مش عارف أمسح الباج: '+r.error.message);return;}
-    toast('الباج اتمسح');location.hash='#/bags';
+    if(supRows.filter(r=>!isCancelled(r)).length){toast('الباج عليه دفعات للسيلر — الغي الدفعات الأول وبعدين الغي الباج');return;}
+    if(!confirm('هتلغي الباج ده؟ صفّه هيفضل في الداتا بشارة «ملغية»، مش هيتحسب في أي رصيد ولا تقرير، والأوردرات اللي فيه مش هتتغير.'))return;
+    const r=await sb.from('ss_bags').update({status:'ملغية'}).eq('id',id);
+    if(r.error){toast('مش عارف ألغي: '+r.error.message);return;}
+    await chCancel('ss_bags',id,'إلغاء باج «'+(b.name||'')+'»',b);
+    dqBust();toast('الباج اتلغى');bagDetail(id);
   });
   document.querySelectorAll('[data-bpedit]').forEach(x=>x.onclick=()=>{BED.pay=+x.dataset.bpedit;bagDetail(id);});
   document.getElementById('bp-x')?.addEventListener('click',()=>{BED.pay=null;bagDetail(id);});
@@ -1595,10 +1637,14 @@ async function bagDetail(id){
     dqBust();BED.pay=null;toast('الدفعة اتعدلت ✅');bagDetail(id);
   });
   document.querySelectorAll('[data-bpdel]').forEach(x=>x.onclick=async()=>{
-    if(!confirm('هتمسحي دفعة السيلر دي؟'))return;
-    const {error}=await sb.from('supplier_ledger').delete().eq('id',+x.dataset.bpdel);
-    if(error){toast('مش عارف أمسح: '+error.message);return;}
-    dqBust();BED.pay=null;toast('الدفعة اتمسحت');bagDetail(id);
+    const row=supRows.find(r=>r.id===+x.dataset.bpdel);
+    if(!row){return;}
+    if(isCancelled(row)){toast('الدفعة دي ملغية أصلاً');return;}
+    if(!confirm('هتلغي دفعة السيلر دي ('+money(row.amount_egp)+')؟ الصف هيفضل بشارة «ملغية» ومش هيتحسب في الحساب.'))return;
+    const {error}=await sb.from('supplier_ledger').update({note:cancelStamp()+(row.note?' · '+row.note:'')}).eq('id',row.id);
+    if(error){toast('مش عارف ألغي: '+error.message);return;}
+    await chCancel('supplier_ledger',row.id,'إلغاء دفعة سيلر '+money(+row.amount_egp||0)+(row.bag_id?' — باج #'+row.bag_id:''),row);
+    dqBust();BED.pay=null;toast('الدفعة اتلغت');bagDetail(id);
   });
   document.querySelectorAll('#bSeg button').forEach(x=>x.onclick=async()=>{
     await sb.from('ss_bags').update({status:x.dataset.s}).eq('id',id);
@@ -1773,10 +1819,12 @@ let SED={row:null},SEDID=null;
 async function sellerDetail(sid){
   if(SEDID!==String(sid)){SED={row:null};SEDID=String(sid);}
   shell('حساب السيلر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  const [,,rows,ordersAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getSupLedger(),getOrders(),loadBagPrices()]);
+  const [,,rowsAll,ordersAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getSupLedgerAll(),getOrders(),loadBagPrices()]);
+  const rows=rowsAll.filter(r=>!isCancelled(r));
   const seller=sid?sellerById(sid):null;
   if(sid&&!seller){document.querySelector('.wrap').innerHTML='<div class="empty">السيلر مش موجود</div>';return;}
-  const mine=ledgerMine(rows,sid);
+  const mineAll=ledgerMine(rowsAll,sid);
+  const mine=mineAll.filter(r=>!isCancelled(r));
   const myBags=BAGS.filter(b=>sid?String(b.seller_id)===String(sid):!b.seller_id);
   const bagPaid=bid=>mine.filter(r=>r.kind==='paid'&&+r.bag_id===+bid).reduce((a,r)=>a+(+r.amount_egp||0),0);
   const owed=mine.filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0)+myBags.reduce((a,b)=>a+bagOwed(b,ordersAll,PRICES),0);
@@ -1832,12 +1880,16 @@ async function sellerDetail(sid){
     </div>
     <div class="card">
       <div class="mb"><b>الحركات</b></div>
-      ${mine.map(r=>SED.row===r.id?`<div class="edcard">
+      ${mineAll.map(r=>SED.row===r.id?`<div class="edcard">
           <div class="mb"><b>تعديل ${r.kind==='paid'?'دفعة للسيلر':'تكلفة'}</b></div>
           <div class="row"><div class="field" style="flex:1"><label>المبلغ</label><input id="sl-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
           ${r.kind==='paid'?`<div class="field" style="flex:1"><label>الطريقة</label><select id="sl-m">${methodOpts(r.method)}${PAYMETHODS.includes(r.method)||!r.method?'':`<option selected>${esc(r.method)}</option>`}</select></div>`:''}</div>
           <div class="field"><label>ملاحظة</label><input id="sl-n" value="${esc(r.note||'')}"></div>
-          <div class="row"><button class="btn green sm" data-slsave="${r.id}">حفظ</button><button class="btn ghost sm" id="sl-x" style="flex:none;width:auto">إلغاء</button><button class="btn line sm" data-sldel="${r.id}" style="flex:none;width:auto">🗑 حذف</button></div>
+          <div class="row"><button class="btn green sm" data-slsave="${r.id}">حفظ</button><button class="btn ghost sm" id="sl-x" style="flex:none;width:auto">رجوع</button><button class="btn line sm" data-sldel="${r.id}" style="flex:none;width:auto">⛔ إلغاء الحركة</button></div>
+        </div>`:isCancelled(r)?`<div class="led cancelled">
+          <span class="a">${money(r.amount_egp)}</span>
+          <span style="flex:1">${cancelBadge(r)}${(cancelInfo(r)||{}).note?' <span class="muted" style="font-size:12px">· '+esc((cancelInfo(r)||{}).note)+'</span>':''}</span>
+          <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`:`
         <div class="led">
           <span class="a ${r.kind==='paid'?'in':'out'}">${r.kind==='paid'?'+':'−'}${money(r.amount_egp)}</span>
@@ -1867,10 +1919,14 @@ async function sellerDetail(sid){
     dqBust();SED.row=null;toast('اتعدلت ✅');sellerDetail(sid);
   });
   document.querySelectorAll('[data-sldel]').forEach(x=>x.onclick=async()=>{
-    if(!confirm('هتمسحي الحركة دي؟'))return;
-    const {error}=await sb.from('supplier_ledger').delete().eq('id',+x.dataset.sldel);
-    if(error){toast('مش عارف أمسح: '+error.message);return;}
-    dqBust();SED.row=null;toast('اتمسحت');sellerDetail(sid);
+    const row=mineAll.find(r=>r.id===+x.dataset.sldel);
+    if(!row)return;
+    if(isCancelled(row)){toast('الحركة دي ملغية أصلاً');return;}
+    if(!confirm('هتلغي الحركة دي ('+money(row.amount_egp)+')؟ الصف هيفضل بشارة «ملغية» ومش هيتحسب في الحساب.'))return;
+    const {error}=await sb.from('supplier_ledger').update({note:cancelStamp()+(row.note?' · '+row.note:'')}).eq('id',row.id);
+    if(error){toast('مش عارف ألغي: '+error.message);return;}
+    await chCancel('supplier_ledger',row.id,'إلغاء حركة سيلر '+money(+row.amount_egp||0),row);
+    dqBust();SED.row=null;toast('اتلغت');sellerDetail(sid);
   });
   if(seller)document.getElementById('sRen').onclick=async()=>{
     const name=document.getElementById('sName').value.trim();
@@ -1990,7 +2046,8 @@ async function traderDetail(id){
   shell('حساب التاجر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
   const p=(await getTraders()).find(x=>+x.id===+id);
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
-  const rows=(await getTraderLedger()).filter(r=>+r.trader_id===+id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
+  const rowsAll=(await getTraderLedgerAll()).filter(r=>+r.trader_id===+id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
+  const rows=rowsAll.filter(r=>!isCancelled(r));
   const took=(rows||[]).filter(r=>r.kind==='sale').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const PHU={};
@@ -2036,14 +2093,18 @@ async function traderDetail(id){
     </div>
     <div class="card">
       <div class="mb"><b>الحركات</b></div>
-      ${(rows||[]).map(r=>TED.row===r.id?`<div class="edcard">
+      ${(rowsAll||[]).map(r=>TED.row===r.id?`<div class="edcard">
           <div class="mb"><b>تعديل ${r.kind==='payment'?'الدفعة':'البضاعة'}</b></div>
           ${r.kind==='sale'?`<div id="te-its">${TED.items.map((i,ix)=>`<div class="row mt"><div class="field" style="margin:0;flex:2"><input data-tix="${ix}" data-f="desc" placeholder="وصف القطعة" value="${esc(i.desc||'')}"></div><div class="field" style="margin:0;width:60px;flex:none"><input data-tix="${ix}" data-f="qty" inputmode="numeric" value="${i.qty||1}"></div><div class="field" style="margin:0;width:90px;flex:none"><input data-tix="${ix}" data-f="price" inputmode="decimal" value="${i.price??''}"></div><button class="chip" data-tidel="${ix}">🗑</button></div>`).join('')}</div>
           <button class="btn sm line mt" id="te-add" type="button">＋ قطعة</button>`:''}
           <div class="field mt"><label>${r.kind==='sale'?'المبلغ (لو مفيش قطع)':'المبلغ'}</label><input id="te-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
           <div class="field"><label>ملاحظة</label><input id="te-n" value="${esc(r.note||'')}"></div>
           <div class="field"><label>التاريخ</label><input id="te-d" type="date" value="${esc(String(r.entry_date||r.created_at||'').slice(0,10))}"></div>
-          <div class="row"><button class="btn green sm" data-tesave="${r.id}">حفظ</button><button class="btn ghost sm" id="te-x" style="flex:none;width:auto">إلغاء</button><button class="btn line sm" data-tedel="${r.id}" style="flex:none;width:auto">🗑 حذف</button></div>
+          <div class="row"><button class="btn green sm" data-tesave="${r.id}">حفظ</button><button class="btn ghost sm" id="te-x" style="flex:none;width:auto">رجوع</button><button class="btn line sm" data-tedel="${r.id}" style="flex:none;width:auto">⛔ إلغاء الحركة</button></div>
+        </div>`:isCancelled(r)?`<div class="led cancelled">
+          <span class="a">${money(r.amount_egp)}</span>
+          <span style="flex:1">${cancelBadge(r)}${(cancelInfo(r)||{}).note?' <span class="muted" style="font-size:12px">· '+esc((cancelInfo(r)||{}).note)+'</span>':''}</span>
+          <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`:`
         <div class="led">
           <button class="chip noprint" data-teedit="${r.id}">✏️ تعديل</button>
@@ -2093,10 +2154,14 @@ async function traderDetail(id){
     dqBust();TED.row=null;toast('اتعدلت ✅');tHeadReload();
   });
   document.querySelectorAll('[data-tedel]').forEach(x=>x.onclick=async()=>{
-    if(!confirm('هتمسحي الحركة دي؟ الحساب هيتعدل.'))return;
-    const {error}=await sb.from('ss_trader_ledger').delete().eq('id',+x.dataset.tedel);
-    if(error){toast('مش عارف أمسح: '+error.message);return;}
-    dqBust();TED.row=null;toast('اتمسحت');tHeadReload();
+    const row=rowsAll.find(r=>r.id===+x.dataset.tedel);
+    if(!row)return;
+    if(isCancelled(row)){toast('الحركة دي ملغية أصلاً');return;}
+    if(!confirm('هتلغي الحركة دي ('+money(row.amount_egp)+')؟ الصف هيفضل بشارة «ملغية» ومش هيتحسب في الحساب.'))return;
+    const {error}=await sb.from('ss_trader_ledger').update({note:cancelStamp()+(row.note?' · '+row.note:'')}).eq('id',row.id);
+    if(error){toast('مش عارف ألغي: '+error.message);return;}
+    await chCancel('ss_trader_ledger',row.id,'إلغاء حركة تاجر '+money(+row.amount_egp||0),row);
+    dqBust();TED.row=null;toast('اتلغت');tHeadReload();
   });
   let kind='sale';
   const itRows=document.getElementById('itRows');
@@ -2282,7 +2347,8 @@ function accountsScreen(){
 async function photoSheetScreen(id){
   shell('ورقة الصور','ترتيب القطع لما توصل','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
   const [,,ordersUn]=await Promise.all([loadBags(),loadSellers(),getOrders()]);
-  const b=bagById(id);
+  const bagsAllP=await loadBagsAll();
+  const b=(bagsAllP||[]).find(x=>+x.id===+id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
   const bo=[...ordersUn].sort((a,c)=>String(a.customer_name||'').localeCompare(String(c.customer_name||''),'ar')).filter(o=>inBag(o,id));
   const urlsArr=await Promise.all(bo.map(o=>signedPhotos(o.photos)));
@@ -2332,8 +2398,8 @@ async function photoSheetScreen(id){
 /* ===== bag seller statement ===== */
 async function bagSellerStatementScreen(id){
   shell('كشف حساب السيلر','حساب الباج ده','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
-  const [,,ledAll]=await Promise.all([loadBags(),loadSellers(),getSupLedger()]);
-  const b=bagById(id);
+  const [,,ledAll,bagsAllS]=await Promise.all([loadBags(),loadSellers(),getSupLedger(),loadBagsAll()]);
+  const b=(bagsAllS||[]).find(x=>+x.id===+id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
   const seller=b.seller_id?sellerById(b.seller_id):null;
   const led=ledAll.filter(r=>+r.bag_id===+id&&r.kind==='paid').sort((a,c)=>String(a.entry_date||a.created_at).localeCompare(String(c.entry_date||c.created_at)));
@@ -2375,8 +2441,8 @@ async function bagSellerStatementScreen(id){
 /* ===== bag at the seller: pricing + invoice (من غير أي بيانات عملاء) ===== */
 async function sellerBagScreen(bagId){
   shell('الباج عند السيلر','منتجات وصور وفاتورة السيلر بس',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
-  const [,,ordersAll,PRICES,ledAll]=await Promise.all([loadBags(),loadSellers(),getOrders(),loadBagPrices(),getSupLedger()]);
-  const b=bagById(bagId);
+  const [,,ordersAll,PRICES,ledAll,bagsAllV]=await Promise.all([loadBags(),loadSellers(),getOrders(),loadBagPrices(),getSupLedger(),loadBagsAll()]);
+  const b=(bagsAllV||[]).find(x=>+x.id===+bagId);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
   const seller=b.seller_id?sellerById(b.seller_id):null;
   const btt=bagTotals(b,ordersAll);
@@ -2491,8 +2557,8 @@ async function sellerBagScreen(bagId){
 
 async function sellerBagViewScreen(bagId){
   shell('الباج عند السيلر','منتجات وصور وفاتورة بس — من غير أي بيانات عملاء',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
-  const [,,ordersAll,PRICES,ledAll]=await Promise.all([loadBags(),loadSellers(),getOrders(),loadBagPrices(),getSupLedger()]);
-  const b=bagById(bagId);
+  const [,,ordersAll,PRICES,ledAll,bagsAllV]=await Promise.all([loadBags(),loadSellers(),getOrders(),loadBagPrices(),getSupLedger(),loadBagsAll()]);
+  const b=(bagsAllV||[]).find(x=>+x.id===+bagId);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
   const seller=b.seller_id?sellerById(b.seller_id):null;
   const btt=bagTotals(b,ordersAll);
@@ -2579,8 +2645,8 @@ async function labelScreen(id){
 }
 async function bagLabelsScreen(id){
   shell('ملصقات الباج','كل أوردرات الباج',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'orders');
-  const [ordersAll,bagsL]=await Promise.all([getOrders(),loadBags()]);
-  const b=bagById(id);
+  const [ordersAll,bagsL,bagsAllL]=await Promise.all([getOrders(),loadBags(),loadBagsAll()]);
+  const b=(bagsAllL||[]).find(x=>+x.id===+id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
   const list=ordersAll.filter(o=>inBag(o,id)).sort((a,c)=>String(a.customer_name||'').localeCompare(String(c.customer_name||''),'ar'));
   document.querySelector('.wrap').innerHTML=`
@@ -2824,7 +2890,7 @@ async function summaryScreen(){
   const trRem=(tled||[]).reduce((a,r)=>a+(r.kind==='sale'?1:-1)*(+r.amount_egp||0),0);
   const render=mode=>{
     const inO=(orders||[]).filter(o=>cairoDay(new Date(o.created_at))>=mode.start);
-    const inP=(pays||[]).filter(p=>cairoDay(new Date(p.created_at))>=mode.start);
+    const inP=(pays||[]).filter(p=>!isCancelled(p)&&cairoDay(new Date(p.created_at))>=mode.start);
     const inT=(tled||[]).filter(r=>cairoDay(new Date(r.created_at))>=mode.start);
     const collected=inP.reduce((a,p)=>a+(+p.amount||0),0);
     const profit=inO.reduce((a,o)=>a+orderTotals(o).profit,0);
@@ -2921,7 +2987,7 @@ async function exportOrders(){
   toast('ملف الإكسل اتنزل ✅');
 }
 async function exportBackup(){
-  const [ordersAll,pays,led,bagsL,sellersL,trs,tled]=await Promise.all([getOrdersAll(),getPayments(),getSupLedger(),loadBags(),loadSellers(),getTraders(),getTraderLedger()]);
+  const [ordersAll,pays,led,bagsL,sellersL,trs,tled]=await Promise.all([getOrdersAll(),getPayments(),getSupLedgerAll(),loadBagsAll(),loadSellers(),getTraders(),getTraderLedgerAll()]);
   const data={exported_at:new Date().toISOString(),orders:ordersAll,payments:pays,bags:bagsL,sellers:sellersL,supplier_ledger:led,traders:trs,trader_ledger:tled};
   dlFile(`sugar-backup-${cairoDay(new Date())}.json`,JSON.stringify(data,null,1),'application/json');
   toast('النسخة الاحتياطية اتنزلت ✅');
