@@ -10,6 +10,14 @@ const normPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(d.startsWith('0020'
 const waLink=(p,t)=>`https://wa.me/${normPhone(p)}?text=${encodeURIComponent(t)}`;
 const WASVG='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.5 2 2 6.5 2 12c0 1.8.5 3.4 1.3 4.9L2 22l5.2-1.3c1.4.8 3.1 1.2 4.8 1.2 5.5 0 10-4.5 10-10S17.5 2 12 2zm0 18.2c-1.6 0-3.1-.4-4.4-1.2l-.3-.2-3.1.8.8-3-.2-.3C4 15 3.6 13.5 3.6 12 3.6 7.4 7.4 3.6 12 3.6S20.4 7.4 20.4 12 16.6 20.2 12 20.2z"/><path d="M17.5 14.4c-.3-.2-1.8-.9-2.1-1-.3-.1-.5-.2-.7.2-.2.3-.7 1-.9 1.2-.2.2-.3.2-.6.1-.3-.2-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6.1-.1.3-.4.5-.6.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.2-.7-1.7-.9-2.3-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 1.9 3 4.7 4.1 2.3.9 2.8.8 3.3.7.5-.1 1.6-.7 1.8-1.3.2-.6.2-1.2.2-1.3-.1-.2-.3-.3-.6-.4z"/></svg>';
 const waBtn=p=>p?`<span class="wabtn noprint" data-wa="${normPhone(p)}" role="link" tabindex="0" title="شات واتساب ${esc(p)}" aria-label="شات واتساب">${WASVG}</span>`:'';
+/* صف الرقم في الفاتورة/الكشف: الرقم + أيقونة تفتح شات واتساب، أو تنبيه واضح إن مفيش رقم */
+function invPhoneRow(label,phone){
+  const p=String(phone||'').trim();
+  if(!p)return `<div class="cl"><span>${esc(label)}</span><b style="color:#c92a2a;font-weight:700">مفيش رقم محفوظ</b></div>`;
+  return `<div class="cl"><span>${esc(label)}</span><b style="direction:ltr">${esc(p)}${waBtn(p)}</b></div>`;
+}
+/* توضيح الفرق بين الزر الوردي (بيبعت ملف PDF) والأيقونة الخضرا (بتفتح الشات) */
+const INV_NOTE=`<div class="muted noprint invnote">📤 الزر الوردي بيبعت الملف <b>PDF</b> على واتساب.<br>والأيقونة الخضرا جنب الرقم بتفتح شات الشخص على طول من غير ملف.</div>`;
 /* ===== PDF حقيقي من أي شاشة فاتورة (html2canvas + jsPDF) ===== */
 async function pdfFromEl(el,name){
   if(!window.jspdf)throw new Error('no jspdf');
@@ -1359,7 +1367,7 @@ async function invoiceScreen(id){
         <div class="no">#${o.id}<br>${fmtD(o.created_at)}</div>
       </div>
       <div class="cl"><span>الاسم</span><b>${esc(o.customer_name)}</b></div>
-      ${o.customer_phone?`<div class="cl"><span>الموبايل</span><b style="direction:ltr">${esc(o.customer_phone)}</b></div>`:''}
+      ${invPhoneRow('الموبايل',o.customer_phone)}
       ${o.address?`<div class="cl"><span>العنوان</span><b>${esc(o.address)}</b></div>`:''}
       <div class="cl"><span>التسليم</span><b>${o.delivery==='توصيل'?'توصيل':'استلام'}</b></div>
       <table>
@@ -1375,12 +1383,13 @@ async function invoiceScreen(id){
       <div class="foot">شكراً لثقتكم في شوجر ستور 💕<br>الدفع: فودافون كاش · اتصالات كاش · انستاباي</div>
     </div>
     <div class="invbtns">
-      <button class="btn" id="wa">📤 ابعتيها واتساب للعميل</button>
+      <button class="btn" id="wa">📤 ابعت الفاتورة PDF للعميل</button>
       <div class="row">
         <button class="btn line" id="img">🖼 حفظ صورة PNG</button>
         <button class="btn line" id="pdf">📄 حفظ PDF</button>
       </div>
-      <div class="muted" style="font-size:11.5px;text-align:center;line-height:1.6">زر PDF بيفتح نافذة الطباعة — اختار «حفظ كـ PDF» وهتلاقي الملف في التنزيلات.<br>لو القطع كتير، الفاتورة بتنزل على صفحتين ورا بعض.</div>
+      ${INV_NOTE}
+      <div class="muted" style="font-size:11.5px;text-align:center;line-height:1.6">زر «طباعة / PDF» بيفتح نافذة الطباعة — اختار «حفظ كـ PDF» وهتلاقي الملف في التنزيلات.<br>لو القطع كتير، الفاتورة بتنزل على صفحتين ورا بعض.</div>
       <a class="btn ghost" href="#/order/${o.id}" style="text-decoration:none;display:flex">رجوع للأوردر</a>
     </div>
   </div>`;
@@ -2209,6 +2218,7 @@ async function sellerStatementScreen(sid){
         <div class="no">${fmtD(new Date())}</div>
       </div>
       <div class="cl"><span>السيلر</span><b>${seller?esc(seller.name):'من غير سيلر محدد'}</b></div>
+      ${invPhoneRow('الموبايل',seller?seller.phone:'')}
       <table>
         <tr><th>الباج</th><th>التاريخ</th><th>المستحق</th><th>المدفوع</th><th>الباقي</th></tr>
         ${myBags.map(b=>{const bp=bagPaid(b.id),od=bagOwed(b,ordersAll,PRICES),pcw=bagPricing(b.id,ordersAll,PRICES,bagTotals(b,ordersAll).value),dv=pcw.allPriced&&Math.abs(pcw.due-od)>0.5;return `<tr><td>${esc(b.name)}${b.supplier_total==null?' <span style="font-size:11px;color:#8a7a72">(من القطع)</span>':''}${dv?`<div style="font-size:11px;color:#b3261e">⚠ المستحق من القطع ${fmt(pcw.due)}</div>`:''}</td><td>${b.confirm_date?fmtD(b.confirm_date):'-'}</td><td>${fmt(od)}</td><td>${fmt(bp)}</td><td>${fmt(od-bp)}</td></tr>`;}).join('')||'<tr><td colspan="5">مفيش باجات</td></tr>'}
@@ -2229,11 +2239,12 @@ async function sellerStatementScreen(sid){
       <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕</div>
     </div>
     <div class="invbtns">
-      <button class="btn" id="wa">📤 ابعتيه واتساب</button>
+      <button class="btn" id="wa">📤 ابعت الكشف PDF واتساب</button>
       <div class="row">
         <button class="btn line" id="img">🖼 حفظ صورة</button>
         <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
       </div>
+      ${INV_NOTE}
       <a class="btn ghost" href="#/sellers/${sid}" style="text-decoration:none;display:flex">رجوع لحساب السيلر</a>
     </div>
   </div>`;
@@ -2530,7 +2541,7 @@ async function traderInvoiceScreen(tid,lid){
         <div class="no">#${r.id}<br>${fmtD(r.entry_date||r.created_at)}</div>
       </div>
       <div class="cl"><span>التاجر</span><b>${esc(p.name)}</b></div>
-      ${p.phone?`<div class="cl"><span>الموبايل</span><b style="direction:ltr">${esc(p.phone)}</b></div>`:''}
+      ${invPhoneRow('الموبايل',p.phone)}
       <table>
         <tr><th>القطعة</th><th>العدد</th><th>سعر القطعة</th><th>الإجمالي</th></tr>
         ${items.map(i=>`<tr><td>${esc(i.desc||'قطعة')}</td><td>${i.qty||1}</td><td>${fmt(+i.price||0)}</td><td>${fmt((+i.price||0)*(i.qty||1))}</td></tr>`).join('')}
@@ -2541,11 +2552,12 @@ async function traderInvoiceScreen(tid,lid){
       <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕<br>الدفع: فودافون كاش · اتصالات كاش · انستاباي</div>
     </div>
     <div class="invbtns">
-      <button class="btn" id="wa">📤 ابعتيها واتساب</button>
+      <button class="btn" id="wa">📤 ابعت الملف PDF واتساب</button>
       <div class="row">
         <button class="btn line" id="img">🖼 حفظ صورة</button>
         <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
       </div>
+      ${INV_NOTE}
       <a class="btn ghost" href="#/traders/${tid}" style="text-decoration:none;display:flex">رجوع لحساب التاجر</a>
     </div>
   </div>`;
@@ -2573,7 +2585,7 @@ async function traderStatementScreen(tid){
         <div class="no">${fmtD(new Date())}</div>
       </div>
       <div class="cl"><span>التاجر</span><b>${esc(p.name)}</b></div>
-      ${p.phone?`<div class="cl"><span>الموبايل</span><b style="direction:ltr">${esc(p.phone)}</b></div>`:''}
+      ${invPhoneRow('الموبايل',p.phone)}
       ${sales.some(r=>Array.isArray(r.items)&&r.items.length)?`<div class="cl" style="margin-top:6px"><span><b>المنتجات</b></span></div>
       <table><tr><th>المنتج</th><th>العدد</th><th>السعر</th><th>الإجمالي</th></tr>
       ${sales.flatMap(r=>Array.isArray(r.items)?r.items:[]).map(i=>`<tr><td>${esc(i.desc||'قطعة')}</td><td>${i.qty||1}</td><td>${fmt(+i.price||0)}</td><td>${fmt((+i.price||0)*(i.qty||1))}</td></tr>`).join('')}</table>`:''}
@@ -2591,11 +2603,12 @@ async function traderStatementScreen(tid){
       <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕</div>
     </div>
     <div class="invbtns">
-      <button class="btn" id="wa">📤 ابعتيه واتساب</button>
+      <button class="btn" id="wa">📤 ابعت الكشف PDF واتساب</button>
       <div class="row">
         <button class="btn line" id="img">🖼 حفظ صورة</button>
         <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
       </div>
+      ${INV_NOTE}
       <a class="btn ghost" href="#/traders/${tid}" style="text-decoration:none;display:flex">رجوع لحساب التاجر</a>
     </div>
   </div>`;
@@ -2689,8 +2702,10 @@ async function bagSellerStatementScreen(id){
       <button class="btn sm" id="bsPdf">📄 PDF</button>
       <button class="btn sm" id="bsWa">📤 واتساب</button>
     </div>
+    ${INV_NOTE}
     <div class="inv" id="${invId}">
       <div class="invhead"><b>📤 كشف حساب — باج ${esc(b.name)}</b><span>${seller?'السيلر: '+esc(seller.name):'من غير سيلر محدد'}</span></div>
+      <div class="irow"><span>موبايل السيلر</span><b style="direction:ltr">${seller&&seller.phone?esc(seller.phone)+waBtn(seller.phone):'<span style="color:#c92a2a;font-weight:700">مفيش رقم محفوظ</span>'}</b></div>
       <div class="irow"><span>إجمالي مستحق للسيلر</span><b>${hasTot?money(tot):'— (لسه متكتبش)'}</b></div>
       <div class="mb mt"><b>الدفعات</b></div>
       ${rows||'<div class="muted mb">لسه مفيش دفعات</div>'}
@@ -2856,6 +2871,7 @@ async function sellerBagViewScreen(bagId){
         <div class="no">${fmtD(b.confirm_date||b.created_at)}</div>
       </div>
       <div class="cl"><span>السيلر</span><b>${seller?esc(seller.name):'—'}</b></div>
+      ${invPhoneRow('الموبايل',seller?seller.phone:'')}
       <div class="cl"><span>الباج</span><b>${esc(b.name)}</b></div>
       <table>
         <tr><th></th><th>المنتج</th><th>العدد</th><th>سعر القطعة</th><th>الإجمالي</th></tr>
@@ -2873,11 +2889,12 @@ async function sellerBagViewScreen(bagId){
     </div>
     ${urls.length?`<div class="card noprint"><div class="mb"><b>📸 صور المنتجات (${urls.length})</b></div><div class="photos" style="flex-wrap:wrap">${urls.map(u=>`<a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}" style="width:104px;height:104px"></a>`).join('')}</div></div>`:''}
     <div class="invbtns">
-      <button class="btn" id="wa">📤 ابعتيه للسيلر واتساب</button>
+      <button class="btn" id="wa">📤 ابعت الفاتورة PDF للسيلر</button>
       <div class="row">
         <button class="btn line" id="img">🖼 حفظ صورة</button>
         <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
       </div>
+      ${INV_NOTE}
       <a class="btn ghost" href="#/bags/${bagId}/seller" style="text-decoration:none;display:flex">رجوع للتسعير</a>
     </div>
   </div>`;
