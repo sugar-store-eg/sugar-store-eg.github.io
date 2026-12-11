@@ -11,10 +11,10 @@
   st.textContent=`
   /* ===== كارت المنتج المقفول + الشيت (v130) ===== */
   .bitems.v2{display:block;margin-top:10px}
-  .bitem.v2{position:relative;display:flex;flex-direction:row;align-items:center;gap:11px;border:1px solid var(--calm-line);border-radius:18px;background:var(--card);padding:11px 12px;margin-bottom:9px;box-shadow:0 1px 2px rgba(18,40,48,.03)}
+  .bitem.v2{position:relative;display:flex;flex-direction:row;align-items:center;gap:11px;border:1px solid var(--calm-line);border-radius:18px;background:var(--card);padding:10px 12px;margin-bottom:9px;box-shadow:0 1px 2px rgba(18,40,48,.03)}
   .bitem.v2 .bi-ph{width:62px;height:62px;border-radius:14px;object-fit:cover;border:1px solid var(--calm-line);flex:0 0 62px;background:var(--calm-line2);display:block}
   .bitem.v2 .bi-ph.empty{display:grid;place-items:center;font-size:19px;color:var(--calm-ink3);padding:0}
-  .bitem.v2 .bi-in{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
+  .bitem.v2 .bi-in{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
   .bitem.v2 .bn{font-size:13.5px;font-weight:800;line-height:1.3;color:var(--calm-ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .bitem.v2 .bi-pr{display:flex;align-items:baseline;gap:5px;font-size:11.5px;line-height:1.25;color:var(--calm-ink3);white-space:nowrap;overflow:hidden}
   .bitem.v2 .bi-pr b{font-weight:800;color:var(--calm-ink2);font-variant-numeric:tabular-nums}
@@ -22,7 +22,7 @@
   .bitem.v2 .bi-pr b.off{color:var(--calm-ink3);font-weight:700}
   .bitem.v2 .bi-pr .dot{width:3px;height:3px;border-radius:99px;background:currentColor;opacity:.45;flex:none;transform:translateY(-1px)}
   .bitem.v2 .bi-st{display:flex;gap:5px;flex-wrap:nowrap;overflow:hidden}
-  .bi-chip{border-radius:99px;padding:2.5px 8px;font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;line-height:1.5}
+  .bi-chip{border-radius:99px;padding:1.5px 8px;font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;line-height:1.45}
   .bi-chip.cust{background:var(--calm-green-t);color:var(--calm-green)}
   .bi-chip.trad{background:#f0ebff;color:#7048e8}
   .bi-chip.av{background:var(--calm-amber-t);color:var(--calm-amber)}
