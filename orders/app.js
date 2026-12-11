@@ -874,12 +874,12 @@ function itemEditor(i){
       <div class="field" style="flex:1"><label>👜 باج القطعة</label><select id="ie-bag"><option value="">من غير باج</option>${BAGS.map(b=>`<option value="${b.id}" ${(i.bag_id!=null&&+i.bag_id===b.id)?'selected':''}>${esc(b.name)}</option>`).join('')}</select></div>
       <div class="field" style="flex:1"><label>💼 سيلر القطعة</label><select id="ie-sel"><option value="">زي باج القطعة</option>${SELLERS.map(x=>`<option value="${x.id}" ${(i.seller_id!=null&&+i.seller_id===x.id)?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
     </div>
+    ${isNew?'':`<div class="field"><label>لو هتشيلي القطعة — السبب (بيتسجل في السجل)</label><select id="ie-why"><option value="اترجعت من العميلة">اترجعت من العميلة</option><option value="هتتنقل لباج تانية">هتتنقل لباج تانية</option><option value="غلطة تسجيل">غلطة تسجيل</option></select></div>`}
     <div class="row">
       <button class="btn green sm" data-isave="${isNew?'new':i.id}">حفظ</button>
       <button class="btn ghost sm" id="ie-x" style="flex:none;width:auto">إلغاء</button>
       ${isNew?'':`<button class="btn line sm" data-idel="${i.id}" style="flex:none;width:auto">🗑 حذف القطعة</button>`}
     </div>
-    ${isNew?'':`<div class="field"><label>لو هتشيلي القطعة — السبب (بيتسجل في السجل)</label><select id="ie-why"><option value="اترجعت من العميلة">اترجعت من العميلة</option><option value="هتتنقل لباج تانية">هتتنقل لباج تانية</option><option value="غلطة تسجيل">غلطة تسجيل</option></select></div>`}
   </div>`;
 }
 let EDID=null;
