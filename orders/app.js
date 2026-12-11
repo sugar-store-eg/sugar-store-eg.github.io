@@ -557,11 +557,11 @@ async function ordersScreen(){
   const counts={'الكل':(orders||[]).length};
   STATUSES.concat(['ملغي']).forEach(s=>counts[s]=(orders||[]).filter(o=>o.status===s).length);
   counts['عليها باقي']=(orders||[]).filter(o=>orderTotals(o).rem>0).length;
-  counts['مش في باج']=(orders||[]).filter(o=>o.bag_id==null).length;
+  counts['مش في باج']=(orders||[]).filter(o=>!orderBagIds(o).length).length;
   const norm=s=>String(s||'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
   let list=(orders||[]);
   if(listFilter==='عليها باقي')list=list.filter(o=>orderTotals(o).rem>0);
-  else if(listFilter==='مش في باج')list=list.filter(o=>o.bag_id==null);
+  else if(listFilter==='مش في باج')list=list.filter(o=>!orderBagIds(o).length);
   else if(listFilter!=='الكل')list=list.filter(o=>o.status===listFilter);
   if(listQ.trim()){const t=norm(listQ);list=list.filter(o=>norm(o.customer_name).includes(t)||(o.customer_phone||'').includes(listQ.trim()));}
   const wrap=document.querySelector('.wrap');
@@ -1463,7 +1463,16 @@ async function bagsScreen(){
   const bagSupPaid={};
   (supLed||[]).forEach(r=>{bagSupPaid[r.bag_id]=(bagSupPaid[r.bag_id]||0)+(+r.amount_egp||0);});
   const all=orders||[];
-  const pending=all.filter(o=>o.status==='جديد');
+  const bagAllById=id=>(bagsAll||[]).find(b=>+b.id===+id)||null;
+  const liveBagId=id=>{const b=bagAllById(id);return !!b&&!isBagCancelled(b);};
+  const itemsLeftOf=o=>(o.ss_order_items||[]).filter(i=>{const v=itemBagOf(o,i);return !(v&&liveBagId(v));});
+  const pending=all.filter(o=>{
+    if(['وصل','اتسلم','ملغي'].indexOf(o.status)>=0)return false;
+    const left=itemsLeftOf(o);
+    if(!left.length)return false;
+    if(o.status!=='جديد'&&!orderBagIds(o).some(liveBagId))return false;
+    return true;
+  });
   const ordered=all.filter(o=>o.status!=='جديد');
   const photoMap={};
   for(const o of pending){const u=await signedPhotos((o.photos||[]).slice(0,1));photoMap[o.id]=u[0]||null;}
@@ -1514,14 +1523,16 @@ async function bagsScreen(){
     </div>
     <div class="mb mt"><b>📝 لسه مااتطلبش من شي إن (${pending.length})</b></div>
     ${pending.length?pending.map(o=>{const t=orderTotals(o);
-      const itms=(o.ss_order_items||[]).map(i=>esc(i.description||'قطعة')+(+i.qty>1?' ×'+i.qty:'')).join('، ');
+      const left=itemsLeftOf(o),tot=(o.ss_order_items||[]).length,part=tot>left.length;
+      const cancBag=orderBagIds(o).map(x=>bagAllById(x)).filter(b=>b&&isBagCancelled(b));
+      const itms=left.map(i=>esc(i.description||'قطعة')+(+i.qty>1?' ×'+i.qty:'')).join('، ');
       return `
       <div class="card ocard pickrow" data-id="${o.id}" style="cursor:pointer">
         <div style="display:flex;align-items:flex-start;gap:10px">
           <input type="checkbox" class="pick" data-id="${o.id}" ${bagPick.has(o.id)?'checked':''} style="width:24px;height:24px;accent-color:#d6336c;flex:none;margin-top:2px">
           ${photoMap[o.id]?`<img src="${photoMap[o.id]}" style="width:54px;height:54px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
           <div style="flex:1;min-width:0">
-            <div class="h" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>${esc(o.customer_name)}</b>${o.bag_id&&bagById(o.bag_id)?`<span class="muted" style="font-size:11.5px">👜 ${esc(bagById(o.bag_id).name)}</span>`:''}</div>
+            <div class="h" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>${esc(o.customer_name)}</b>${part?`<span style="font-size:11px;color:#a05d12;font-weight:800">⏳ باقي ${left.length} من ${tot}</span>`:''}${cancBag.length?`<span style="font-size:11.5px;color:var(--red);font-weight:800">👜 ${esc(cancBag[0].name)} (ملغي)</span>`:''}</div>
             <div class="muted" style="font-size:12px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${itms||'—'}</div>
             <div class="muted" style="font-size:12px">${o.customer_phone?esc(o.customer_phone)+' · ':''}<span style="white-space:nowrap">${money(t.total)}</span></div>
           </div>
@@ -2953,7 +2964,7 @@ function homeAlerts(d){
   const all=orders||[];const alerts=[];
   const notesDue=(notesAll||[]).filter(noteDue);
   const owing=all.filter(o=>orderTotals(o).rem>0);
-  const unbagged=all.filter(o=>o.bag_id==null);
+  const unbagged=all.filter(o=>['وصل','اتسلم','ملغي'].indexOf(o.status)<0&&!orderBagIds(o).some(id=>(bagsL||[]).some(b=>+b.id===+id)));
   const bagStatsAll=(bagsL||[]).map(b=>{const x=bagTotals(b,all);return {b,...x};});
   const bagAlerts=bagStatsAll.filter(x=>x.state==='due');
   const overBags=bagStatsAll.filter(x=>x.state==='over');
