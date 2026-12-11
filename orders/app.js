@@ -221,6 +221,21 @@ async function signedPhotos(paths){
   return out.filter(Boolean);
 }
 
+function openPhotoBox(urls,i){
+  urls=(urls||[]).filter(Boolean);if(!urls.length)return;
+  let k=Math.max(0,Math.min(i||0,urls.length-1));
+  const d=document.createElement('div');d.className='lbx';
+  const draw=()=>{d.innerHTML='<button class="x" data-lbx="x">✕</button><img src="'+urls[k]+'" alt="صورة">'
+    +(urls.length>1?'<button class="pv" data-lbx="p">›</button><button class="nx" data-lbx="n">‹</button><div class="c">'+(k+1)+' / '+urls.length+'</div>':'');};
+  const close=()=>{d.remove();document.removeEventListener('keydown',key);};
+  const key=e=>{if(e.key==='Escape')close();};
+  d.onclick=e=>{const b=e.target.closest('[data-lbx]'),a=b&&b.dataset.lbx;
+    if(a==='x'||(!b&&e.target===d))return close();
+    if(a==='p'){k=(k-1+urls.length)%urls.length;draw();}
+    if(a==='n'){k=(k+1)%urls.length;draw();}};
+  draw();document.body.appendChild(d);document.addEventListener('keydown',key);
+}
+
 /* ===== data cache (45s, busted on every write) ===== */
 const DC={};
 function dqBust(){Object.keys(DC).forEach(k=>delete DC[k]);}
@@ -1978,6 +1993,8 @@ async function traderDetail(id){
   const rows=(await getTraderLedger()).filter(r=>+r.trader_id===+id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
   const took=(rows||[]).filter(r=>r.kind==='sale').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const PHU={};
+  await Promise.all((rows||[]).filter(r=>r.photos&&r.photos.length).map(async r=>{PHU[r.id]=await signedPhotos(r.photos);}));
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
       <div class="h"><b>${esc(p.name)}</b>${p.phone?`<a href="${esc(telHref(p.phone))}" style="text-decoration:none">📞 <span style="direction:ltr;unicode-bidi:embed">${esc(p.phone)}</span></a>`:''}</div>
@@ -2031,11 +2048,13 @@ async function traderDetail(id){
         <div class="led">
           <button class="chip noprint" data-teedit="${r.id}">✏️ تعديل</button>
           <span class="a ${r.kind==='payment'?'in':'out'}">${r.kind==='payment'?'+':'−'}${money(r.amount_egp)}</span>
+          ${(PHU[r.id]&&PHU[r.id].length)?`<a class="lph" href="${PHU[r.id][0]}" data-lph="${r.id}" title="صورة الحركة"><img class="lthumb" src="${PHU[r.id][0]}" alt="صورة">${PHU[r.id].length>1?`<span class="n">+${PHU[r.id].length-1}</span>`:''}</a>`:''}
           <span style="flex:1">${r.kind==='payment'?'دفعة':'بضاعة'}${r.kind==='sale'&&Array.isArray(r.items)&&r.items.length?` (${r.items.length} صنف)`:''}${r.note?' · '+esc(r.note):''}${r.kind==='sale'?` · <a href="#/traders/${id}/inv/${r.id}" style="color:var(--pink,#d6336c)">🧾 فاتورة</a>`:''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>
     <a class="btn ghost" href="#/traders" style="text-decoration:none;display:flex">رجوع للتجار</a>`;
+  document.querySelectorAll('[data-lph]').forEach(a=>a.onclick=e=>{e.preventDefault();openPhotoBox(PHU[+a.dataset.lph]||[],0);});
   const tHeadReload=()=>traderDetail(id);
   document.getElementById('th-edit')?.addEventListener('click',()=>{TED.head=!TED.head;tHeadReload();});
   document.getElementById('th-x')?.addEventListener('click',()=>{TED.head=false;tHeadReload();});

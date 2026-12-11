@@ -389,3 +389,15 @@ body.calm .tabbar a{flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap}
  body.calm .st{border-radius:8px}
  body.calm .empty .ic{font-size:34px}
 }
+
+/* thumbs inside transaction lists + photo lightbox */
+.lph{position:relative;flex:none;display:inline-flex;text-decoration:none;line-height:0}
+.lthumb{width:44px;height:44px;border-radius:11px;object-fit:cover;border:1px solid var(--line);background:#f7eef3;display:block}
+.lph .n{position:absolute;bottom:-5px;left:-5px;background:#a61e4d;color:#fff;font-size:10.5px;font-weight:800;border-radius:9px;padding:1px 5px;line-height:1.4;border:1.5px solid #fff;font-variant-numeric:tabular-nums}
+.lph:active{opacity:.7}
+.lbx{position:fixed;inset:0;background:rgba(18,11,15,.93);display:flex;align-items:center;justify-content:center;z-index:9999;padding:12px}
+.lbx img{max-width:100%;max-height:84vh;border-radius:14px;object-fit:contain;background:#000}
+.lbx .x{position:absolute;top:14px;left:14px;background:#fff;color:#a61e4d;border:0;border-radius:12px;width:44px;height:44px;font-size:19px;font-weight:800;cursor:pointer}
+.lbx .pv,.lbx .nx{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.94);color:#a61e4d;border:0;border-radius:50%;width:44px;height:44px;font-size:22px;font-weight:800;cursor:pointer}
+.lbx .pv{right:10px}.lbx .nx{left:10px}
+.lbx .c{position:absolute;bottom:16px;left:0;right:0;text-align:center;color:#fff;font-size:13px;font-weight:700;letter-spacing:.5px}
