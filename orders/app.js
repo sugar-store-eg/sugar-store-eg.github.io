@@ -9,7 +9,15 @@ const safeUrl=u=>{const v=String(u||'').trim();return /^https?:\/\//i.test(v)?v:
 const normPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(d.startsWith('0020'))d=d.slice(2);if(d.startsWith('0'))d='2'+d;return d;};
 const waLink=(p,t)=>`https://wa.me/${normPhone(p)}?text=${encodeURIComponent(t)}`;
 const WASVG='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.5 2 2 6.5 2 12c0 1.8.5 3.4 1.3 4.9L2 22l5.2-1.3c1.4.8 3.1 1.2 4.8 1.2 5.5 0 10-4.5 10-10S17.5 2 12 2zm0 18.2c-1.6 0-3.1-.4-4.4-1.2l-.3-.2-3.1.8.8-3-.2-.3C4 15 3.6 13.5 3.6 12 3.6 7.4 7.4 3.6 12 3.6S20.4 7.4 20.4 12 16.6 20.2 12 20.2z"/><path d="M17.5 14.4c-.3-.2-1.8-.9-2.1-1-.3-.1-.5-.2-.7.2-.2.3-.7 1-.9 1.2-.2.2-.3.2-.6.1-.3-.2-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6.1-.1.3-.4.5-.6.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.2-.7-1.7-.9-2.3-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 1.9 3 4.7 4.1 2.3.9 2.8.8 3.3.7.5-.1 1.6-.7 1.8-1.3.2-.6.2-1.2.2-1.3-.1-.2-.3-.3-.6-.4z"/></svg>';
-const waBtn=p=>p?`<a class="wabtn noprint" href="https://wa.me/${normPhone(p)}" target="_blank" rel="noopener noreferrer" title="شات واتساب ${esc(p)}" aria-label="شات واتساب">${WASVG}</a>`:'';
+const waBtn=p=>p?`<span class="wabtn noprint" data-wa="${normPhone(p)}" role="link" tabindex="0" title="شات واتساب ${esc(p)}" aria-label="شات واتساب">${WASVG}</span>`:'';
+/* أيقونة الواتساب: span مش رابط عشان مايحصلش <a> جوه <a> في الكروت */
+document.addEventListener('click',ev=>{
+  const w=ev.target&&ev.target.closest?ev.target.closest('[data-wa]'):null;
+  if(!w)return;
+  ev.preventDefault();ev.stopPropagation();
+  const n=w.getAttribute('data-wa');
+  if(n)window.open('https://wa.me/'+n,'_blank','noopener');
+},true);
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
