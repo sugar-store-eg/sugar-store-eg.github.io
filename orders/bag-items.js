@@ -11,21 +11,25 @@
   st.textContent=`
   /* ===== كارت المنتج المقفول + الشيت (v130) ===== */
   .bitems.v2{display:block;margin-top:10px}
-  .bitem.v2{position:relative;display:flex;flex-direction:row;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:16px;background:var(--card);padding:10px;margin-bottom:9px;overflow:visible;box-shadow:0 1px 2px rgba(67,34,47,.05)}
-  .bitem.v2 .bi-ph{width:64px;height:64px;border-radius:12px;object-fit:cover;border:1px solid var(--line);flex:none;background:var(--soft);display:block}
-  .bitem.v2 .bi-ph.empty{display:grid;place-items:center;font-size:19px;color:var(--ink2);padding:0}
-  .bitem.v2 .bi-in{flex:1;min-width:0}
-  .bitem.v2 .bn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;font-weight:800;line-height:1.35}
-  .bitem.v2 .bi-pr{display:block;font-size:11.5px;color:var(--ink2);margin-top:3px}
-  .bitem.v2 .bi-pr b{color:var(--ink)}
-  .bitem.v2 .bi-st{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;overflow:hidden;max-height:44px}
-  .bi-chip{border-radius:99px;padding:2px 8px;font-size:11px;font-weight:800;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-  .bi-chip.cust{background:var(--green-soft);color:var(--green)}
-  .bi-chip.trad{background:var(--violet-soft);color:var(--violet)}
-  .bi-chip.av{background:var(--amber-soft);color:var(--amber)}
-  .bi-chip.done{background:var(--soft);color:var(--ink2)}
-  .bitem.v2 .bi-dots{width:34px;height:34px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--ink2);flex:none;display:grid;place-items:center;padding:0;line-height:1}
-  .bitem.v2 .bi-dots svg{width:16px;height:16px}
+  .bitem.v2{position:relative;display:flex;flex-direction:row;align-items:center;gap:11px;border:1px solid var(--calm-line);border-radius:18px;background:var(--card);padding:11px 12px;margin-bottom:9px;box-shadow:0 1px 2px rgba(18,40,48,.03)}
+  .bitem.v2 .bi-ph{width:62px;height:62px;border-radius:14px;object-fit:cover;border:1px solid var(--calm-line);flex:0 0 62px;background:var(--calm-line2);display:block}
+  .bitem.v2 .bi-ph.empty{display:grid;place-items:center;font-size:19px;color:var(--calm-ink3);padding:0}
+  .bitem.v2 .bi-in{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
+  .bitem.v2 .bn{font-size:13.5px;font-weight:800;line-height:1.3;color:var(--calm-ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .bitem.v2 .bi-pr{display:flex;align-items:baseline;gap:5px;font-size:11.5px;line-height:1.25;color:var(--calm-ink3);white-space:nowrap;overflow:hidden}
+  .bitem.v2 .bi-pr b{font-weight:800;color:var(--calm-ink2);font-variant-numeric:tabular-nums}
+  .bitem.v2 .bi-pr b.sell{color:var(--calm-brand)}
+  .bitem.v2 .bi-pr b.off{color:var(--calm-ink3);font-weight:700}
+  .bitem.v2 .bi-pr .dot{width:3px;height:3px;border-radius:99px;background:currentColor;opacity:.45;flex:none;transform:translateY(-1px)}
+  .bitem.v2 .bi-st{display:flex;gap:5px;flex-wrap:nowrap;overflow:hidden}
+  .bi-chip{border-radius:99px;padding:2.5px 8px;font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;line-height:1.5}
+  .bi-chip.cust{background:var(--calm-green-t);color:var(--calm-green)}
+  .bi-chip.trad{background:#f0ebff;color:#7048e8}
+  .bi-chip.av{background:var(--calm-amber-t);color:var(--calm-amber)}
+  .bi-chip.done{background:var(--calm-line2);color:var(--calm-ink2)}
+  .bitem.v2 .bi-dots{width:44px;height:44px;border-radius:12px;border:0;background:transparent;color:var(--calm-ink3);flex:0 0 44px;display:grid;place-items:center;padding:0;line-height:1;align-self:center;margin-inline-start:-6px}
+  .bitem.v2 .bi-dots svg{width:17px;height:17px}
+  .bitem.v2 .bi-dots:active{background:var(--calm-line2)}
   .bsheet{display:none;position:fixed;inset:0;z-index:9998}
   .bsheet.on{display:block}
   .bsh-bg{position:absolute;inset:0;background:rgba(42,33,36,.45)}
@@ -128,7 +132,7 @@
       if(a.length)chips+=`<span class="bi-chip cust">\ud83d\udc64 ${esc(nmOf(a))}</span>`;
       if(at.length)chips+=`<span class="bi-chip trad">\ud83c\udfea ${esc(nmOf(at))}</span>`;
       if(!a.length&&!at.length)chips+=av>0?`<span class="bi-chip av">\u0645\u062a\u0627\u062d ${av}${q>1?' \u0645\u0646 '+q:''}</span>`:`<span class="bi-chip done">\u2705 \u062e\u0644\u0635</span>`;
-      const price=`\u0634\u0631\u0627\u0621 <b>${i.price!=null?+i.price:0}</b>`+(i.sell!=null?` \u00b7 \u0628\u064a\u0639 <b>${+i.sell}</b>`:'');
+      const price=`<span>\u0634\u0631\u0627\u0621</span><b>${i.price!=null?+i.price:0}</b><i class="dot"></i>`+(i.sell!=null?`<span>\u0628\u064a\u0639</span><b class="sell">${+i.sell} \u062c.\u0645</b>`:`<span>\u0628\u064a\u0639</span><b class="off">\u2014</b>`);
       return `<div class="bitem v2" data-bi="${idx}">
         <input type="file" class="bup" data-bup="${idx}" accept="image/*" hidden>
         ${urls[i.photo]?`<a href="${urls[i.photo]}" target="_blank" rel="noopener noreferrer"><img class="bi-ph" src="${urls[i.photo]}" loading="lazy" alt="${esc(i.label||'')}"></a>`:`<button type="button" class="bi-ph empty noprint" data-bphoto="${idx}"><span>\ud83d\udcf7</span></button>`}
