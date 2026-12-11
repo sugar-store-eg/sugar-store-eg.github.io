@@ -491,3 +491,8 @@ body.drnav .wrap{padding-bottom:26px}
 
 /* أيقونات الأزرار في الشريط العلوي */
 .iconbtn svg{width:18px;height:18px;display:block}
+
+/* أيقونة واتساب جنب أرقام العملا والتجار */
+.wabtn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:10px;background:rgba(37,211,102,.15);color:#128c4a;vertical-align:middle;margin-inline-start:6px;text-decoration:none;flex:none}
+.wabtn svg{width:17px;height:17px}
+.wabtn:active{background:rgba(37,211,102,.3)}

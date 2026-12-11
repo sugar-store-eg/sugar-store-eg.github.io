@@ -8,6 +8,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const safeUrl=u=>{const v=String(u||'').trim();return /^https?:\/\//i.test(v)?v:'';};
 const normPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(d.startsWith('0020'))d=d.slice(2);if(d.startsWith('0'))d='2'+d;return d;};
 const waLink=(p,t)=>`https://wa.me/${normPhone(p)}?text=${encodeURIComponent(t)}`;
+const WASVG='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.5 2 2 6.5 2 12c0 1.8.5 3.4 1.3 4.9L2 22l5.2-1.3c1.4.8 3.1 1.2 4.8 1.2 5.5 0 10-4.5 10-10S17.5 2 12 2zm0 18.2c-1.6 0-3.1-.4-4.4-1.2l-.3-.2-3.1.8.8-3-.2-.3C4 15 3.6 13.5 3.6 12 3.6 7.4 7.4 3.6 12 3.6S20.4 7.4 20.4 12 16.6 20.2 12 20.2z"/><path d="M17.5 14.4c-.3-.2-1.8-.9-2.1-1-.3-.1-.5-.2-.7.2-.2.3-.7 1-.9 1.2-.2.2-.3.2-.6.1-.3-.2-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.5.1-.6.1-.1.3-.4.5-.6.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.2-.7-1.7-.9-2.3-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 1.9 3 4.7 4.1 2.3.9 2.8.8 3.3.7.5-.1 1.6-.7 1.8-1.3.2-.6.2-1.2.2-1.3-.1-.2-.3-.3-.6-.4z"/></svg>';
+const waBtn=p=>p?`<a class="wabtn noprint" href="https://wa.me/${normPhone(p)}" target="_blank" rel="noopener noreferrer" title="شات واتساب ${esc(p)}" aria-label="شات واتساب">${WASVG}</a>`:'';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -638,7 +640,7 @@ async function ordersScreen(){
       <a class="card ocard ${t.rem>0?'tint-red':'tint-green'}" href="#/order/${o.id}">
         <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
         ${isOrderCancelled(o)?`<div>${cxBadge((cancelBy('ss_orders',o.id)||{}).who||'',(cancelBy('ss_orders',o.id)||{}).when||'')}</div>`:''}
-        <div class="muted">${esc(o.customer_phone||'')} · ${fmtD(o.created_at)}${(()=>{const bs=orderBagIds(o).map(x=>bagById(x)).filter(Boolean);if(!bs.length)return '';return ' · 👜 '+esc(bs[0].name)+(bs.length>1?' +'+(bs.length-1):'');})()}</div>
+        <div class="muted">${esc(o.customer_phone||'')}${waBtn(o.customer_phone)} · ${fmtD(o.created_at)}${(()=>{const bs=orderBagIds(o).map(x=>bagById(x)).filter(Boolean);if(!bs.length)return '';return ' · 👜 '+esc(bs[0].name)+(bs.length>1?' +'+(bs.length-1):'');})()}</div>
         <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
       </a>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات هنا</div>'}
     </div>`;
@@ -982,7 +984,7 @@ async function detailScreen(id){
       </div>`:''}
       <a class="btn ghost sm mt noprint" href="#/order/${o.id}/label" style="text-decoration:none;display:flex">🏷️ ملصق الأوردر (للطباعة)</a>
       <div class="mt">
-        ${o.customer_phone?`<div>📞 <a href="${esc(telHref(o.customer_phone))}" style="color:var(--pink);font-weight:800">${esc(o.customer_phone)}</a></div>`:''}
+        ${o.customer_phone?`<div>📞 <a href="${esc(telHref(o.customer_phone))}" style="color:var(--pink);font-weight:800">${esc(o.customer_phone)}</a>${waBtn(o.customer_phone)}</div>`:''}
         ${o.address?`<div>📍 ${esc(o.address)}</div>`:''}
         <div>${o.delivery==='توصيل'?'🛵 توصيل':'🙋‍♀️ العميل يستلم'}</div>
         ${(()=>{const ids=orderBagIds(o);if(ids.length<2)return '';return `<div>🧩 مقسّم على ${ids.length} باجات: ${ids.map(x=>esc((bagById(x)||{}).name||'')).filter(Boolean).join(' · ')}</div>`;})()}
@@ -2227,7 +2229,7 @@ async function tradersScreen(){
     ${(trs||[]).map(p=>{
       const a=agg[p.id]||{took:0,paid:0};
       return `<a class="card ocard ${a.took-a.paid>0.5?'tint-red':'tint-green'}" href="#/traders/${p.id}" style="text-decoration:none;color:inherit;display:block">
-        <div class="h"><b>${esc(p.name)}</b>${p.phone?`<span class="muted" style="direction:ltr">${esc(p.phone)}</span>`:''}</div>
+        <div class="h"><b>${esc(p.name)}</b>${p.phone?`<span class="muted" style="direction:ltr">${esc(p.phone)}</span>${waBtn(p.phone)}`:''}</div>
         <div class="nums"><span>اتاخد <b>${money(a.took)}</b></span><span>اتدفع <b style="color:var(--green)">${money(a.paid)}</b></span><span>الباقي عليه <b style="color:${a.took-a.paid>0?'var(--red)':'var(--green)'}">${money(a.took-a.paid)}</b></span></div>
       </a>`;}).join('')||'<div class="empty"><span class="ic">🧑‍🤝‍🧑</span>مفيش تجار لسه — ضيفي أول تاجر تحت</div>'}
     </div>
@@ -2264,7 +2266,7 @@ async function traderDetail(id){
   await Promise.all((rows||[]).filter(r=>r.photos&&r.photos.length).map(async r=>{PHU[r.id]=await signedPhotos(r.photos);}));
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
-      <div class="h"><b>${esc(p.name)}</b>${p.phone?`<a href="${esc(telHref(p.phone))}" style="text-decoration:none">📞 <span style="direction:ltr;unicode-bidi:embed">${esc(p.phone)}</span></a>`:''}</div>
+      <div class="h"><b>${esc(p.name)}</b>${p.phone?`<a href="${esc(telHref(p.phone))}" style="text-decoration:none">📞 <span style="direction:ltr;unicode-bidi:embed">${esc(p.phone)}</span></a>${waBtn(p.phone)}`:''}</div>
       <div class="noprint" style="margin-top:8px;display:flex;gap:8px"><button class="chip" id="th-edit">✏️ تعديل الاسم والموبايل</button><button class="chip" id="th-del">🗑 حذف التاجر</button></div>
       ${TED.head?`<div class="edcard">
         <div class="field"><label>اسم التاجر</label><input id="th-n" value="${esc(p.name||'')}"></div>
@@ -3294,7 +3296,7 @@ async function duesScreen(){
     ${list.length?list.map(x=>`
       <div class="card tint-red">
         <div class="h"><a href="#/customer/${encodeURIComponent(x.k)}" style="flex:1;text-decoration:none;color:inherit"><b>${esc(x.name)}</b></a><b style="color:var(--red)">${money(x.rem)}</b></div>
-        <div class="muted">${x.phone?esc(x.phone)+' · ':''}${x.orders.length} أوردر · أقدم أوردر ${fmtD(x.oldest)}</div>
+        <div class="muted">${x.phone?esc(x.phone)+waBtn(x.phone)+' · ':''}${x.orders.length} أوردر · أقدم أوردر ${fmtD(x.oldest)}</div>
         ${daysSince(x.oldest)>=(settings.dueDays||7)?`<div class="mt"><span style="background:var(--red-soft);color:var(--red);font-weight:800;font-size:12px;padding:3px 10px;border-radius:99px">⏰ متأخر ${daysSince(x.oldest)} يوم</span></div>`:''}
         <div class="muted mt">${x.orders.map(o=>`#${o.id} (${money(orderTotals(o).rem)})`).join(' · ')}</div>
         ${x.phone?`<a class="btn sm mt" style="text-decoration:none;color:#fff" target="_blank" rel="noopener noreferrer" href="${waLink(x.phone,`أهلًا ${x.name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكرة طلباتك: الباقي عليكي ${money(x.rem)}\nلو تحبي تسددي دلوقتي أنا موجودة، وشكرًا ليكي 🌷`)}">💬 فاكريها بالباقي على واتساب</a>`:''}
