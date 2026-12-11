@@ -79,7 +79,7 @@
           :`<button type="button" class="bimg empty noprint" data-bphoto="${idx}"><span class="bic">📷</span><b>مفيش صورة</b><i>اضغطي تضيفي صورة</i></button>`}
           ${(assigned[idx]||[]).length?`<div class="bband"><span>👤 راح لـ ${esc((assigned[idx]||[]).map(x=>(+x.qty||1)>1?x.name+' ×'+(+x.qty||1):x.name).join('، '))}</span><span>${fmtD((assigned[idx]||[])[0].date)}</span></div>`:''}
         </div>
-        <div class="bc"><span class="bn">${esc(i.label||'منتج')}</span><span class="bp">شراء ${money(i.price||0)}${(+i.qty||1)>1?' × '+(+i.qty)+' = '+money((+i.price||0)*(+i.qty||1)):''}</span>
+        <div class="bc"><span class="bn">${esc(i.label||'منتج')}</span><div class="bprow"><span class="bpl">شراء</span><input class="bprice" data-bprice="${idx}" inputmode="decimal" value="${i.price!=null?+i.price:''}" placeholder="0">${(+i.qty||1)>1?`<span class="bpt">× ${(+i.qty)} = ${money((+i.price||0)*(+i.qty||1))}</span>`:''}</div>
           ${(()=>{const oq=ordQ[idx]||0;
             if(!isNewBag||!oq)return `<input class="bqty" data-bqty="${idx}" inputmode="numeric" placeholder="العدد" value="${(+i.qty||1)}">`;
             if(edq===idx)return `<input class="bqty" data-bqty="${idx}" data-ord="${oq}" inputmode="numeric" value="${(+i.qty||1)}"><div class="bwarn" data-bwarn="${idx}" style="display:none"></div>`;
@@ -221,6 +221,32 @@
     };
     wrap.querySelectorAll('[data-beditq]').forEach(bn=>{
       bn.onclick=()=>{EDQ=+bn.dataset.beditq;bagDetail(+id);};
+    });
+    // تعديل سعر الشراء لأي منتج في الباج
+    const saveBPrice=async(idx,v)=>{
+      const cur=itemsOf(b).slice();
+      if(!cur[idx])return;
+      const old=(cur[idx].price!=null?+cur[idx].price:0);
+      if(v===old){bagDetail(+id);return;}
+      cur[idx].price=v;
+      const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
+      if(error){toast('مش عارف أحفظ السعر');bagDetail(+id);return;}
+      b.items=cur;dqBust();
+      const tot=cur.reduce((a,x)=>a+((+x.price||0)*(+x.qty||1)),0);
+      const agreed=(b.value_override!=null?+b.value_override:(+b.supplier_total||0));
+      toast(agreed>0&&Math.abs(tot-agreed)>0.5?('السعر اتحفظ ✅ مجموع السطور '+money(tot)+' — فرق '+money(tot-agreed)+' عن المتفق عليه'):('السعر اتحفظ ✅ مجموع السطور '+money(tot)));
+      bagDetail(+id);
+    };
+    wrap.querySelectorAll('[data-bprice]').forEach(inp=>{
+      inp.onchange=()=>{
+        const idx=+inp.dataset.bprice;
+        const cur=itemsOf(b).slice();
+        if(!cur[idx])return;
+        const raw=String(inp.value||'').replace(/[^\d.]/g,'');
+        const v=raw===''?0:parseFloat(raw);
+        if(!isFinite(v)||v<0){toast('اكتبي سعر صح');inp.value=(cur[idx].price!=null?cur[idx].price:'');return;}
+        saveBPrice(idx,v);
+      };
     });
     wrap.querySelectorAll('[data-bqty]').forEach(inp=>{
       inp.onchange=()=>{
