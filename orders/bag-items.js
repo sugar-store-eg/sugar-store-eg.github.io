@@ -11,7 +11,7 @@
   st.textContent=`
   /* ===== كارت المنتج المقفول + الشيت (v130) ===== */
   .bitems.v2{display:block;margin-top:10px}
-  .bitem.v2{position:relative;display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:16px;background:var(--card);padding:10px;margin-bottom:9px;overflow:visible;box-shadow:0 1px 2px rgba(67,34,47,.05)}
+  .bitem.v2{position:relative;display:flex;flex-direction:row;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:16px;background:var(--card);padding:10px;margin-bottom:9px;overflow:visible;box-shadow:0 1px 2px rgba(67,34,47,.05)}
   .bitem.v2 .bi-ph{width:64px;height:64px;border-radius:12px;object-fit:cover;border:1px solid var(--line);flex:none;background:var(--soft);display:block}
   .bitem.v2 .bi-ph.empty{display:grid;place-items:center;font-size:19px;color:var(--ink2);padding:0}
   .bitem.v2 .bi-in{flex:1;min-width:0}
