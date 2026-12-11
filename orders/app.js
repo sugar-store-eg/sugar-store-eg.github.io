@@ -640,7 +640,7 @@ async function ordersScreen(){
       <a class="card ocard ${t.rem>0?'tint-red':'tint-green'}" href="#/order/${o.id}">
         <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
         ${isOrderCancelled(o)?`<div>${cxBadge((cancelBy('ss_orders',o.id)||{}).who||'',(cancelBy('ss_orders',o.id)||{}).when||'')}</div>`:''}
-        <div class="muted">${esc(o.customer_phone||'')}${waBtn(o.customer_phone)} · ${fmtD(o.created_at)}${(()=>{const bs=orderBagIds(o).map(x=>bagById(x)).filter(Boolean);if(!bs.length)return '';return ' · 👜 '+esc(bs[0].name)+(bs.length>1?' +'+(bs.length-1):'');})()}</div>
+        <div class="muted"><span style="white-space:nowrap">${esc(o.customer_phone||'')}${waBtn(o.customer_phone)}</span> · ${fmtD(o.created_at)}${(()=>{const bs=orderBagIds(o).map(x=>bagById(x)).filter(Boolean);if(!bs.length)return '';return ' · 👜 '+esc(bs[0].name)+(bs.length>1?' +'+(bs.length-1):'');})()}</div>
         <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
       </a>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات هنا</div>'}
     </div>`;
@@ -3296,7 +3296,7 @@ async function duesScreen(){
     ${list.length?list.map(x=>`
       <div class="card tint-red">
         <div class="h"><a href="#/customer/${encodeURIComponent(x.k)}" style="flex:1;text-decoration:none;color:inherit"><b>${esc(x.name)}</b></a><b style="color:var(--red)">${money(x.rem)}</b></div>
-        <div class="muted">${x.phone?esc(x.phone)+waBtn(x.phone)+' · ':''}${x.orders.length} أوردر · أقدم أوردر ${fmtD(x.oldest)}</div>
+        <div class="muted">${x.phone?'<span style="white-space:nowrap">'+esc(x.phone)+waBtn(x.phone)+'</span> · ':''}${x.orders.length} أوردر · أقدم أوردر ${fmtD(x.oldest)}</div>
         ${daysSince(x.oldest)>=(settings.dueDays||7)?`<div class="mt"><span style="background:var(--red-soft);color:var(--red);font-weight:800;font-size:12px;padding:3px 10px;border-radius:99px">⏰ متأخر ${daysSince(x.oldest)} يوم</span></div>`:''}
         <div class="muted mt">${x.orders.map(o=>`#${o.id} (${money(orderTotals(o).rem)})`).join(' · ')}</div>
         ${x.phone?`<a class="btn sm mt" style="text-decoration:none;color:#fff" target="_blank" rel="noopener noreferrer" href="${waLink(x.phone,`أهلًا ${x.name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكرة طلباتك: الباقي عليكي ${money(x.rem)}\nلو تحبي تسددي دلوقتي أنا موجودة، وشكرًا ليكي 🌷`)}">💬 فاكريها بالباقي على واتساب</a>`:''}
