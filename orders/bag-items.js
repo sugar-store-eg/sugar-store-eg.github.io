@@ -21,6 +21,7 @@
   .bband span:last-child{opacity:.92;font-size:10px;white-space:nowrap}
   .bitem .bavail{font-size:11.5px;font-weight:800;color:var(--green);background:rgba(56,185,120,.1);border-radius:9px;padding:4px 6px;text-align:center}
   .bitem .bassign.undo{color:var(--red);border-color:rgba(214,51,108,.35)}
+  .bitem .bassign.tr{color:var(--violet);border-color:rgba(112,72,232,.4);background:rgba(112,72,232,.07)}
   .binote{font-size:12.5px;font-weight:700;color:var(--violet);background:rgba(112,72,232,.09);border:1px solid rgba(112,72,232,.25);border-radius:12px;padding:7px 10px;margin-bottom:8px;text-align:center}
   .bitem .bimg.empty{border:0;width:100%;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;font:inherit;background:repeating-linear-gradient(45deg,#fbf6f9,#fbf6f9 9px,#f5ebf1 9px,#f5ebf1 18px);color:#9c8590}
   .bitem .bimg.empty .bic{font-size:27px;line-height:1}
@@ -40,6 +41,7 @@
   }
   let EDQ=-1; /* المنتج المفتوح لتعديل العدد */
   let ASG=-1; /* المنتج المفتوح لتسجيله على عميل */
+  let TASG=-1; /* المنتج المفتوح لتسجيله على تاجر جملة */
   const NEWQ_FROM='2026-12-08';
   function itemsOf(b){return (b&&Array.isArray(b.items))?b.items:[];}
   function sumPrice(items){return items.reduce((a,i)=>a+((+i.price||0)*(+i.qty||1)),0);}
@@ -68,8 +70,8 @@
     return map;
   }
 
-  function cardHtml(items,urls,ordQ,isNewBag,edq,asg,assigned){
-    ordQ=ordQ||[];assigned=assigned||[];
+  function cardHtml(items,urls,ordQ,isNewBag,edq,asg,tasg,assigned,assignedT){
+    ordQ=ordQ||[];assigned=assigned||[];assignedT=assignedT||[];
     return `<div class="bitems">${items.map((i,idx)=>`
       <div class="bitem">
         <div class="bimgwrap">
@@ -85,11 +87,14 @@
             if(edq===idx)return `<input class="bqty" data-bqty="${idx}" data-ord="${oq}" inputmode="numeric" value="${(+i.qty||1)}"><div class="bwarn" data-bwarn="${idx}" style="display:none"></div>`;
             return `<div class="boq">العدد من الأوردر: ${oq}<button class="beditq" data-beditq="${idx}">✏️ تعديل العدد</button></div>`;})()}
           <input class="bsell${i.sell!=null?' on':''}" data-bsell="${idx}" inputmode="decimal" placeholder="سعر البيع" value="${i.sell!=null?i.sell:''}">
-          ${(()=>{const a=assigned[idx]||[],q=+i.qty||1,aq=a.reduce((s,x)=>s+(+x.qty||1),0),av=q-aq;
-            if(av<=0)return `<div class="bavail done">✅ خلص — ${q>1?q+' قطع ':''}راح كله على عميل</div>`;
-            return `<div class="bavail">متاح ${av}${q>1?' من '+q:''}</div><button class="bassign noprint" data-bassign="${idx}">👤 حطه على عميل</button>`;})()}
+          ${(assignedT[idx]||[]).length?`<div class="bavail" style="background:rgba(112,72,232,.12);color:var(--violet)">🏪 راح لـ ${esc((assignedT[idx]||[]).map(x=>(+x.qty||1)>1?x.name+' ×'+(+x.qty||1):x.name).join('، '))}</div>`:''}
+          ${(()=>{const a=assigned[idx]||[],at=assignedT[idx]||[],q=+i.qty||1,aq=a.reduce((s,x)=>s+(+x.qty||1),0)+at.reduce((s,x)=>s+(+x.qty||1),0),av=q-aq;
+            if(av<=0)return `<div class="bavail done">✅ خلص — ${q>1?q+' قطع ':''}راح كله (عميل / تاجر)</div>`;
+            return `<div class="bavail">متاح ${av}${q>1?' من '+q:''}</div><button class="bassign noprint" data-bassign="${idx}">👤 حطه على عميل</button><button class="bassign tr noprint" data-basgnt="${idx}">🏪 حطه على تاجر جملة</button>`;})()}
           ${(assigned[idx]||[]).length?`<button class="bassign undo noprint" data-bunassign="${idx}">↩️ فك الربط</button>`:''}
-          ${asg===idx?`<div class="asgbox" data-asgbox="${idx}"></div>`:''}</div>
+          ${(assignedT[idx]||[]).length?`<button class="bassign undo noprint" data-btunassign="${idx}">↩️ فك ربط التاجر</button>`:''}
+          ${asg===idx?`<div class="asgbox" data-asgbox="${idx}"></div>`:''}
+          ${tasg===idx?`<div class="asgbox" data-tasgbox="${idx}"></div>`:''}</div>
         <button class="bdel noprint" data-bidel="${idx}" title="حذف المنتج">🗑</button>
       </div>`).join('')}</div>`;
   }
@@ -146,6 +151,22 @@
         (assigned[ix]=assigned[ix]||[]).push({name:o.customer_name||'عميل',date:i.created_at||o.created_at,itemId:i.id,orderId:o.id,qty:+i.qty||1});
       }));
     }catch(e){}
+    /* مين راح لتاجر جملة: من حركات التجار (فاتورة بيع فيها bag) */
+    const assignedT=[];
+    const traderName={};
+    try{
+      const trs0=await getTraders();
+      (trs0||[]).forEach(t=>{traderName[+t.id]=t.name;});
+      const tl=(await getTraderLedgerAll()).filter(r=>!isCancelled(r)&&r.kind==='sale'&&Array.isArray(r.items));
+      tl.forEach(r=>{
+        r.items.forEach(si=>{
+          if(!si||si.bag==null||+si.bag!==+id)return;
+          const ix=matchBagIdx(si.desc||'');
+          if(ix==null||ix<0)return;
+          (assignedT[ix]=assignedT[ix]||[]).push({name:traderName[+r.trader_id]||('تاجر #'+r.trader_id),date:r.entry_date||r.created_at,ledgerId:r.id,traderId:+r.trader_id,qty:+si.qty||1,price:+si.price||0});
+        });
+      });
+    }catch(e){}
     const matchOrd=lab=>{
       const L=nrm(lab);
       if(!L)return 0;
@@ -187,7 +208,7 @@
       ${banner}
       <div class="mb"><b>🧾 منتجات الباج (${items.length})</b>${pieces>items.length?`<span class="muted" style="font-size:12px"> · ${pieces} قطعة</span>`:''}</div>
       <div class="muted" style="font-size:12.5px">إجمالي أسعار الشراء: <b>${money(totalItems)}</b> · البيع: <b>${sold}</b> محدد${missing?` · <b style="color:var(--red)">${missing} محتاج تسعير</b>`:''}</div>
-      ${items.length?cardHtml(items,urls,ordQ,isNewBag,EDQ,ASG,assigned):'<div class="empty" style="padding:18px 10px"><span class="ic">🧾</span>مفيش منتجات مسجلة في الباج ده لسه</div>'}
+      ${items.length?cardHtml(items,urls,ordQ,isNewBag,EDQ,ASG,TASG,assigned,assignedT):'<div class="empty" style="padding:18px 10px"><span class="ic">🧾</span>مفيش منتجات مسجلة في الباج ده لسه</div>'}
       <div class="row noprint" style="margin-top:10px">
         <button class="btn line sm" id="biAdd" style="flex:1">➕ ضيفي منتجات للباج</button>
       </div>
@@ -369,6 +390,86 @@
       }
     }
 
+    // ===== حطه على تاجر جملة =====
+    wrap.querySelectorAll('[data-basgnt]').forEach(btn=>{
+      btn.onclick=()=>{TASG=+btn.dataset.basgnt;bagDetail(+id);};
+    });
+    if(TASG>=0&&items[TASG]){
+      const tbox=wrap.querySelector('[data-tasgbox="'+TASG+'"]');
+      if(tbox){
+        const idx=TASG,it=items[idx];
+        let trs=[];
+        try{trs=await getTraders();}catch(e){trs=[];}
+        const bal={};
+        try{
+          (await getTraderLedgerAll()).filter(r=>!isCancelled(r)).forEach(r=>{
+            const k=+r.trader_id;bal[k]=bal[k]||{took:0,paid:0};
+            if(r.kind==='sale')bal[k].took+=+r.amount_egp||0;else bal[k].paid+=+r.amount_egp||0;
+          });
+        }catch(e){}
+        tbox.innerHTML=`<div style="border-top:1px dashed var(--line);margin-top:8px;padding-top:8px">
+          <div class="field" style="margin-bottom:6px"><label>تاجر الجملة</label>
+            <select data-tasgtr="${idx}"><option value="">➕ تاجر جديد...</option>${(trs||[]).map(t=>`<option value="${t.id}">${esc(t.name)}${t.phone?' · '+esc(t.phone):''}</option>`).join('')}</select></div>
+          <div data-tasgnew="${idx}" style="display:none">
+            <div class="field" style="margin-bottom:6px"><label>اسم التاجر</label><input data-tasgname="${idx}" placeholder="اسم التاجر"></div>
+            <div class="field" style="margin-bottom:6px"><label>الموبايل (اختياري)</label><input data-tasgphone="${idx}" inputmode="tel" placeholder="01xxxxxxxxx"></div>
+          </div>
+          <div class="row" style="gap:6px">
+            <div class="field" style="flex:0 0 78px;margin:0"><label style="font-size:11.5px">العدد</label><input data-tasgqty="${idx}" inputmode="numeric" value="1"></div>
+            <div class="field" style="flex:1;margin:0"><label style="font-size:11.5px">سعر الجملة للقطعة</label><input data-tasgprice="${idx}" inputmode="decimal" value="${it.sell!=null?it.sell:''}" placeholder="اكتبي السعر"></div>
+          </div>
+          <div class="muted" data-tasgprev="${idx}" style="font-size:12px;line-height:1.8;margin:6px 0"></div>
+          <div class="row" style="gap:6px"><button class="btn green sm" data-tasgsave="${idx}" style="flex:1">سجّل على التاجر</button><button class="btn ghost sm" data-tasgx="${idx}" style="flex:none;width:auto">إلغاء</button></div>
+        </div>`;
+        const elT=tbox.querySelector('[data-tasgtr]'),elTN=tbox.querySelector('[data-tasgnew]'),
+              elN=tbox.querySelector('[data-tasgname]'),elPh=tbox.querySelector('[data-tasgphone]'),
+              elQ2=tbox.querySelector('[data-tasgqty]'),elP2=tbox.querySelector('[data-tasgprice]'),
+              elPv=tbox.querySelector('[data-tasgprev]');
+        const availT=()=>{const a=(assigned[idx]||[]).reduce((s,x)=>s+(+x.qty||1),0)+(assignedT[idx]||[]).reduce((s,x)=>s+(+x.qty||1),0);return Math.max(0,(+it.qty||1)-a);};
+        const getQ2=()=>Math.max(1,parseInt(String(elQ2.value||'1').replace(/[^\d]/g,''),10)||1);
+        const getP2=()=>{const v=parseFloat(String(elP2.value||'').replace(/[^\d.]/g,''));return (isFinite(v)&&v>0)?v:0;};
+        const prevT=()=>{
+          const qq=getQ2(),pp=getP2(),line=qq*pp;
+          let nm='',balTxt='';
+          if(elT.value){
+            const t=(trs||[]).find(x=>+x.id===+elT.value);
+            nm=t?t.name:'';
+            const bl=bal[+elT.value]||{took:0,paid:0};
+            balTxt='عليه للتاجر: '+money(bl.took-bl.paid)+' ← '+money(bl.took-bl.paid+line);
+          }else{nm=String(elN.value||'').trim()||'تاجر جديد';balTxt='هيتعمل حساب تاجر جديد عليه '+money(line);}
+          elPv.innerHTML='<div class="muted">المتاح من القطعة دي: <b>'+availT()+'</b> من '+(+it.qty||1)+'</div><div><b>'+esc(nm)+'</b> · '+esc(it.label)+' × '+qq+' = <b>'+money(line)+'</b></div><div>'+balTxt+'</div>';
+        };
+        elT.onchange=()=>{elTN.style.display=elT.value?'none':'block';prevT();};
+        [elQ2,elP2,elN,elPh].forEach(inp=>{inp.oninput=prevT;inp.onchange=prevT;});
+        tbox.querySelector('[data-tasgx]').onclick=()=>{TASG=-1;bagDetail(+id);};
+        const svT=tbox.querySelector('[data-tasgsave]');
+        svT.onclick=async()=>{
+          const qq=getQ2(),pp=getP2();
+          if(!(pp>0)){toast('اكتبي سعر الجملة الأول');return;}
+          const av=availT();
+          if(av<=0){toast('القطعة دي راحت خلاص');return;}
+          if(qq>av){toast('العدد المتاح من القطعة دي '+av);return;}
+          svT.disabled=true;
+          try{
+            let tid=elT.value?+elT.value:0,name='',phone='';
+            if(tid){const t=(trs||[]).find(x=>+x.id===tid);name=t?t.name:'';}
+            else{
+              name=String(elN.value||'').trim();phone=String(elPh.value||'').trim();
+              if(!name){toast('اكتبي اسم التاجر');svT.disabled=false;return;}
+              const {data,error}=await sb.from('ss_traders').insert({name,phone:phone||null}).select().single();
+              if(error)throw error;
+              tid=+data.id;
+            }
+            const {error:e2}=await sb.from('ss_trader_ledger').insert({trader_id:tid,kind:'sale',amount_egp:qq*pp,note:'من باج '+b.name+' · '+it.label,items:[{desc:it.label,qty:qq,price:pp,bag:+id}],entry_date:cairoDay(new Date())});
+            if(e2)throw e2;
+            dqBust();TASG=-1;toast('اتسجل على '+name+' ✅');
+            bagDetail(+id);
+          }catch(err){svT.disabled=false;toast('مش عارف أسجل، جربي تاني');}
+        };
+        prevT();
+      }
+    }
+
     // فك الربط: نشيل القطعة من أوردر العميل (بعد تأكيد)
     wrap.querySelectorAll('[data-bunassign]').forEach(btn=>{
       btn.onclick=async()=>{
@@ -386,6 +487,24 @@
               if(ord&&(+ord.paid_egp||0)===0)await sb.from('ss_orders').delete().eq('id',x.orderId);
             }
           }catch(e){}
+        }
+        dqBust();toast('اتفك الربط ✅');bagDetail(+id);
+      };
+    });
+
+    // فك ربط التاجر: نلغي فاتورة البيع (السطر بيفضل في السجل ومش محسوب)
+    wrap.querySelectorAll('[data-btunassign]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const ix=+btn.dataset.btunassign,a=assignedT[ix]||[];
+        if(!a.length)return;
+        const names=a.map(x=>x.name).join('، ');
+        if(!confirm('هفك ربط "'+((items[ix]||{}).label||'المنتج')+'" من التاجر '+names+'؟\nفاتورة البيع هتتلغي — هتفضل في السجل بس مش هتتحسب في رصيد التاجر.'))return;
+        for(const x of a){
+          const {data:row}=await sb.from('ss_trader_ledger').select('*').eq('id',x.ledgerId).single();
+          if(!row)continue;
+          const {error}=await sb.from('ss_trader_ledger').update({note:cancelStamp()+(row.note?' · '+row.note:'')}).eq('id',row.id);
+          if(error){toast('مش عارف أفك الربط، جربي تاني');return;}
+          try{await chCancel('ss_trader_ledger',row.id,'إلغاء فاتورة تاجر '+money(+row.amount_egp||0),row);}catch(e){}
         }
         dqBust();toast('اتفك الربط ✅');bagDetail(+id);
       };
