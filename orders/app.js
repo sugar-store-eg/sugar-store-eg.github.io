@@ -1482,20 +1482,22 @@ async function bagsScreen(){
     ${pending.length?pending.map(o=>{const t=orderTotals(o);
       const itms=(o.ss_order_items||[]).map(i=>esc(i.description||'قطعة')+(+i.qty>1?' ×'+i.qty:'')).join('، ');
       return `
-      <div class="card ocard pickrow" data-id="${o.id}" style="cursor:pointer;display:flex;align-items:center;gap:10px">
-        <input type="checkbox" class="pick" data-id="${o.id}" ${bagPick.has(o.id)?'checked':''} style="width:24px;height:24px;accent-color:#d6336c;flex:none">
-        ${photoMap[o.id]?`<img src="${photoMap[o.id]}" style="width:48px;height:48px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
-        <div style="flex:1;min-width:0">
-          <div class="h"><b>${esc(o.customer_name)}</b>${o.bag_id&&bagById(o.bag_id)?`<span class="muted" style="font-size:12px">👜 ${esc(bagById(o.bag_id).name)}</span>`:''}</div>
-          <div class="muted" style="font-size:12.5px">${itms||'—'}</div>
-          <div class="muted" style="font-size:12.5px">${o.customer_phone?esc(o.customer_phone)+' · ':''}<span style="white-space:nowrap">${money(t.total)}</span></div>
+      <div class="card ocard pickrow" data-id="${o.id}" style="cursor:pointer">
+        <div style="display:flex;align-items:flex-start;gap:10px">
+          <input type="checkbox" class="pick" data-id="${o.id}" ${bagPick.has(o.id)?'checked':''} style="width:24px;height:24px;accent-color:#d6336c;flex:none;margin-top:2px">
+          ${photoMap[o.id]?`<img src="${photoMap[o.id]}" style="width:54px;height:54px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
+          <div style="flex:1;min-width:0">
+            <div class="h" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>${esc(o.customer_name)}</b>${o.bag_id&&bagById(o.bag_id)?`<span class="muted" style="font-size:11.5px">👜 ${esc(bagById(o.bag_id).name)}</span>`:''}</div>
+            <div class="muted" style="font-size:12px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${itms||'—'}</div>
+            <div class="muted" style="font-size:12px">${o.customer_phone?esc(o.customer_phone)+' · ':''}<span style="white-space:nowrap">${money(t.total)}</span></div>
+          </div>
         </div>
-        <div style="flex:none;width:112px">
-        <div style="font-size:10.5px;color:var(--calm-ink3);font-weight:700;margin-bottom:3px">الباج</div>
-        <select class="bagrowpick" data-id="${o.id}" style="width:100%;font-size:12px;padding:6px 4px">
-          <option value="">مش في باج</option>
-          ${BAGS.map(b=>`<option value="${b.id}" ${+o.bag_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}
-        </select>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+          <span style="font-size:11px;color:var(--ink2);font-weight:800;flex:none">الباج</span>
+          <select class="bagrowpick" data-id="${o.id}" style="flex:1;min-width:0;font-size:12.5px;padding:7px 6px">
+            <option value="">مش في باج</option>
+            ${BAGS.map(b=>`<option value="${b.id}" ${+o.bag_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}
+          </select>
         </div>
       </div>`;}).join(''):'<div class="empty"><span class="ic">✅</span>كل الأوردرات اتطلبت — مفيش حاجة مستنية</div>'}
     <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
