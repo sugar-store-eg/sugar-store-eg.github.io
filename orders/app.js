@@ -1127,7 +1127,33 @@ async function invoiceScreen(id){
   const o=(await getOrdersAll()).find(x=>+x.id===+id);
   if(!o){document.querySelector('.wrap').innerHTML='<div class="empty">الأوردر مش موجود</div>';return;}
   const t=orderTotals(o);
-  const invPhotos=await signedPhotos(o.photos);
+  /* صور القطع: صورة الأوردر لو موجودة، وإلا صورة نفس المنتج في الباج */
+  let bagsInv=[];
+  try{bagsInv=await loadBags();}catch(e){bagsInv=(typeof BAGS!=='undefined'&&BAGS)?BAGS:[];}
+  const bagPhotoOf=(it)=>{
+    let bid=0;
+    try{bid=(typeof itemBagOf==='function')?+itemBagOf(o,it):0;}catch(e){bid=0;}
+    if(!bid)bid=(it&&it.bag_id!=null)?+it.bag_id:((o.bag_id!=null)?+o.bag_id:0);
+    if(!bid)return null;
+    const bag=(bagsInv||[]).find(x=>+x.id===+bid)||(((typeof BAGS!=='undefined')&&BAGS)?BAGS.find(x=>+x.id===+bid):null);
+    if(!bag||!Array.isArray(bag.items))return null;
+    let k='';try{k=itemKeyOf(it);}catch(e){k='';}
+    const hit=k?bag.items.find(x=>{try{return itemKeyOf({description:x.label,size:''})===k;}catch(e){return false;}}):null;
+    if(hit&&hit.photo)return hit.photo;
+    const nm=String((it&&it.description)||'').trim();
+    const hit2=nm?bag.items.find(x=>String(x.label||'').trim()===nm):null;
+    return (hit2&&hit2.photo)?hit2.photo:null;
+  };
+  const invRows=(o.ss_order_items||[]);
+  const invPaths=invRows.map((it,idx)=>{
+    const op=(o.photos&&o.photos[idx])?o.photos[idx]:null;
+    return op||bagPhotoOf(it)||null;
+  });
+  const invUniq=[...new Set(invPaths.filter(Boolean))];
+  const invSigned={};
+  if(invUniq.length){
+    try{const urls=await signedPhotos(invUniq);invUniq.forEach((pp,kk)=>{invSigned[pp]=urls[kk]||'';});}catch(e){}
+  }
   document.querySelector('.wrap').innerHTML=`
   <div class="invwrap">
     <div class="inv" id="inv">
@@ -1142,7 +1168,7 @@ async function invoiceScreen(id){
       <div class="cl"><span>التسليم</span><b>${o.delivery==='توصيل'?'توصيل':'استلام'}</b></div>
       <table>
         <tr><th></th><th>القطعة</th><th>المقاس</th><th>العدد</th><th>السعر</th></tr>
-        ${(o.ss_order_items||[]).map((i,idx)=>`<tr><td style="width:52px">${invPhotos[idx]?`<img src="${invPhotos[idx]}" crossorigin="anonymous" style="width:46px;height:46px;object-fit:cover;border-radius:8px;display:block">`:''}</td><td>${esc(i.description||'قطعة')}</td><td>${esc(i.size||'-')}</td><td>${i.qty}</td><td>${fmt((+i.price_egp||0)*(+i.qty||1))}</td></tr>`).join('')}
+        ${invRows.map((i,idx)=>{const u=invPaths[idx]?(invSigned[invPaths[idx]]||''):'';return `<tr><td style="width:56px">${u?`<img src="${u}" crossorigin="anonymous" style="width:46px;height:46px;object-fit:cover;border-radius:8px;display:block">`:`<div class="invph" title="مفيش صورة">👜</div>`}</td><td>${esc(i.description||'قطعة')}</td><td>${esc(i.size||'-')}</td><td>${i.qty}</td><td>${fmt((+i.price_egp||0)*(+i.qty||1))}</td></tr>`;}).join('')}
       </table>
       <div class="sums">
         ${+o.delivery_fee?`<div class="cl"><span>الشحن</span><b>${money(o.delivery_fee)}</b></div>`:''}
