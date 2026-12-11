@@ -350,6 +350,7 @@
           }else dueTxt='مستحق السيلر: '+money(pcDue)+' — المنتج لسه مش مسعّر عند السيلر';
           elPrev.innerHTML='<div class="muted">المتاح من القطعة دي: <b>'+availNow()+'</b> من '+(+it.qty||1)+'</div><div><b>'+esc(who)+'</b> · '+esc(it.label)+' × '+qq+' = <b>'+money(line)+'</b></div><div>'+ordTxt+'</div><div>'+dueTxt+'</div>';
         };
+        elNew.style.display=elCust.value?'none':'block';
         elCust.onchange=()=>{elNew.style.display=elCust.value?'none':'block';prev();};
         [elQ,elP,elName,elPhone].forEach(inp=>{inp.oninput=prev;inp.onchange=prev;});
         box.querySelector('[data-asgx]').onclick=()=>{ASG=-1;bagDetail(+id);};
