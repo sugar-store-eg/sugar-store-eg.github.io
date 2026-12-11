@@ -1384,7 +1384,7 @@ async function bagsScreen(){
         <span class="st ${BAGSTC[b.status]||''}">${b.status}</span>
         <span class="muted">${bo.length} ${bo.length===1?'أوردر':'أوردرات'}</span>
         ${b.seller_id&&sellerById(b.seller_id)?`<span class="muted">💼 ${esc(sellerById(b.seller_id).name)}</span>`:`<span style="font-size:11.5px;color:var(--red);font-weight:700">⚠️ من غير سيلر</span>`}
-        ${(()=>{const pc=bagPricing(b.id,ordered,PRICES,btt.value);return (pc.over&&isOwner())?`<span style="font-size:11.5px;color:#8a6a1f;font-weight:700">ℹ️ فرق ${money(pc.due-pc.value)} في التسعير</span>`:(pc.unpriced?`<span style="font-size:11.5px;color:var(--ink2)">💼 ${pc.unpriced} منتج مش مسعّر</span>`:'');})()}
+        ${(()=>{const pc=bagPricing(b.id,ordered,PRICES,btt.value);return (pc.over&&isOwner())?`<span style="font-size:11.5px;color:#a05d12;font-weight:800">⚠️ فرق ${money(pc.due-pc.value)} — محتاج مراجعة</span>`:(pc.unpriced?`<span style="font-size:11.5px;color:var(--ink2)">💼 ${pc.unpriced} منتج مش مسعّر</span>`:'');})()}
         <span class="muted">قيمة الباج: ${money(btt.value)}</span>
         <div class="prog"><i style="width:${btt.pct}%"></i></div>
         ${btt.state==='over'?`<span style="font-size:11.5px;color:var(--violet);font-weight:700">⬆️ زيادة تحصيل: ${money(btt.excess)}</span>`:btt.state==='done'?`<span style="font-size:11.5px;color:var(--green)">✅ اتحصل بالكامل</span>`:`<span style="font-size:11.5px;color:var(--red)">متبقي تحصيل: ${money(btt.rem)} (${btt.pct}%)</span>`}
@@ -1499,9 +1499,9 @@ async function bagDetail(id){
       <div class="field"><label>تاريخ الباج (اتركيه فاضي لو لسه)</label><input id="be-d" type="date" value="${b.confirm_date?esc(String(b.confirm_date).slice(0,10)):''}"></div>
       <div class="row"><button class="btn green sm" id="be-save">حفظ</button><button class="btn ghost sm" id="be-x" style="flex:none;width:auto">إلغاء</button></div>
     </div>`:''}
-    ${(pc.over&&isOwner())?`<div class="card" style="border:1px solid #efe3c8;background:#fffdf4">
-      <div style="font-weight:700;color:#8a6a1f;font-size:13.5px">ℹ️ مجموع أسعار البنود أعلى من إجمالي الباج بـ${money(pc.due-pc.value)} — راجع مع السيلر</div>
-      <div class="muted mt" style="font-size:12px">مجموع البنود: ${money(pc.due)} · إجمالي الباج: ${money(pc.value)}</div>
+    ${(pc.over&&isOwner())?`<div class="card" style="border:1.5px solid #f0a92b;background:#fff7e6">
+      <div style="font-weight:800;color:#a05d12;font-size:14px">⚠️ فيه فرق ${money(pc.due-pc.value)} بين سطور الباج والمتفق عليه — محتاج مراجعة</div>
+      <div class="mt" style="font-size:12.5px;color:#8a6a1f">مجموع سطور الباج: <b>${money(pc.due)}</b> · المتفق عليه مع السيلر: <b>${money(pc.value)}</b> · الفرق: <b>${money(pc.due-pc.value)}</b></div>
     </div>`:''}
     ${!pc.over&&pc.unpriced?`<div class="card" style="border-color:var(--pink)">
       <div style="font-weight:700">💼 ${pc.unpriced} منتج لسه مش مسعّر عند السيلر — المستحق محتاج تسعير</div>
@@ -2455,10 +2455,10 @@ async function sellerBagScreen(bagId){
       <div class="muted">👜 ${esc(b.name)}${b.confirm_date?' · '+fmtD(b.confirm_date):''} · ${pc.rows.length} منتج</div>
       ${!seller?`<div class="mt" style="color:var(--red);font-weight:700;font-size:12.5px">⚠️ الباج مش متسجل على سيلر — اختاري السيلر من صفحة الباج عشان الحساب يظهر في كشفه.</div>`:''}
     </div>
-    ${pc.over?`<div class="card" style="border:2px solid var(--red);background:rgba(214,51,108,.07)">
-      <div style="font-weight:800;color:var(--red);font-size:15px">⛔ المستحق للسيلر أكبر من إجمالي الباج</div>
-      <div class="mt" style="font-size:13.5px">المستحق للسيلر: <b>${money(pc.due)}</b><br>إجمالي الباج: <b>${money(pc.value)}</b><br>الفرق: <b style="color:var(--red)">${money(pc.due-pc.value)}</b></div>
-      <div class="muted mt" style="font-size:12.5px">ده مستحيل في البيع العادي: سعر الشراء لازم يكون أقل من سعر البيع. عدّلي أسعار منتجات الباج.</div>
+    ${pc.over?`<div class="card" style="border:1.5px solid #f0a92b;background:#fff7e6">
+      <div style="font-weight:800;color:#a05d12;font-size:14px">⚠️ المستحق من سطور الباج أكبر من إجمالي الباج</div>
+      <div class="mt" style="font-size:13.5px">المستحق من السطور: <b>${money(pc.due)}</b><br>إجمالي الباج: <b>${money(pc.value)}</b><br>الفرق: <b style="color:#a05d12">${money(pc.due-pc.value)}</b></div>
+      <div class="muted mt" style="font-size:12.5px">سعر الشراء لازم يكون أقل من سعر البيع — راجعي أسعار منتجات الباج أو المتفق عليه مع السيلر.</div>
     </div>`:''}
     <div class="card">
       <div class="mb"><b>🧾 منتجات الباج</b> <span class="muted" style="font-size:12px">سعر الشراء = اللي بتدفعيه للسيلر للقطعة (من منتجات الباج)</span></div>
@@ -2791,7 +2791,7 @@ function homeAlerts(d){
   const openUnpaid=bagAlerts.filter(x=>x.b.status==='مفتوح');
   if(openUnpaid.length)alerts.push({ic:'⏳',c:'',txt:`${openUnpaid.length} باج لسه متحصلش بالكامل (${money(openUnpaid.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags'});
   if(overBags.length)alerts.push({ic:'⬆️',c:'',txt:`${overBags.length} باج المحصل فيه زاد عن قيمته بـ ${money(overBags.reduce((a,x)=>a+x.excess,0))}`,href:'#/bags'});
-  if(badPricing.length&&isOwner())alerts.push({ic:'ℹ️',c:'',txt:`${badPricing.length} باج فيها فرق بين أسعار البنود وإجمالي الباج`,href:'#/bags'});
+  if(badPricing.length&&isOwner())alerts.push({ic:'⚠️',c:'',txt:`${badPricing.length} باج فيها فرق بين سطور الباج والمتفق عليه — محتاج مراجعة`,href:'#/bags'});
   if(unbagged.length)alerts.push({ic:'📦',c:'a',txt:`${unbagged.length} أوردر مش في باج`,href:'#/bags'});
   if(owing.length)alerts.push({ic:'💰',c:'r',txt:`${owing.length} عميلة عليها باقي (${money(owing.reduce((a,o)=>a+orderTotals(o).rem,0))})`,href:'#/dues'});
   const odCust={};owing.forEach(o=>{const k=custKey(o);if(!odCust[k]||String(o.created_at)<String(odCust[k]))odCust[k]=o.created_at;});
