@@ -922,7 +922,9 @@ async function detailScreen(id){
         ${safeUrl(o.link)?`<div style="direction:ltr;text-align:right"><a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener noreferrer" style="color:var(--pink);font-size:13px;word-break:break-all">🔗 لينك شي إن</a></div>`:''}
         ${o.notes?`<div class="muted mt">📝 ${esc(o.notes)}</div>`:''}
       </div>
-      ${photos.length?`<div class="photos mt">${photos.map(u=>`<a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a>`).join('')}</div>`:''}
+      ${photos.length?`<div class="photos mt">${photos.map((u,ix)=>`<div class="phcell"><a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a><div class="phbtns noprint"><button type="button" data-phrep="${ix}">🔄 غيّر الصورة</button><button type="button" class="del" data-phdel="${ix}">🗑 امسح الصورة</button></div></div>`).join('')}</div>`:''}
+      <input type="file" id="phfile" accept="image/*" style="display:none">
+      <div class="noprint" style="margin-top:8px"><button class="chip" id="phadd">➕ ${photos.length?'صورة تانية':'إضافة صورة'}</button></div>
     </div>
     <div class="card noprint">
       <div class="mb"><b>👜 الباج</b></div>
@@ -1003,6 +1005,47 @@ async function detailScreen(id){
     if(error){toast('مش عارف أحفظ: '+error.message);return;}
     dqBust();ED.info=false;toast('بيانات الأوردر اتعدلت ✅');redo();
   });
+  /* ===== صور الأوردر: تغيير / مسح من غير ما يتمسح الأوردر ولا يتغير أي رقم ===== */
+  (()=>{
+    const phFile=document.getElementById('phfile');
+    let phIdx=null;
+    document.querySelectorAll('[data-phrep]').forEach(b=>b.onclick=()=>{phIdx=+b.dataset.phrep;if(phFile){phFile.value='';phFile.click();}});
+    document.getElementById('phadd')?.addEventListener('click',()=>{phIdx=-1;if(phFile){phFile.value='';phFile.click();}});
+    if(phFile)phFile.addEventListener('change',async()=>{
+      const f=phFile.files&&phFile.files[0];
+      if(!f||phIdx===null)return;
+      const cur=Array.isArray(o.photos)?o.photos.slice():[];
+      try{
+        toast('بترفع الصورة...');
+        const blob=await withTimeout(compressPhoto(f),30000,'compress');
+        const ext=(blob===f)?((f.name.split('.').pop()||'jpg').toLowerCase()):'jpg';
+        const path='ss/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
+        await uploadPhoto(path,blob,blob.type||'image/jpeg');
+        const adding=phIdx<0;
+        if(adding)cur.push(path);else cur[phIdx]=path;
+        const {error}=await sb.from('ss_orders').update({photos:cur}).eq('id',id);
+        if(error){toast('الصورة اترفعت بس مش اتحفظت: '+error.message);return;}
+        chWrite({action:'update',entity:'ss_orders',entity_id:String(id),
+          label:(adding?'إضافة صورة للأوردر (بقى '+cur.length+' صورة)':'تغيير الصورة رقم '+(phIdx+1)+' في الأوردر'),
+          before:{photos_count:adding?cur.length-1:cur.length},after:{photos_count:cur.length}});
+        dqBust();photoCache={};phIdx=null;
+        toast(adding?'الصورة اتضافت — الأوردر والأرقام زي ما هي ✅':'الصورة اتغيرت — الأوردر والأرقام زي ما هي ✅');
+        redo();
+      }catch(e){toast('مش عارف أرفع الصورة: '+((e&&e.message)||e));}
+    });
+    document.querySelectorAll('[data-phdel]').forEach(b=>b.onclick=async()=>{
+      const ix=+b.dataset.phdel;
+      const cur=Array.isArray(o.photos)?o.photos.slice():[];
+      if(!confirm('تمسحي الصورة رقم '+(ix+1)+' من الأوردر؟\nالقطعة والأرقام مش هتتغير — الصورة بس اللي هتتشال.'))return;
+      cur.splice(ix,1);
+      const {error}=await sb.from('ss_orders').update({photos:cur}).eq('id',id);
+      if(error){toast('مش عارف أمسح: '+error.message);return;}
+      chWrite({action:'update',entity:'ss_orders',entity_id:String(id),
+        label:'مسح صورة من الأوردر (فاضل '+cur.length+' صورة)',before:{photos_count:cur.length+1},after:{photos_count:cur.length}});
+      dqBust();photoCache={};toast('الصورة اتشالت — الأوردر والأرقام زي ما هي ✅');
+      redo();
+    });
+  })();
   document.querySelectorAll('[data-pedit]').forEach(b=>b.onclick=()=>{ED.pay=+b.dataset.pedit;redo();});
   document.getElementById('pe-x')?.addEventListener('click',()=>{ED.pay=null;redo();});
   document.querySelectorAll('[data-psave]').forEach(b=>b.onclick=async()=>{

@@ -130,6 +130,12 @@ input,textarea,select{font-family:inherit}
 .itm .pr{font-weight:800;white-space:nowrap}
 .photos{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
 .photos img{width:74px;height:74px;object-fit:cover;border-radius:14px;border:1px solid var(--line)}
+.phcell{position:relative;display:inline-block;flex:none}
+.phcell img{width:96px;height:96px}
+.phbtns{position:absolute;left:5px;right:5px;bottom:5px;display:flex;flex-direction:column;gap:3px}
+.phbtns button{border:0;border-radius:8px;padding:2px 4px;font:800 9.5px/1.45 inherit;background:rgba(255,255,255,.95);color:#a61e4d;box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer}
+.phbtns button.del{color:#e03131}
+@media print{.phbtns{display:none!important}}
 
 /* totals box */
 .tbox{background:var(--soft);border-radius:16px;padding:12px 14px}
