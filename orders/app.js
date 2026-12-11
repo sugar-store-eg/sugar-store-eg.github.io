@@ -368,6 +368,7 @@ function hasBackLink(wrap){
   return Array.from(wrap.querySelectorAll('a,button')).some(e=>(e.textContent||'').indexOf('رجوع')>-1);
 }
 function ensureBack(){
+  if(typeof DRAWER_NAV!=='undefined'&&DRAWER_NAV)return;
   const wrap=document.querySelector('.wrap');
   if(!wrap)return;
   const h=location.hash||'#/home';
@@ -412,6 +413,8 @@ function bindViewToggle(n,rerender){
 const DRAWER_NAV=(()=>{try{return new URLSearchParams(location.search).get('nav')!=='old';}catch(e){return true;}})();
 function shell(title,sub,body,tab){
   try{const mm=(location.hash||'').match(/^#\/order\/(\d+)\/invoice/);document.title=(mm&&window.__invTitle)?(window.__invTitle+' | شوجر ستور'):'شوجر ستور | الأوردرات';}catch(e){}
+  const __H=location.hash||'#/home';
+  const __isHome=(__H==='#/home'||__H==='#/'||__H==='');
   root.innerHTML=`
   <div class="topbar">
     <img src="logo.jpg" alt="شوجر ستور">
@@ -421,6 +424,7 @@ function shell(title,sub,body,tab){
     <button class="iconbtn" id="searchBtn" title="بحث سريع">🔍</button>
     <button class="iconbtn" id="calcBtn" title="حاسبة السعر">🧮</button>
     <button class="iconbtn" id="themeBtn" title="المظهر">${getTheme()==='dark'?'☀️':'🌙'}</button>
+    ${__isHome?'':'<button class="iconbtn" id="backBtn" title="رجوع" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg></button>'}
   </div>
   <div class="wrap">${body}</div>
   <nav class="tabbar">
@@ -434,6 +438,8 @@ function shell(title,sub,body,tab){
   </nav>`;
   document.body.classList.add('calm');
   document.getElementById('themeBtn').onclick=toggleTheme;
+  const __bk=document.getElementById('backBtn');
+  if(__bk)__bk.onclick=()=>goBack(backFallback(location.hash||'#/home'));
   document.getElementById('calcBtn').onclick=()=>{location.hash='#/calc';};
   document.getElementById('searchBtn').onclick=()=>{location.hash='#/search';};
   document.getElementById('bagsBtn').onclick=()=>{location.hash='#/bags';};
@@ -441,7 +447,7 @@ function shell(title,sub,body,tab){
   if(DRAWER_NAV){
     document.body.classList.add('drnav');
     const tb=document.querySelector('.tabbar');if(tb)tb.remove();
-    ['bagsBtn','calcBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.remove();});
+    ['bagsBtn','calcBtn','searchBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.remove();});
     const mb=document.getElementById('menuBtn');if(mb)mb.onclick=()=>openDrawer();
     mountDrawer();
   }

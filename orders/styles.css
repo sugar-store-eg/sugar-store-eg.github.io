@@ -488,3 +488,6 @@ body.calm .tabbar a{flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap}
 
 /* وضع الستارة: مفيش شريط سفلي، فالمساحة اللي تحته اتشالت */
 body.drnav .wrap{padding-bottom:26px}
+
+/* أيقونات الأزرار في الشريط العلوي */
+.iconbtn svg{width:18px;height:18px;display:block}

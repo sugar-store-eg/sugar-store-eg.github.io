@@ -44,6 +44,9 @@
   .bsh-actions .bassign.undo{background:var(--amber-soft);border-color:#f3e3c9;color:var(--amber)}
   .bsh-actions .bdel{background:var(--red-soft);border-color:#f3d9d7;color:var(--red);grid-column:1/-1}
   .bsheet .bavail{margin:0 0 8px}
+  .bsh-save{display:block;width:100%;border:0;border-radius:12px;background:var(--pink);color:#fff;font-family:inherit;font-size:13.5px;font-weight:800;padding:12px;margin:4px 0 6px;box-shadow:0 2px 8px rgba(214,51,108,.22)}
+  .bsh-save[disabled]{opacity:.6}
+  .bsh-hint{font-size:11px;color:var(--ink2);text-align:center;margin:0 0 8px}
   .bitems{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
   .bitem{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);display:flex;flex-direction:column}
   .bitem .bimg{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:var(--soft)}
@@ -140,6 +143,8 @@
             ${at.length?`<div class="bavail" style="background:rgba(112,72,232,.12);color:var(--violet)">\ud83c\udfea \u0631\u0627\u062d \u0644\u0640 ${esc(nmOf(at))}</div>`:''}
             ${a.length?`<div class="bavail" style="background:rgba(43,138,62,.12);color:var(--green)">\ud83d\udc64 \u0631\u0627\u062d \u0644\u0640 ${esc(nmOf(a))}</div>`:''}
             ${av<=0?`<div class="bavail done">\u2705 \u062e\u0644\u0635 \u2014 ${q>1?q+' \u0642\u0637\u0639 ':''}\u0631\u0627\u062d \u0643\u0644\u0647 (\u0639\u0645\u064a\u0644 / \u062a\u0627\u062c\u0631)</div>`:`<div class="bavail">\u0645\u062a\u0627\u062d ${av}${q>1?' \u0645\u0646 '+q:''}</div>`}
+            <button type="button" class="bsh-save" data-bsave="${idx}">\ud83d\udcbe \u062d\u0641\u0638</button>
+            <div class="bsh-hint">\u0644\u0648 \u0642\u0641\u0644\u062a\u064a \u0627\u0644\u0644\u0648\u062d\u0629 \u0645\u0646 \u063a\u064a\u0631 \u062d\u0641\u0638\u060c \u0627\u0644\u062a\u0639\u062f\u064a\u0644\u0627\u062a \u0645\u0634 \u0647\u062a\u062a\u0637\u0628\u0642</div>
             <div class="bsh-actions">
               ${av>0?`<button class="bassign noprint" data-bassign="${idx}">\ud83d\udc64 \u062d\u0637\u0647 \u0639\u0644\u0649 \u0639\u0645\u064a\u0644</button><button class="bassign tr noprint" data-basgnt="${idx}">\ud83c\udfea \u062d\u0637\u0647 \u0639\u0644\u0649 \u062a\u0627\u062c\u0631 \u062c\u0645\u0644\u0629</button>`:''}
               ${a.length?`<button class="bassign undo noprint" data-bunassign="${idx}">\u21a9\ufe0f \u0641\u0643 \u0627\u0644\u0631\u0628\u0637</button>`:''}
@@ -315,38 +320,8 @@
       toast(agreed>0&&Math.abs(tot-agreed)>0.5?('السعر اتحفظ ✅ مجموع السطور '+money(tot)+' — فرق '+money(tot-agreed)+' عن المتفق عليه'):('السعر اتحفظ ✅ مجموع السطور '+money(tot)));
       bagDetail(+id);
     };
-    wrap.querySelectorAll('[data-bprice]').forEach(inp=>{
-      inp.onchange=()=>{
-        const idx=+inp.dataset.bprice;
-        const cur=itemsOf(b).slice();
-        if(!cur[idx])return;
-        const raw=String(inp.value||'').replace(/[^\d.]/g,'');
-        const v=raw===''?0:parseFloat(raw);
-        if(!isFinite(v)||v<0){toast('اكتبي سعر صح');inp.value=(cur[idx].price!=null?cur[idx].price:'');return;}
-        saveBPrice(idx,v);
-      };
-    });
-    wrap.querySelectorAll('[data-bqty]').forEach(inp=>{
-      inp.onchange=()=>{
-        const idx=+inp.dataset.bqty;
-        const cur=itemsOf(b).slice();
-        if(!cur[idx])return;
-        const q=parseInt(String(inp.value).replace(/[^\d]/g,''),10);
-        if(!(q>0)){toast('العدد لازم يكون 1 أو أكتر');inp.value=(+cur[idx].qty||1);return;}
-        const ord=+inp.dataset.ord||0;
-        const box=wrap.querySelector('[data-bwarn="'+idx+'"]');
-        if(ord&&q!==ord&&box){
-          const cust=esc((b.seller_id?'':'')+'');
-          box.style.display='block';
-          box.innerHTML=`<div style="color:var(--red);font-weight:800;font-size:12px;line-height:1.6;margin-top:6px">⚠️ العدد في أوردر العميلة ${ord} — الرقم اللي كتبتيه ${q} مش مطابق للعميلة صاحبة المنتج. الحفظ هيخلّي الباج مختلف عن أوردرها.</div>
-            <div class="row" style="gap:6px;margin-top:6px"><button class="btn green sm" data-byes="${idx}">أيوة، احفظ (${q})</button><button class="btn ghost sm" data-bno="${idx}">رجوع</button></div>`;
-          box.querySelector('[data-byes]').onclick=()=>saveQty(idx,q);
-          box.querySelector('[data-bno]').onclick=()=>{EDQ=-1;bagDetail(+id);};
-          return;
-        }
-        saveQty(idx,q);
-      };
-    });
+    /* سعر الشراء بيتحفظ من زرار «حفظ» جوه الشيت (مفيش حفظ تلقائي) */
+    /* العدد بيتحفظ من زرار «حفظ» جوه الشيت (مفيش حفظ تلقائي) */
 
     // ===== حطه على عميل: تسجيل منتج من الباج على عميل =====
     wrap.querySelectorAll('[data-bassign]').forEach(btn=>{
@@ -573,26 +548,46 @@
       btn.onclick=e=>{e.preventDefault();e.stopPropagation();BSHEET=+btn.dataset.bopen;const sh=wrap.querySelector('[data-bsheet="'+BSHEET+'"]');if(sh)sh.classList.add('on');};
     });
     wrap.querySelectorAll('[data-bclose]').forEach(el=>{
-      el.onclick=e=>{e.preventDefault();const sh=el.closest('.bsheet');if(sh)sh.classList.remove('on');BSHEET=null;};
+      el.onclick=e=>{
+        e.preventDefault();
+        const sh=el.closest('.bsheet');
+        if(sh){
+          /* قفل من غير حفظ = تجاهل التعديلات: نرجّع القيم الأصلية زي ما هي */
+          sh.querySelectorAll('input[data-bprice],input[data-bqty],input[data-bsell]').forEach(i=>{i.value=i.defaultValue;});
+          sh.classList.remove('on');
+        }
+        BSHEET=null;
+      };
+    });
+    wrap.querySelectorAll('[data-bsave]').forEach(btn=>{
+      btn.onclick=async()=>{
+        const idx=+btn.dataset.bsave;
+        const sh=wrap.querySelector('[data-bsheet="'+idx+'"]');
+        const cur=itemsOf(b).slice();
+        if(!sh||!cur[idx])return;
+        const pIn=sh.querySelector('input[data-bprice]'),qIn=sh.querySelector('input[data-bqty]'),sIn=sh.querySelector('input[data-bsell]');
+        const rawP=String(pIn?pIn.value:'').replace(/[^\d.]/g,'');
+        const p=rawP===''?0:parseFloat(rawP);
+        if(!isFinite(p)||p<0){toast('اكتبي سعر الشراء صح');return;}
+        let q=+cur[idx].qty||1;
+        if(qIn){const qq=parseInt(String(qIn.value).replace(/[^\d]/g,''),10);if(!(qq>0)){toast('العدد لازم 1 أو أكتر');return;}q=qq;}
+        const rawS=String(sIn?sIn.value:'').replace(/[^\d.]/g,'');
+        const sl=rawS===''?null:Number(rawS);
+        if(sl!==null&&!(sl>0)){toast('سعر البيع مش مظبوط');return;}
+        const ord=+(qIn&&qIn.dataset.ord)||0;
+        const same=(p===(cur[idx].price!=null?+cur[idx].price:0))&&(q===(+cur[idx].qty||1))&&(sl===(cur[idx].sell!=null?+cur[idx].sell:null));
+        if(same){toast('مفيش حاجة اتغيرت');BSHEET=null;bagDetail(+id);return;}
+        if(ord&&q!==ord&&!confirm('العدد في أوردر العميلة '+ord+' والرقم اللي كتبتيه '+q+'.\nأحفظ برضه؟'))return;
+        btn.disabled=true;btn.textContent='بيتحفظ...';
+        cur[idx].price=p;cur[idx].qty=q;cur[idx].sell=sl;
+        const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
+        if(error){btn.disabled=false;btn.innerHTML='\ud83d\udcbe \u062d\u0641\u0638';toast('مش عارف أحفظ، جربي تاني');return;}
+        b.items=cur;dqBust();BSHEET=null;toast('اتحفظ \u2705');bagDetail(+id);
+      };
     });
 
     // سعر البيع لكل منتج (سعر الشراء ثابت من قائمة الباج)
-    wrap.querySelectorAll('[data-bsell]').forEach(inp=>{
-      inp.onchange=async()=>{
-        const idx=+inp.dataset.bsell;
-        const cur=itemsOf(b).slice();
-        if(!cur[idx])return;
-        const raw=String(inp.value).replace(/[^\d.]/g,'');
-        const v=raw===''?null:Number(raw);
-        if(v!==null&&!(v>0)){toast('سعر البيع مش مظبوط');return;}
-        if(v===(cur[idx].sell!=null?+cur[idx].sell:null))return;
-        cur[idx].sell=v;
-        const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
-        if(error){toast('مش عارف أحفظ سعر البيع');return;}
-        b.items=cur;dqBust();toast(v!=null?'اتحفظ سعر البيع':'اتشال سعر البيع');
-        bagDetail(+id);
-      };
-    });
+    /* سعر البيع بيتحفظ من زرار «حفظ» جوه الشيت (مفيش حفظ تلقائي) */
 
     // اخفاء كروت أوردرات العملاء لو الباج مفيهوش أوردرات
     try{
