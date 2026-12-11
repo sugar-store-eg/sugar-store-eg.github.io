@@ -1527,18 +1527,18 @@ async function bagDetail(id){
       </div>
       <div class="prog mt"><i style="width:${btt.pct}%;background:${btt.state==='over'?'var(--violet)':btt.state==='done'?'var(--green)':'var(--pink)'}"></i></div>
       <div class="muted mt" style="font-size:12px">${btt.pct}% اتحصل${btt.manual?' · القيمة متعدلة يدويًا (الإجمالي التلقائي '+money(btt.auto)+')':' · محسوبة من إجمالي أوردرات الباج ('+btt.orders.length+' أوردر)'}${btt.manualPaid?' · المتحصل متسجل يدويًا (دفعات العملاء '+money(btt.autoPaid)+')':''}</div>
-      ${btt.state==='over'?`<div class="mt" style="color:var(--violet);font-weight:700;font-size:13px">⬆️ المحصل زاد عن قيمة الباج بـ ${money(btt.excess)} — راجعي الدفعات أو عدّلي قيمة الباج</div>`:btt.state==='done'?`<div class="mt" style="color:var(--green);font-weight:700;font-size:13px">✅ الباج اتحصل بالكامل</div>`:`<div class="mt" style="color:${b.status!=='مفتوح'?'var(--red)':'var(--ink2)'};font-weight:700;font-size:13px">${b.status!=='مفتوح'?'⚠️ الباج '+esc(b.status)+' وفيه باقي متحصلش: '+money(btt.rem):'⏳ الباج لسه مش متحصل بالكامل — الباقي '+money(btt.rem)}</div>`}
-      <div class="field mt"><label style="font-size:11.5px">قيمة الباج يدويًا (اتركيه فاضي = تتحسب أوتوماتيك)</label><input id="bagVal" inputmode="decimal" placeholder="${btt.auto?fmt(btt.auto):'إجمالي أوردرات الباج'}" value="${b.value_override!=null?b.value_override:''}"></div>
-      <div class="field"><label style="font-size:11.5px">المتحصل يدويًا (اتركيه فاضي = يتحسب من دفعات العملاء)</label><input id="bagPaid" inputmode="decimal" placeholder="${btt.autoPaid?fmt(btt.autoPaid):'0'}" value="${b.paid_override!=null?b.paid_override:''}"></div>
+      ${isBagCancelled(b)?`<div class="muted mt" style="font-size:12.5px">الباج ملغي — الأرقام دي تاريخية بس ومش داخلة في أي حساب ولا تقرير.</div>`:(btt.state==='over'?`<div class="mt" style="color:var(--violet);font-weight:700;font-size:13px">⬆️ المحصل زاد عن قيمة الباج بـ ${money(btt.excess)} — راجعي الدفعات أو عدّلي قيمة الباج</div>`:btt.state==='done'?`<div class="mt" style="color:var(--green);font-weight:700;font-size:13px">✅ الباج اتحصل بالكامل</div>`:`<div class="mt" style="color:${b.status!=='مفتوح'?'var(--red)':'var(--ink2)'};font-weight:700;font-size:13px">${b.status!=='مفتوح'?'⚠️ الباج '+esc(b.status)+' وفيه باقي متحصلش: '+money(btt.rem):'⏳ الباج لسه مش متحصل بالكامل — الباقي '+money(btt.rem)}</div>`)}
+      ${isBagCancelled(b)?'':`<div class="field mt"><label style="font-size:11.5px">قيمة الباج يدويًا (اتركيه فاضي = تتحسب أوتوماتيك)</label><input id="bagVal" inputmode="decimal" placeholder="${btt.auto?fmt(btt.auto):'إجمالي أوردرات الباج'}" value="${b.value_override!=null?b.value_override:''}"></div>
+      <div class="field"><label style="font-size:11.5px">المتحصل يدويًا (اتركيه فاضي = يتحسب من دفعات العملاء)</label><input id="bagPaid" inputmode="decimal" placeholder="${btt.autoPaid?fmt(btt.autoPaid):'0'}" value="${b.paid_override!=null?b.paid_override:''}"></div>`}
     </div>
     <div class="card">
       <div class="mb"><b>💸 حسابي مع السيلر للباج ده</b></div>
       <div class="row">
         <div class="field" style="margin:0;flex:1"><select id="bagSeller"><option value="">اختاري السيلر...</option>${SELLERS.map(x=>`<option value="${x.id}" ${+b.seller_id===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
       </div>
-      <div class="row">
+      ${isBagCancelled(b)?'':`<div class="row">
         <div class="field" style="margin:0;flex:1"><input id="supTot" inputmode="decimal" placeholder="إجمالي المستحق للسيلر${supSuggest?' (اقتراح: '+fmt(supSuggest)+')':''}" value="${b.supplier_total!=null?b.supplier_total:''}"></div>
-      </div>
+      </div>`}
       ${pc.rows.length?`<div class="muted mt" style="font-size:12.5px">من أسعار المنتجات: <b style="color:${pc.over?'var(--red)':'var(--ink)'}">${money(pc.due)}</b>${pc.unpriced?' · ناقص '+pc.unpriced+' منتج مش مسعّر':''}${!pc.unpriced&&Math.abs(pc.due-(+b.supplier_total||0))>0.5?` · <a href="#/bags/${id}/seller" style="color:var(--pink)">راجعي التسعير</a>`:(!pc.unpriced?' ✅':'')}</div>`:''}
       ${!b.seller_id?`<div class="muted mt" style="color:var(--red)">⚠️ السيلر مش متسجل للباج ده — الحساب والدفعات بيتسجلوا على الباج، لكن مش هيظهروا في كشف حساب سيلر. ${SELLERS.length?'اختاري السيلر من فوق.':'ضيفي السيلر الأول من حسابات ← السيلرز.'}</div>`:''}
       <div class="stats mt">
@@ -1546,12 +1546,12 @@ async function bagDetail(id){
         <div class="stat"><b style="color:var(--green)">${money(supPaid)}</b><span>دفعتي للسيلر</span></div>
         <div class="stat"><b style="color:${(+b.supplier_total||0)-supPaid>0?'var(--red)':'var(--green)'}">${b.supplier_total!=null?money((+b.supplier_total||0)-supPaid):'—'}</b><span>الباقي عليا للسيلر</span></div>
       </div>
-      <div class="row noprint">
+      ${isBagCancelled(b)?'':`<div class="row noprint">
         <div class="field" style="margin:0"><input id="supPayAmt" inputmode="decimal" placeholder="دفعة بالجنيه"></div>
         <div class="field" style="margin:0;flex:1"><select id="supPayMethod">${methodOpts('فودافون كاش')}</select></div>
         <div class="field" style="margin:0"><input id="supPayNote" placeholder="ملاحظة (اختياري)"></div>
       </div>
-      <button class="btn green sm mt noprint" id="supPayAdd">💵 سجّلي دفعة للسيلر</button>
+      <button class="btn green sm mt noprint" id="supPayAdd">💵 سجّلي دفعة للسيلر</button>`}
       <div class="mt">
         ${supRows.length?supRows.map(r=>BED.pay===r.id?`<div class="edcard">
           <div class="mb"><b>تعديل دفعة السيلر</b></div>
