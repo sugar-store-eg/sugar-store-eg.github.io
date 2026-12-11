@@ -28,7 +28,7 @@
   .bitem .bimg.empty b{font-size:12px;font-weight:800;color:#8a5a72}
   .bitem .bimg.empty i{font-size:10.5px;font-style:normal}
   .bitem .bph{position:absolute;top:6px;right:6px;display:flex;gap:6px}
-  .bitem .bph button{background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:50%;width:28px;height:28px;font-size:13px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+  .bitem .bph button{background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:12px;height:25px;font-family:inherit;font-weight:800;font-size:11px;display:flex;align-items:center;justify-content:center;padding:0 8px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.12);white-space:nowrap}
   .phcard .phno{width:100%;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;color:#9c8590;background:repeating-linear-gradient(45deg,#fbf6f9,#fbf6f9 9px,#f5ebf1 9px,#f5ebf1 18px);border-radius:10px}
   `;
   document.head.appendChild(st);
