@@ -77,7 +77,7 @@
         <div class="bimgwrap">
           <input type="file" class="bup" data-bup="${idx}" accept="image/*" hidden>
           ${urls[i.photo]?`<a href="${urls[i.photo]}" target="_blank" rel="noopener noreferrer"><img class="bimg" src="${urls[i.photo]}" loading="lazy" alt="${esc(i.label||'')}"></a>
-            <div class="bph noprint"><button type="button" data-bphoto="${idx}" title="تغيير الصورة">📷</button><button type="button" data-brmphoto="${idx}" title="شيل الصورة">✕</button></div>`
+            <div class="bph noprint"><button type="button" data-bphoto="${idx}" title="تغيير الصورة">📷 غيّر</button><button type="button" data-brmphoto="${idx}" title="مسح الصورة من غير ما يتمسح المنتج">✕ امسح</button></div>`
           :`<button type="button" class="bimg empty noprint" data-bphoto="${idx}"><span class="bic">📷</span><b>مفيش صورة</b><i>اضغطي تضيفي صورة</i></button>`}
           ${(assigned[idx]||[]).length?`<div class="bband"><span>👤 راح لـ ${esc((assigned[idx]||[]).map(x=>(+x.qty||1)>1?x.name+' ×'+(+x.qty||1):x.name).join('، '))}</span><span>${fmtD((assigned[idx]||[])[0].date)}</span></div>`:''}
         </div>
