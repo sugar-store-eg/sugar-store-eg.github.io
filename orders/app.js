@@ -3113,6 +3113,7 @@ async function home2Screen(){
   const bagValue=bagStats.reduce((a,x)=>a+(+x.value||0),0);
   const bagRem=bagStats.reduce((a,x)=>a+Math.max(0,+x.rem||0),0);
   const openBags=bagStats.filter(x=>x.b.status!=='وصل').sort((a,c)=>String(c.b.created_at||'').localeCompare(String(a.b.created_at||'')));
+  const bagList=[...bagStats].sort((a,c)=>{const oa=a.b.status==='وصل'?1:0,oc=c.b.status==='وصل'?1:0;if(oa!==oc)return oa-oc;return String(c.b.created_at||'').localeCompare(String(a.b.created_at||''));});
   /* سيلرات */
   const sellerRows=(sellersL||[]).map(x=>{
     const owed=(bagsL||[]).filter(b=>+b.seller_id===+x.id).reduce((a,b)=>a+bagOwed(b,all,PRICES),0);
@@ -3154,13 +3155,13 @@ async function home2Screen(){
       ${alerts.length?`<div class="pills">${alerts.slice(0,2).map(a=>`<span class="hpill ${a.c||''}">${esc(a.ic+' '+a.txt).slice(0,40)}</span>`).join('')}</div>`:''}
     </a>
     <div class="accs">
-    ${acc('👜','p','الباجات',openBags.length?`${openBags.length} شغالة · متبقي تحصيل ${money(bagRem)}`:'كل الباجات خلصت',bagStats.length,
+    ${acc('👜','p','الباجات',`${openBags.length} شغالة · ${bagStats.length-openBags.length} خلصت · متبقي تحصيل ${money(bagRem)}`,bagStats.length,
       `<div class="mini">
         <div class="m"><span>قيمة الباجات</span><b>${money(bagValue)}</b></div>
         <div class="m r"><span>متبقي تحصيل</span><b>${money(bagRem)}</b></div>
         <div class="m"><span>شغالة</span><b>${openBags.length}</b></div>
       </div>
-      ${openBags.slice(0,4).map(x=>row('#/bags/'+x.b.id,x.b.name,(x.b.status||'')+' · '+money(x.value),x.rem>0.5?money(x.rem):'✅',x.rem>0.5?'r':'g')).join('')}
+      ${bagList.slice(0,4).map(x=>row('#/bags/'+x.b.id,x.b.name,(x.b.status||'')+' · قيمة '+money(x.value),x.rem>0.5?money(x.rem):'✅',x.rem>0.5?'r':'g')).join('')}
       <a class="more" href="#/bags">كل الباجات ‹</a>`,true)}
     ${acc('💼','a','حسابات السيلرات',sellerOwe.length?`${sellerOwe.length} سيلر ليهم فلوس`:'كله متسدد',sellerOwe.length||null,
       `<div class="mini">
