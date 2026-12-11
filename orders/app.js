@@ -409,6 +409,7 @@ function shell(title,sub,body,tab){
   <div class="topbar">
     <img src="logo.jpg" alt="شوجر ستور">
     <div class="tt"><b>${title}</b><span>${sub||''}</span></div>
+    <button class="iconbtn bagsq" id="bagsBtn" title="الباجات">👜</button>
     <button class="iconbtn" id="searchBtn" title="بحث سريع">🔍</button>
     <button class="iconbtn" id="calcBtn" title="حاسبة السعر">🧮</button>
     <button class="iconbtn" id="themeBtn" title="المظهر">${getTheme()==='dark'?'☀️':'🌙'}</button>
@@ -427,6 +428,8 @@ function shell(title,sub,body,tab){
   document.getElementById('themeBtn').onclick=toggleTheme;
   document.getElementById('calcBtn').onclick=()=>{location.hash='#/calc';};
   document.getElementById('searchBtn').onclick=()=>{location.hash='#/search';};
+  document.getElementById('bagsBtn').onclick=()=>{location.hash='#/bags';};
+  if(String(location.hash||'').indexOf('#/bags')===0){const bb=document.getElementById('bagsBtn');if(bb)bb.classList.add('on');}
 }
 
 /* ===== account not allowed ===== */
