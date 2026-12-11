@@ -186,8 +186,8 @@ const sellerById=id=>SELLERS.find(x=>x.id===+id);
 const STC={'جديد':'st-جديد','اتطلب من شي إن':'st-اتطلب','وصل':'st-وصل','اتسلم':'st-اتسلم','ملغي':'st-ملغي'};
 const USERS=[{email:'mohamedabdelmonemezzplusmember+zeinab@gmail.com',name:'زينب',ic:'👩🏻'},{email:'mohamedabdelmonemezzplusmember@gmail.com',name:'محمد',ic:'🧔🏻'}];
 const SUGAR_EMAILS=USERS.map(u=>u.email);
-const OWNER_EMAIL='mohamedabdelmonemezzplusmember@gmail.com';
-const isOwner=em=>String(em||(me&&me.email)||'').toLowerCase()===OWNER_EMAIL;
+const OWNER_EMAILS=['mohamedabdelmonemezzplusmember@gmail.com','mohamedabdelmonemezzplusmember+zeinab@gmail.com'];
+const isOwner=em=>OWNER_EMAILS.indexOf(String(em||(me&&me.email)||'').toLowerCase())>=0;
 
 let me=null, settings={dueDays:7}, photoCache={};
 const telHref=p=>'tel:'+String(p||'').replace(/[^0-9+]/g,'');
