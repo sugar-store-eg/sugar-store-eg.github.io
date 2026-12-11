@@ -508,7 +508,7 @@ body.drnav .wrap{padding-bottom:26px}
   body.drnav .topbar{margin-right:var(--sb);padding:12px 24px}
   body.drnav .wrap{margin-right:var(--sb);margin-left:0;max-width:none;padding:20px 24px 34px}
   /* القوائم بتتوزع على أعمدة */
-  #lst,#duesList,#tradersList,#sellersList,.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-items:start;margin-bottom:12px}
+  #lst,#duesList,#tradersList,#sellersList,.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start;margin-bottom:12px}
   #lst>.card,#duesList>.card,#tradersList>.card,#sellersList>.card,.grid2>.card,.grid2>a{margin-bottom:0}
   .baggrid{grid-template-columns:repeat(auto-fill,minmax(228px,1fr))}
   .vt{display:none}
@@ -524,10 +524,11 @@ body.drnav .wrap{padding-bottom:26px}
   .wrap[data-scr="order"]:not(.invpage){display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}
   .wrap[data-scr="order"]:not(.invpage)>.card{margin-bottom:0}
   .wrap[data-scr="order"]:not(.invpage)>*:not(.card){grid-column:1/-1}
-  /* أوردر جديد: حقول جنب بعض في عمودين */
-  .wrap[data-scr="new"]{max-width:1080px;margin-right:calc(var(--sb) + max(0px,(100vw - var(--sb) - 1080px)/2))}
-  .wrap[data-scr="new"] form#f{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+  /* أوردر جديد: الفورم في عمود وملخص الحساب جنبه */
+  .wrap[data-scr="new"]{max-width:calc(1120px + 48px);margin-right:calc(var(--sb) + max(0px,(100vw - var(--sb) - 1168px)/2))}
+  .wrap[data-scr="new"] form#f{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}
+  .wrap[data-scr="new"] form#f>*{grid-column:1}
   .wrap[data-scr="new"] form#f>.card{margin-bottom:0}
-  .wrap[data-scr="new"] form#f>.card:has(#items){grid-column:1/-1}
-  .wrap[data-scr="new"] form#f>.btn{grid-column:1/-1}
+  .wrap[data-scr="new"] form#f>.tbox{grid-column:2;grid-row:1;position:sticky;top:14px;margin:0}
+  .wrap[data-scr="new"] form#f>#save{grid-column:2;grid-row:2;align-self:start}
 }
