@@ -132,7 +132,7 @@ input,textarea,select{font-family:inherit}
 .photos img{width:74px;height:74px;object-fit:cover;border-radius:14px;border:1px solid var(--line)}
 .phcell{position:relative;display:inline-block;flex:none}
 .photos .phcell img{width:96px;height:96px}
-.phbtns{position:absolute;left:5px;right:5px;bottom:5px;display:flex;flex-direction:column;gap:3px}
+.phbtns{position:absolute;left:5px;right:5px;bottom:5px;display:flex;gap:4px;justify-content:space-between}
 .phbtns button{border:0;border-radius:8px;padding:1px 3px;font-family:inherit;font-weight:800;font-size:9.5px;line-height:1.5;background:rgba(255,255,255,.95);color:#a61e4d;box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer;white-space:nowrap}
 .phbtns button.del{color:#e03131}
 @media print{.phbtns{display:none!important}}

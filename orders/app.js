@@ -922,9 +922,9 @@ async function detailScreen(id){
         ${safeUrl(o.link)?`<div style="direction:ltr;text-align:right"><a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener noreferrer" style="color:var(--pink);font-size:13px;word-break:break-all">🔗 لينك شي إن</a></div>`:''}
         ${o.notes?`<div class="muted mt">📝 ${esc(o.notes)}</div>`:''}
       </div>
-      ${photos.length?`<div class="photos mt">${photos.map((u,ix)=>`<div class="phcell"><a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a><div class="phbtns noprint"><button type="button" data-phrep="${ix}">🔄 غيّر الصورة</button><button type="button" class="del" data-phdel="${ix}">🗑 امسح الصورة</button></div></div>`).join('')}</div>`:''}
+      ${photos.length?`<div class="photos mt">${photos.map((u,ix)=>`<div class="phcell"><a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a><div class="phbtns noprint"><button type="button" data-phrep="${ix}" title="تغيير الصورة">🔄 غيّر</button><button type="button" class="del" data-phdel="${ix}" title="مسح الصورة">🗑 امسح</button></div></div>`).join('')}</div>`:''}
       <input type="file" id="phfile" accept="image/*" style="display:none">
-      <div class="noprint" style="margin-top:8px"><button class="chip" id="phadd">➕ ${photos.length?'صورة تانية':'إضافة صورة'}</button></div>
+      <div class="noprint" style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button class="chip" id="phadd">➕ ${photos.length?'صورة تانية':'إضافة صورة'}</button><span class="muted" style="font-size:11.5px">🔄 تغيير الصورة أو 🗑 مسحها — من غير ما تتمسح القطعة ولا يتغير أي رقم</span></div>
     </div>
     <div class="card noprint">
       <div class="mb"><b>👜 الباج</b></div>
