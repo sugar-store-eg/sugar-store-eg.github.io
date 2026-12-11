@@ -1467,40 +1467,7 @@ async function bagsScreen(){
   const ordered=all.filter(o=>o.status!=='جديد');
   const photoMap={};
   for(const o of pending){const u=await signedPhotos((o.photos||[]).slice(0,1));photoMap[o.id]=u[0]||null;}
-  document.querySelector('.wrap').innerHTML=`
-    <div class="card noprint" style="border-color:var(--pink)">
-      <div class="mb"><b>✅ اعملي باج بالمختار</b></div>
-      <div class="row">
-        <div class="field" style="margin:0"><input id="bName" placeholder="اسم الباج (مثال: باج ٧ أكتوبر)"></div>
-        <div class="field" style="margin:0"><label style="font-size:11.5px">تاريخ التأكيد</label><input id="bDate" type="date"></div>
-      </div>
-      <div class="field mt" style="margin-bottom:0"><label style="font-size:11.5px">السيلر اللي جبتي منه الباج</label><select id="bSeller"><option value="">اختاري السيلر...</option>${SELLERS.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
-      <button class="btn sm mt" id="bMake">📦 انقلي المختار للباج (<span id="bCount">0</span>)</button>
-      <button class="btn line sm mt" id="bMakeEmpty">➕ اعملي باج فاضي (من غير أوردرات)</button>
-    </div>
-    <div class="mb mt"><b>📝 لسه مااتطلبش من شي إن (${pending.length})</b></div>
-    ${pending.length?pending.map(o=>{const t=orderTotals(o);
-      const itms=(o.ss_order_items||[]).map(i=>esc(i.description||'قطعة')+(+i.qty>1?' ×'+i.qty:'')).join('، ');
-      return `
-      <div class="card ocard pickrow" data-id="${o.id}" style="cursor:pointer">
-        <div style="display:flex;align-items:flex-start;gap:10px">
-          <input type="checkbox" class="pick" data-id="${o.id}" ${bagPick.has(o.id)?'checked':''} style="width:24px;height:24px;accent-color:#d6336c;flex:none;margin-top:2px">
-          ${photoMap[o.id]?`<img src="${photoMap[o.id]}" style="width:54px;height:54px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
-          <div style="flex:1;min-width:0">
-            <div class="h" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>${esc(o.customer_name)}</b>${o.bag_id&&bagById(o.bag_id)?`<span class="muted" style="font-size:11.5px">👜 ${esc(bagById(o.bag_id).name)}</span>`:''}</div>
-            <div class="muted" style="font-size:12px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${itms||'—'}</div>
-            <div class="muted" style="font-size:12px">${o.customer_phone?esc(o.customer_phone)+' · ':''}<span style="white-space:nowrap">${money(t.total)}</span></div>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
-          <span style="font-size:11px;color:var(--ink2);font-weight:800;flex:none">الباج</span>
-          <select class="bagrowpick" data-id="${o.id}" style="flex:1;min-width:0;font-size:12.5px;padding:7px 6px">
-            <option value="">مش في باج</option>
-            ${BAGS.map(b=>`<option value="${b.id}" ${+o.bag_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}
-          </select>
-        </div>
-      </div>`;}).join(''):'<div class="empty"><span class="ic">✅</span>كل الأوردرات اتطلبت — مفيش حاجة مستنية</div>'}
-    <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
+  document.querySelector('.wrap').innerHTML=`    <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
     <div class="tabbar2">${[['الكل',bagsAll.length],['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['خلصت',BAGS.filter(b=>b.status==='وصل').length],['ملغية',bagsAll.filter(isBagCancelled).length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
     ${bagsAll.length?`<div class="baggrid">${bagsAll.filter(b=>bagTab==='الكل'?true:bagTab==='ملغية'?isBagCancelled(b):bagTab==='خلصت'?b.status==='وصل':b.status!=='وصل'&&!isBagCancelled(b)).map(b=>{
       if(isBagCancelled(b)){const ci=cancelBy('ss_bags',b.id);return `<a class="bagtile cancelled" href="#/bags/${b.id}">
@@ -1533,7 +1500,41 @@ async function bagsScreen(){
         <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
         <div class="muted">${o.customer_phone?esc(o.customer_phone)+' · ':''}${money(t.total)}${t.rem>0?` · الباقي <b style="color:var(--red)">${money(t.rem)}</b>`:' · ✅ خالص'}</div>
       </a>`;}).join('');})()}
-    <a class="btn ghost" href="#/orders" style="text-decoration:none;display:flex">رجوع للأوردرات</a>`;
+    <a class="btn ghost" href="#/orders" style="text-decoration:none;display:flex">رجوع للأوردرات</a>
+
+    <div class="card noprint" style="border-color:var(--pink)">
+      <div class="mb"><b>✅ اعملي باج بالمختار</b></div>
+      <div class="row">
+        <div class="field" style="margin:0"><input id="bName" placeholder="اسم الباج (مثال: باج ٧ أكتوبر)"></div>
+        <div class="field" style="margin:0"><label style="font-size:11.5px">تاريخ التأكيد</label><input id="bDate" type="date"></div>
+      </div>
+      <div class="field mt" style="margin-bottom:0"><label style="font-size:11.5px">السيلر اللي جبتي منه الباج</label><select id="bSeller"><option value="">اختاري السيلر...</option>${SELLERS.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
+      <button class="btn sm mt" id="bMake">📦 انقلي المختار للباج (<span id="bCount">0</span>)</button>
+      <button class="btn line sm mt" id="bMakeEmpty">➕ اعملي باج فاضي (من غير أوردرات)</button>
+    </div>
+    <div class="mb mt"><b>📝 لسه مااتطلبش من شي إن (${pending.length})</b></div>
+    ${pending.length?pending.map(o=>{const t=orderTotals(o);
+      const itms=(o.ss_order_items||[]).map(i=>esc(i.description||'قطعة')+(+i.qty>1?' ×'+i.qty:'')).join('، ');
+      return `
+      <div class="card ocard pickrow" data-id="${o.id}" style="cursor:pointer">
+        <div style="display:flex;align-items:flex-start;gap:10px">
+          <input type="checkbox" class="pick" data-id="${o.id}" ${bagPick.has(o.id)?'checked':''} style="width:24px;height:24px;accent-color:#d6336c;flex:none;margin-top:2px">
+          ${photoMap[o.id]?`<img src="${photoMap[o.id]}" style="width:54px;height:54px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
+          <div style="flex:1;min-width:0">
+            <div class="h" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>${esc(o.customer_name)}</b>${o.bag_id&&bagById(o.bag_id)?`<span class="muted" style="font-size:11.5px">👜 ${esc(bagById(o.bag_id).name)}</span>`:''}</div>
+            <div class="muted" style="font-size:12px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${itms||'—'}</div>
+            <div class="muted" style="font-size:12px">${o.customer_phone?esc(o.customer_phone)+' · ':''}<span style="white-space:nowrap">${money(t.total)}</span></div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+          <span style="font-size:11px;color:var(--ink2);font-weight:800;flex:none">الباج</span>
+          <select class="bagrowpick" data-id="${o.id}" style="flex:1;min-width:0;font-size:12.5px;padding:7px 6px">
+            <option value="">مش في باج</option>
+            ${BAGS.map(b=>`<option value="${b.id}" ${+o.bag_id===b.id?'selected':''}>${esc(b.name)}</option>`).join('')}
+          </select>
+        </div>
+      </div>`;}).join(''):'<div class="empty"><span class="ic">✅</span>كل الأوردرات اتطلبت — مفيش حاجة مستنية</div>'}
+`;
   document.querySelectorAll('[data-bt]').forEach(x=>x.onclick=()=>{bagTab=x.dataset.bt;bagsScreen();});
   const updCount=()=>{document.getElementById('bCount').textContent=bagPick.size;};
   updCount();
