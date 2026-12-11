@@ -879,6 +879,7 @@ function itemEditor(i){
       <button class="btn ghost sm" id="ie-x" style="flex:none;width:auto">إلغاء</button>
       ${isNew?'':`<button class="btn line sm" data-idel="${i.id}" style="flex:none;width:auto">🗑 حذف القطعة</button>`}
     </div>
+    ${isNew?'':`<div class="field"><label>لو هتشيلي القطعة — السبب (بيتسجل في السجل)</label><select id="ie-why"><option value="اترجعت من العميلة">اترجعت من العميلة</option><option value="هتتنقل لباج تانية">هتتنقل لباج تانية</option><option value="غلطة تسجيل">غلطة تسجيل</option></select></div>`}
   </div>`;
 }
 let EDID=null;
@@ -1104,10 +1105,26 @@ async function detailScreen(id){
     dqBust();ED.item=null;toast('اتحفظ ✅');redo();
   });
   document.querySelectorAll('[data-idel]').forEach(b=>b.onclick=async()=>{
-    if(!confirm('هتمسحي القطعة دي من الأوردر؟ سعرها هيتخصم من الإجمالي.'))return;
-    const {error}=await sb.from('ss_order_items').delete().eq('id',+b.dataset.idel);
+    const iid=+b.dataset.idel;
+    const it=(o.ss_order_items||[]).find(x=>+x.id===iid);
+    const why=((document.getElementById('ie-why')||{}).value||'اتشالت من الأوردر').trim();
+    const price=Math.round(((+((it||{}).price_egp)||0)*(+((it||{}).qty)||1))*100)/100;
+    const t0=orderTotals(o);
+    const newTotal=Math.round((t0.total-price)*100)/100;
+    const newRem=Math.round((newTotal-t0.paid)*100)/100;
+    if(!confirm('هتشيلي «'+((it&&it.description)||'القطعة')+'» ('+money(price)+') من الأوردر؟'
+      +'\nالإجمالي هيبقى '+money(newTotal)+' والباقي '+money(newRem)
+      +(newRem<0?'\nالمدفوع زايد '+money(-newRem)+' — بعد الشيل عدّليه من ✏️ جنب المدفوع.':'')))return;
+    const {error}=await sb.from('ss_order_items').delete().eq('id',iid);
     if(error){toast('مش عارف أمسح: '+error.message);return;}
-    dqBust();ED.item=null;toast('القطعة اتمسحت');redo();
+    chWrite({action:'adjust',entity:'ss_orders',entity_id:String(id),
+      label:'شيل قطعة «'+((it&&it.description)||'')+'» '+money(price)+' · السبب: '+why
+        +' · الإجمالي بقى '+money(newTotal)+' والباقي '+money(newRem)
+        +(newRem<0?' (المدفوع زايد '+money(-newRem)+' لحد ما يتعدل)':''),
+      before:{items:t0.items,paid_egp:t0.paid},after:{items:Math.round((t0.items-price)*100)/100,paid_egp:t0.paid}});
+    dqBust();ED.item=null;
+    toast('القطعة اتشالت — الفرق اتسجل في السجل');
+    redo();
   });
   document.getElementById('bagSave').onclick=async()=>{
     const v=document.getElementById('bagSel').value;
