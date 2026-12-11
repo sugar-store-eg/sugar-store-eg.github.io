@@ -47,6 +47,14 @@
   .bsh-save{display:block;width:100%;border:0;border-radius:12px;background:var(--pink);color:#fff;font-family:inherit;font-size:13.5px;font-weight:800;padding:12px;margin:4px 0 6px;box-shadow:0 2px 8px rgba(214,51,108,.22)}
   .bsh-save[disabled]{opacity:.6}
   .bsh-hint{font-size:11px;color:var(--ink2);text-align:center;margin:0 0 8px}
+  .bsh-grab{display:flex;justify-content:center;padding:0 0 10px;touch-action:none;cursor:grab}
+  .bsh-grab span{width:46px;height:5px;border-radius:99px;background:var(--line);display:block}
+  .bsh-ask{display:none;position:absolute;inset:0;z-index:3;background:rgba(42,33,36,.4);align-items:center;justify-content:center;padding:18px}
+  .bsh-ask.on{display:flex}
+  .ask-c{background:var(--card);border-radius:16px;padding:16px;width:100%;max-width:300px;text-align:center;box-shadow:0 10px 30px rgba(42,33,36,.25)}
+  .ask-c b{display:block;font-size:14px;margin-bottom:4px}
+  .ask-c p{font-size:12px;color:var(--ink2);margin:0 0 12px;line-height:1.5}
+  .ask-c .btn{display:block;width:100%;margin-bottom:7px}
   .bitems{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
   .bitem{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);display:flex;flex-direction:column}
   .bitem .bimg{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:var(--soft)}
@@ -133,6 +141,7 @@
         <div class="bsheet${BSHEET===idx?' on':''}" data-bsheet="${idx}">
           <div class="bsh-bg" data-bclose="${idx}"></div>
           <div class="bsh-panel">
+            <div class="bsh-grab" data-bgrab="${idx}"><span></span></div>
             <div class="bsh-top"><span class="bsh-t">${esc(i.label||'\u0645\u0646\u062a\u062c')}</span><button type="button" class="bsh-x" data-bclose="${idx}">\u2715</button></div>
             <div class="bsh-row"><label>\u0634\u0631\u0627\u0621</label><input class="bprice" data-bprice="${idx}" inputmode="decimal" value="${i.price!=null?+i.price:''}" placeholder="0">${q>1?`<span class="bpt">\u00d7 ${q} = ${money((+i.price||0)*q)}</span>`:''}</div>
             ${(()=>{const oq=ordQ[idx]||0;
@@ -155,6 +164,15 @@
             </div>
             ${asg===idx?`<div class="asgbox" data-asgbox="${idx}"></div>`:''}
             ${tasg===idx?`<div class="asgbox" data-tasgbox="${idx}"></div>`:''}
+          </div>
+          <div class="bsh-ask" data-askbox="${idx}">
+            <div class="ask-c">
+              <b>\u0641\u064a\u0647 \u062a\u0639\u062f\u064a\u0644\u0627\u062a \u0645\u0634 \u0645\u062d\u0641\u0648\u0638\u0629</b>
+              <p>\u062a\u062d\u0628 \u0623\u062d\u0641\u0638\u0647\u0627 \u0642\u0628\u0644 \u0645\u0627 \u0623\u0642\u0641\u0644 \u0627\u0644\u0644\u0648\u062d\u0629\u061f</p>
+              <button type="button" class="btn sm" data-bask="save" data-askidx="${idx}">\ud83d\udcbe \u062d\u0641\u0638</button>
+              <button type="button" class="btn ghost sm" data-bask="drop" data-askidx="${idx}">\ud83d\uddd1 \u062a\u062c\u0627\u0647\u0644 \u0627\u0644\u062a\u0639\u062f\u064a\u0644\u0627\u062a</button>
+              <button type="button" class="btn line sm" data-bask="back" data-askidx="${idx}">\u21a9\ufe0f \u0631\u062c\u0648\u0639 \u0644\u0644\u0648\u062d\u0629</button>
+            </div>
           </div>
         </div>
       </div>`;}).join('')}</div>`;
@@ -547,17 +565,60 @@
     wrap.querySelectorAll('[data-bopen]').forEach(btn=>{
       btn.onclick=e=>{e.preventDefault();e.stopPropagation();BSHEET=+btn.dataset.bopen;const sh=wrap.querySelector('[data-bsheet="'+BSHEET+'"]');if(sh)sh.classList.add('on');};
     });
+    const sheetDirty=sh=>[...sh.querySelectorAll('input[data-bprice],input[data-bqty],input[data-bsell]')].some(i=>String(i.value)!==String(i.defaultValue));
+    const closeSheet=sh=>{
+      if(!sh)return;
+      sh.querySelectorAll('input[data-bprice],input[data-bqty],input[data-bsell]').forEach(i=>{i.value=i.defaultValue;});
+      sh.querySelectorAll('.bsh-ask').forEach(a=>a.classList.remove('on'));
+      const pn=sh.querySelector('.bsh-panel');if(pn)pn.style.transform='';
+      sh.classList.remove('on');BSHEET=null;
+    };
+    const requestClose=sh=>{
+      if(!sh)return;
+      const ask=sh.querySelector('.bsh-ask');
+      if(sheetDirty(sh)&&ask){ask.classList.add('on');return;}
+      closeSheet(sh);
+    };
     wrap.querySelectorAll('[data-bclose]').forEach(el=>{
-      el.onclick=e=>{
+      el.onclick=e=>{e.preventDefault();requestClose(el.closest('.bsheet'));};
+    });
+    wrap.querySelectorAll('[data-bask]').forEach(btn=>{
+      btn.onclick=e=>{
         e.preventDefault();
-        const sh=el.closest('.bsheet');
-        if(sh){
-          /* قفل من غير حفظ = تجاهل التعديلات: نرجّع القيم الأصلية زي ما هي */
-          sh.querySelectorAll('input[data-bprice],input[data-bqty],input[data-bsell]').forEach(i=>{i.value=i.defaultValue;});
-          sh.classList.remove('on');
-        }
-        BSHEET=null;
+        const sh=btn.closest('.bsheet'),act=btn.dataset.bask,ix=btn.dataset.askidx;
+        if(!sh)return;
+        if(act==='back'){sh.querySelector('.bsh-ask').classList.remove('on');return;}
+        if(act==='drop'){closeSheet(sh);return;}
+        const sv=sh.querySelector('[data-bsave="'+ix+'"]');
+        sh.querySelector('.bsh-ask').classList.remove('on');
+        if(sv)sv.click();
       };
+    });
+    /* سحب اللوحة لتحت = محاولة قفل (بيسأل لو فيه تعديلات) */
+    wrap.querySelectorAll('[data-bgrab]').forEach(g=>{
+      const sh=g.closest('.bsheet'),pn=sh.querySelector('.bsh-panel');
+      let y0=null,dy=0;
+      const start=e=>{const t=e.touches?e.touches[0]:e;y0=t.clientY;dy=0;pn.style.transition='none';};
+      const move=e=>{
+        if(y0==null)return;
+        const t=e.touches?e.touches[0]:e;
+        dy=Math.max(0,t.clientY-y0);
+        pn.style.transform='translateY('+dy+'px)';
+      };
+      const end=()=>{
+        if(y0==null)return;
+        pn.style.transition='transform .18s ease';
+        pn.style.transform='';
+        if(dy>60)requestClose(sh);
+        y0=null;dy=0;
+      };
+      g.addEventListener('touchstart',start,{passive:true});
+      g.addEventListener('touchmove',move,{passive:true});
+      g.addEventListener('touchend',end);
+      g.addEventListener('mousedown',start);
+      g.addEventListener('mousemove',move);
+      g.addEventListener('mouseup',end);
+      g.addEventListener('mouseleave',end);
     });
     wrap.querySelectorAll('[data-bsave]').forEach(btn=>{
       btn.onclick=async()=>{
