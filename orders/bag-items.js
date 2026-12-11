@@ -22,6 +22,13 @@
   .bitem .bavail{font-size:11.5px;font-weight:800;color:var(--green);background:rgba(56,185,120,.1);border-radius:9px;padding:4px 6px;text-align:center}
   .bitem .bassign.undo{color:var(--red);border-color:rgba(214,51,108,.35)}
   .binote{font-size:12.5px;font-weight:700;color:var(--violet);background:rgba(112,72,232,.09);border:1px solid rgba(112,72,232,.25);border-radius:12px;padding:7px 10px;margin-bottom:8px;text-align:center}
+  .bitem .bimg.empty{border:0;width:100%;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;font:inherit;background:repeating-linear-gradient(45deg,#fbf6f9,#fbf6f9 9px,#f5ebf1 9px,#f5ebf1 18px);color:#9c8590}
+  .bitem .bimg.empty .bic{font-size:27px;line-height:1}
+  .bitem .bimg.empty b{font-size:12px;font-weight:800;color:#8a5a72}
+  .bitem .bimg.empty i{font-size:10.5px;font-style:normal}
+  .bitem .bph{position:absolute;top:6px;right:6px;display:flex;gap:6px}
+  .bitem .bph button{background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:50%;width:28px;height:28px;font-size:13px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+  .phcard .phno{width:100%;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;color:#9c8590;background:repeating-linear-gradient(45deg,#fbf6f9,#fbf6f9 9px,#f5ebf1 9px,#f5ebf1 18px);border-radius:10px}
   `;
   document.head.appendChild(st);
 
@@ -66,7 +73,10 @@
     return `<div class="bitems">${items.map((i,idx)=>`
       <div class="bitem">
         <div class="bimgwrap">
-          ${urls[i.photo]?`<a href="${urls[i.photo]}" target="_blank" rel="noopener noreferrer"><img class="bimg" src="${urls[i.photo]}" loading="lazy" alt="${esc(i.label||'')}"></a>`:`<div class="bimg"></div>`}
+          <input type="file" class="bup" data-bup="${idx}" accept="image/*" hidden>
+          ${urls[i.photo]?`<a href="${urls[i.photo]}" target="_blank" rel="noopener noreferrer"><img class="bimg" src="${urls[i.photo]}" loading="lazy" alt="${esc(i.label||'')}"></a>
+            <div class="bph noprint"><button type="button" data-bphoto="${idx}" title="تغيير الصورة">📷</button><button type="button" data-brmphoto="${idx}" title="شيل الصورة">✕</button></div>`
+          :`<button type="button" class="bimg empty noprint" data-bphoto="${idx}"><span class="bic">📷</span><b>مفيش صورة</b><i>اضغطي تضيفي صورة</i></button>`}
           ${(assigned[idx]||[]).length?`<div class="bband"><span>👤 راح لـ ${esc((assigned[idx]||[]).map(x=>(+x.qty||1)>1?x.name+' ×'+(+x.qty||1):x.name).join('، '))}</span><span>${fmtD((assigned[idx]||[])[0].date)}</span></div>`:''}
         </div>
         <div class="bc"><span class="bn">${esc(i.label||'منتج')}</span><span class="bp">شراء ${money(i.price||0)}${(+i.qty||1)>1?' × '+(+i.qty)+' = '+money((+i.price||0)*(+i.qty||1)):''}</span>
@@ -419,6 +429,40 @@
       };
     });
 
+    // صورة المنتج: إضافة أو تغيير أو شيل
+    const savePhoto=async(idx,file)=>{
+      if(!file)return;
+      toast('بترفع الصورة...');
+      try{
+        const blob=await compressPhoto(file);
+        const path='ss/bag-'+id+'-'+idx+'-'+Date.now()+'.jpg';
+        await uploadPhoto(path,blob,'image/jpeg');
+        const cur=itemsOf(b).slice();
+        cur[idx]=Object.assign({},cur[idx],{photo:path});
+        const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
+        if(error)throw error;
+        b.items=cur;dqBust();toast('الصورة اتحفظت ✅');bagDetail(+id);
+      }catch(e){console.warn(e);toast('مش عارف أرفع الصورة، جربي تاني');}
+    };
+    wrap.querySelectorAll('input[data-bup]').forEach(inp=>{
+      inp.onchange=()=>{const f=inp.files&&inp.files[0];if(f)savePhoto(+inp.dataset.bup,f);};
+    });
+    wrap.querySelectorAll('[data-bphoto]').forEach(btn=>{
+      btn.onclick=e=>{e.preventDefault();const inp=wrap.querySelector('input[data-bup="'+btn.dataset.bphoto+'"]');if(inp)inp.click();};
+    });
+    wrap.querySelectorAll('[data-brmphoto]').forEach(btn=>{
+      btn.onclick=async e=>{
+        e.preventDefault();
+        const idx=+btn.dataset.brmphoto;
+        if(!confirm('أشيل صورة «'+((itemsOf(b)[idx]||{}).label||'المنتج')+'»؟'))return;
+        const cur=itemsOf(b).slice();
+        cur[idx]=Object.assign({},cur[idx],{photo:null});
+        const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
+        if(error){toast('مش عارف أشيل الصورة');return;}
+        b.items=cur;dqBust();toast('الصورة اتشالت');bagDetail(+id);
+      };
+    });
+
     // بانل الإضافة
     const btnAdd=document.getElementById('biAdd');
     const panel=document.getElementById('biImport');
@@ -466,7 +510,7 @@
     const urls=await urlMapOf(items);
     grid.insertAdjacentHTML('beforeend',items.map(i=>`
       <div class="phcard">
-        ${urls[i.photo]?`<img src="${urls[i.photo]}" loading="lazy">`:'<img alt="">'}
+        ${urls[i.photo]?`<img src="${urls[i.photo]}" loading="lazy">`:'<div class="phno">📷 مفيش صورة</div>'}
         <div class="phcap"><b>${esc(i.label||'منتج')}</b><br><span>${money(i.price||0)}</span></div>
       </div>`).join(''));
     const foot=document.querySelector('.invfoot');
