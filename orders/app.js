@@ -69,6 +69,7 @@ function chLabel(t,r){r=r||{};try{
 }catch(e){}return CH_ENT[t]||t;}
 function chVal(k,v){
   if(v===null||v===undefined||v==='')return '—';
+  if(k==='note'){const nm=payMeta({note:String(v)}).note;return nm?nm.slice(0,60):'—';}
   if(Array.isArray(v))return v.length?v.map(x=>x&&x.desc?(x.desc+' '+(x.qty||1)+'×'+(x.price??'')):String(x)).join('، '):'—';
   if(typeof v==='object')return JSON.stringify(v);
   if(k==='kind')return ({paid:'دفعة',sale:'بضاعة',owed:'مستحق',payment:'دفعة',cost:'تكلفة'})[v]||String(v);
@@ -307,8 +308,8 @@ function payMeta(p){
 }
 function payNoteBuild(note,ref,photo){
   let s=String(note||'').trim();
-  if(ref)s+=(s?' ':'')+'[[ref:'+String(ref).trim()+']]';
-  if(photo)s+=(s?' ':'')+'[[ph:'+String(photo).trim()+']]';
+  if(ref){const r2=String(ref).replace(/[\[\]]/g,'').trim();if(r2)s+=(s?' ':'')+'[[ref:'+r2+']]';}
+  if(photo){const p2=String(photo).replace(/[\[\]]/g,'').trim();if(p2)s+=(s?' ':'')+'[[ph:'+p2+']]';}
   return s.trim();
 }
 async function fillPayPhotos(root){
