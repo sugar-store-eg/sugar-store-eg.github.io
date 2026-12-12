@@ -1,6 +1,6 @@
-const CACHE='ss-v150';
+const CACHE='ss-v151';
 const ASSETS=[
-  './','index.html','styles.css?v=150','app.js?v=150','bag-items.js?v=150','manifest.webmanifest','fa-tajawal.css','logo.jpg',
+  './','index.html','styles.css?v=151','app.js?v=151','bag-items.js?v=151','manifest.webmanifest','fa-tajawal.css','logo.jpg',
   'icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js',
   'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'

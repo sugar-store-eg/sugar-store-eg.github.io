@@ -1071,8 +1071,12 @@ async function detailScreen(id){
         ${o.notes?`<div class="muted mt">📝 ${esc(o.notes)}</div>`:''}
       </div>
       ${photos.length?`<div class="photos mt">${photos.map((u,ix)=>`<div class="phcell"><a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a><div class="phbtns noprint"><button type="button" data-phrep="${ix}" title="تغيير الصورة">🔄 غيّر</button><button type="button" class="del" data-phdel="${ix}" title="مسح الصورة">🗑 امسح</button></div></div>`).join('')}</div>`:''}
-      <input type="file" id="phfile" accept="image/*" style="display:none">
-      <div class="noprint" style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button class="chip" id="phadd">➕ ${photos.length?'صورة تانية':'إضافة صورة'}</button><span class="muted" style="font-size:11.5px">🔄 تغيير الصورة أو 🗑 مسحها — من غير ما تتمسح القطعة ولا يتغير أي رقم</span></div>
+      <div class="noprint order-photo-add">
+        <label for="order-photo-add">${photos.length?'➕ صورة تانية':'➕ إضافة صورة'}</label>
+        <input type="file" id="order-photo-add" accept="image/*" aria-label="إضافة صورة للأوردر">
+        <span class="muted">تغيير الصورة أو مسحها مش بيغير أي رقم.</span>
+      </div>
+      <input type="file" id="phfile" accept="image/*" hidden>
     </div>
     <div class="card noprint">
       <div class="mb"><b>👜 الباج</b></div>
@@ -1175,10 +1179,8 @@ async function detailScreen(id){
     const phFile=document.getElementById('phfile');
     let phIdx=null;
     document.querySelectorAll('[data-phrep]').forEach(b=>b.onclick=()=>{phIdx=+b.dataset.phrep;if(phFile){phFile.value='';phFile.click();}});
-    document.getElementById('phadd')?.addEventListener('click',()=>{phIdx=-1;if(phFile){phFile.value='';phFile.click();}});
-    if(phFile)phFile.addEventListener('change',async()=>{
-      const f=phFile.files&&phFile.files[0];
-      if(!f||phIdx===null)return;
+    const saveOrderPhoto=async(f,photoIndex)=>{
+      if(!f||photoIndex===null)return;
       const cur=Array.isArray(o.photos)?o.photos.slice():[];
       try{
         toast('بترفع الصورة...');
@@ -1186,17 +1188,24 @@ async function detailScreen(id){
         const ext=(blob===f)?((f.name.split('.').pop()||'jpg').toLowerCase()):'jpg';
         const path='ss/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
         await uploadPhoto(path,blob,blob.type||'image/jpeg');
-        const adding=phIdx<0;
-        if(adding)cur.push(path);else cur[phIdx]=path;
+        const adding=photoIndex<0;
+        if(adding)cur.push(path);else cur[photoIndex]=path;
         const {error}=await sb.from('ss_orders').update({photos:cur}).eq('id',id);
         if(error){toast('الصورة اترفعت بس مش اتحفظت: '+error.message);return;}
         chWrite({action:'update',entity:'ss_orders',entity_id:String(id),
-          label:(adding?'إضافة صورة للأوردر (بقى '+cur.length+' صورة)':'تغيير الصورة رقم '+(phIdx+1)+' في الأوردر'),
+          label:(adding?'إضافة صورة للأوردر (بقى '+cur.length+' صورة)':'تغيير الصورة رقم '+(photoIndex+1)+' في الأوردر'),
           before:{photos_count:adding?cur.length-1:cur.length},after:{photos_count:cur.length}});
         dqBust();photoCache={};phIdx=null;
         toast(adding?'الصورة اتضافت — الأوردر والأرقام زي ما هي ✅':'الصورة اتغيرت — الأوردر والأرقام زي ما هي ✅');
         redo();
       }catch(e){toast('مش عارف أرفع الصورة: '+((e&&e.message)||e));}
+    };
+    phFile?.addEventListener('change',()=>saveOrderPhoto(phFile.files?.[0],phIdx));
+    const photoAdd=document.getElementById('order-photo-add');
+    photoAdd?.addEventListener('change',async()=>{
+      const f=photoAdd.files?.[0];if(!f)return;
+      photoAdd.disabled=true;
+      try{await saveOrderPhoto(f,-1);}finally{photoAdd.disabled=false;photoAdd.value='';}
     });
     document.querySelectorAll('[data-phdel]').forEach(b=>b.onclick=async()=>{
       const ix=+b.dataset.phdel;

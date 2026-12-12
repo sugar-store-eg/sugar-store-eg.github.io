@@ -546,3 +546,9 @@ body.drnav .wrap{padding-bottom:26px}
 .order-item-summary{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;margin-top:3px}
 .order-item-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .order-item-actions .chip{min-height:38px}
+
+.order-photo-add{position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.order-photo-add label{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:20px;font-weight:700;font-size:13px;color:var(--ink2)}
+.order-photo-add input{position:absolute;inset-inline-start:0;top:0;width:120px;height:36px;opacity:0;cursor:pointer}
+.order-photo-add:focus-within label{outline:2px solid var(--pink);outline-offset:2px}
+.order-photo-add .muted{font-size:11.5px}
