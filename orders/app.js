@@ -1018,7 +1018,7 @@ function moveEditor(o,i,all){
     .sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
   const split=ED.moveMode==='split';
   return `<div class="edcard">
-    <div class="mb"><b>${split?'✂️ فصل «':'↔ نقل «'}${esc(i.description||'قطعة')}»${split?'» في أوردر لوحده':' لأوردر تاني'}</b></div>
+    <div class="mb"><b>${split?'✂️ فصل «':'↔ نقل «'}${esc(i.description||'قطعة')}${split?'» في أوردر لوحده':'» لأوردر تاني'}</b></div>
     <div class="muted" style="font-size:12px;margin-bottom:8px">هيتغير الأوردر بس — القطعة تفضل زي ما هي: الاسم، السعر، التكلفة، الباج، السيلر، وتاريخ التسجيل.</div>
     ${split?'':`<div class="field"><label>الأوردر الجديد</label>
       <select id="mv-ord">
