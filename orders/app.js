@@ -1012,9 +1012,27 @@ function itemEditor(i){
     </div>
   </div>`;
 }
+/* نقل قطعة بين الأوردرات أو فصلها في أوردر لوحدها — بيتغير الأوردر بس، القطعة تفضل زي ما هي */
+function moveEditor(o,i,all){
+  const others=(all||[]).filter(x=>+x.id!==+o.id&&x.status!=='ملغي'&&custKey(x)===custKey(o))
+    .sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
+  const split=ED.moveMode==='split';
+  return `<div class="edcard">
+    <div class="mb"><b>${split?'✂️ فصل «':'↔ نقل «'}${esc(i.description||'قطعة')}»${split?'» في أوردر لوحده':' لأوردر تاني'}</b></div>
+    <div class="muted" style="font-size:12px;margin-bottom:8px">هيتغير الأوردر بس — القطعة تفضل زي ما هي: الاسم، السعر، التكلفة، الباج، السيلر، وتاريخ التسجيل.</div>
+    ${split?'':`<div class="field"><label>الأوردر الجديد</label>
+      <select id="mv-ord">
+        <option value="">➕ أوردر جديد للعميلة</option>
+        ${others.map(x=>{const t=orderTotals(x),bb=x.bag_id?bagById(x.bag_id):null;return `<option value="${x.id}">#${x.id} · ${fmtD(x.created_at)} · ${esc(x.status)} · ${money(t.total)}${bb?' · 👜 '+esc(bb.name):''}</option>`;}).join('')}
+      </select></div>`}
+    <div class="muted" id="mv-prev" style="font-size:12px;line-height:1.9;margin:6px 0"></div>
+    <div class="muted" id="mv-warn" style="font-size:12px;color:var(--red);font-weight:800;margin-bottom:6px"></div>
+    <div class="row"><button class="btn green sm" id="mv-save">${split?'افصل في أوردر جديد':'انقل القطعة'}</button><button class="btn ghost sm" id="mv-x" style="flex:none;width:auto">إلغاء</button></div>
+  </div>`;
+}
 let EDID=null;
 async function detailScreen(id){
-  if(EDID!==+id){ED={item:null,ship:false,info:false,pay:null,paid:false};EDID=+id;PAYNEW={photo:''};ED.payPh=undefined;}
+  if(EDID!==+id){ED={item:null,move:null,moveMode:null,ship:false,info:false,pay:null,paid:false};EDID=+id;PAYNEW={photo:''};ED.payPh=undefined;}
   shell('تفاصيل الأوردر','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
   const [oList,paysAll]=await Promise.all([getOrdersAll(),getPayments(),loadBags(),loadSellers()]);
   const o=oList.find(x=>+x.id===+id);
@@ -1073,7 +1091,7 @@ async function detailScreen(id){
     </div>
     <div class="card">
       <div class="mb" style="display:flex;align-items:center;gap:8px"><b style="flex:1">القطع</b>${ED.item==='new'?'':`<button class="chip noprint" id="ie-add">➕ قطعة</button>`}</div>
-      ${(o.ss_order_items||[]).slice().sort((a,c)=>a.id-c.id).map(i=>ED.item===i.id?itemEditor(i):`
+      ${(o.ss_order_items||[]).slice().sort((a,c)=>a.id-c.id).map(i=>ED.item===i.id?itemEditor(i):ED.move===i.id?moveEditor(o,i,oList):`
         <div class="itm">
           <div class="d"><b>${esc(i.description||'قطعة')}</b>${(+i.price_egp||0)>0?`<span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span>`:`<span class="needp">⚠️ محتاج تسعير</span>`}
             ${BAGS.length?`<div class="ibagrow noprint"><span>👜</span><select data-ibag="${i.id}" aria-label="باج القطعة">${ibagOpts(o,i)}</select></div>`:''}
@@ -1081,6 +1099,8 @@ async function detailScreen(id){
           </div>
           <div class="pr">${(+i.price_egp||0)>0?money((+i.price_egp||0)*(+i.qty||1)):'—'}</div>
           <button class="chip noprint" data-iedit="${i.id}">✏️ تعديل</button>
+          <button class="chip noprint" data-imove="${i.id}" title="نقل لأوردر تاني">↔ نقل</button>
+          <button class="chip noprint" data-isplit="${i.id}" title="فصل في أوردر لوحده">✂️ فصل</button>
         </div>`).join('')||(ED.item==='new'?'':'<div class="muted">مفيش قطع مسجلة</div>')}
       ${ED.item==='new'?itemEditor(null):''}
       <div class="tbox mt">
@@ -1287,6 +1307,59 @@ async function detailScreen(id){
     }
     if(error){b.disabled=false;toast('مش عارف أحفظ: '+error.message);return;}
     dqBust();ED.item=null;toast('اتحفظ ✅');redo();
+  });
+  const mvPrice=()=>{const it=(o.ss_order_items||[]).find(x=>x.id===ED.move);return it?((+it.price_egp||0)*(+it.qty||1)):0;};
+  const mvPrev=()=>{
+    const pv=document.getElementById('mv-prev'),wn=document.getElementById('mv-warn'),sel=document.getElementById('mv-ord');
+    if(!pv)return;
+    const it=(o.ss_order_items||[]).find(x=>x.id===ED.move);if(!it)return;
+    const price=mvPrice(),t0=orderTotals(o);
+    let html='<div>أوردر #'+o.id+': الإجمالي '+money(t0.total)+' ← '+money(t0.total-price)+' · الباقي '+money(t0.rem)+' ← '+money(t0.rem-price)+'</div>';
+    if(+o.delivery_fee||0)html+='<div>الشحن ('+money(o.delivery_fee)+') هيفضل على أوردر #'+o.id+'.</div>';
+    if(wn)wn.textContent='';
+    const v=sel?(+sel.value||0):0;
+    if(v){
+      const d=(oList||[]).find(x=>+x.id===v);
+      if(d){const t1=orderTotals(d);html+='<div>أوردر #'+d.id+': الإجمالي '+money(t1.total)+' ← '+money(t1.total+price)+' · الباقي '+money(t1.rem)+' ← '+money(t1.rem+price)+'</div>';
+        if(['وصل','اتسلم'].indexOf(d.status)>=0&&wn)wn.textContent='⚠️ أوردر #'+d.id+' حالته «'+d.status+'» — إجماليه وباقيه هيتغيروا.';}
+    }else{
+      html+='<div>هيتعمل أوردر جديد للعميلة بالقطعة دي بس.</div>';
+    }
+    pv.innerHTML=html;
+  };
+  document.querySelectorAll('[data-imove]').forEach(b=>b.onclick=()=>{ED.move=+b.dataset.imove;ED.moveMode='move';ED.item=null;redo();});
+  document.querySelectorAll('[data-isplit]').forEach(b=>b.onclick=()=>{ED.move=+b.dataset.isplit;ED.moveMode='split';ED.item=null;redo();});
+  document.getElementById('mv-x')?.addEventListener('click',()=>{ED.move=null;ED.moveMode=null;redo();});
+  document.getElementById('mv-ord')?.addEventListener('change',mvPrev);
+  if(document.getElementById('mv-prev'))mvPrev();
+  document.getElementById('mv-save')?.addEventListener('click',async()=>{
+    const it=(o.ss_order_items||[]).find(x=>x.id===ED.move);
+    if(!it){toast('القطعة مش موجودة');return;}
+    const sel=document.getElementById('mv-ord');
+    let destId=sel?(+sel.value||0):0;
+    const price=mvPrice();
+    const btn=document.getElementById('mv-save');btn.disabled=true;
+    try{
+      if(destId){
+        const d=(oList||[]).find(x=>+x.id===destId);
+        if(!d||d.status==='ملغي'){toast('الأوردر ده مش متاح');btn.disabled=false;return;}
+        const t1=orderTotals(d);
+        if(!confirm('ننقل «'+(it.description||'القطعة')+'» ('+money(price)+') من أوردر #'+o.id+' لأوردر #'+d.id+'؟\nأوردر #'+d.id+': الإجمالي '+money(t1.total)+' ← '+money(t1.total+price)+' · الباقي '+money(t1.rem)+' ← '+money(t1.rem+price))){btn.disabled=false;return;}
+      }else{
+        if(!confirm('نفصل «'+(it.description||'القطعة')+'» ('+money(price)+') في أوردر جديد للعميلة؟\nأوردر #'+o.id+': الإجمالي '+money(orderTotals(o).total)+' ← '+money(orderTotals(o).total-price))){btn.disabled=false;return;}
+        const {data,error}=await sb.from('ss_orders').insert({customer_name:o.customer_name,customer_phone:o.customer_phone||null,address:o.address||null,delivery:o.delivery||'استلام',delivery_fee:0,paid_egp:0,notes:null,link:o.link||null,photos:[],status:'جديد',bag_id:null,entered_by:(me&&me.name)||null}).select().single();
+        if(error)throw error;
+        destId=+data.id;
+      }
+      const patch={order_id:destId};
+      if(it.bag_id==null&&o.bag_id!=null)patch.bag_id=+o.bag_id;
+      const {error:e2}=await sb.from('ss_order_items').update(patch).eq('id',it.id);
+      if(e2)throw e2;
+      chWrite({action:'move',entity:'ss_order_items',entity_id:String(it.id),label:'نقل قطعة «'+String(it.description||'').slice(0,30)+'» من أوردر #'+o.id+' لأوردر #'+destId,before:{order_id:o.id},after:{order_id:destId}});
+      dqBust();ED.move=null;ED.moveMode=null;
+      toast('اتنقلت لأوردر #'+destId+' ✅');
+      redo();
+    }catch(err){btn.disabled=false;toast('مش عارف أنقل القطعة، جربي تاني');}
   });
   document.querySelectorAll('[data-idel]').forEach(b=>b.onclick=async()=>{
     const iid=+b.dataset.idel;
