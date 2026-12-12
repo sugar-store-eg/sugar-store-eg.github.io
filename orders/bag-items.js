@@ -367,6 +367,10 @@
             <div class="field" style="margin-bottom:6px"><label>اسم العميل</label><input data-asgname="${idx}" placeholder="اسم العميل"></div>
             <div class="field" style="margin-bottom:6px"><label>الموبايل (اختياري)</label><input data-asgphone="${idx}" inputmode="tel" placeholder="01xxxxxxxxx"></div>
           </div>
+          <div class="field" style="margin-bottom:6px"><label>يتسجل على</label>
+            <select data-asgord="${idx}"><option value="">➕ أوردر جديد</option></select>
+            <div class="muted" data-asgordwarn="${idx}" style="font-size:11.5px;color:var(--red);font-weight:800;margin-top:4px"></div>
+          </div>
           <div class="row" style="gap:6px">
             <div class="field" style="flex:0 0 78px;margin:0"><label style="font-size:11.5px">العدد</label><input data-asgqty="${idx}" inputmode="numeric" value="1"></div>
             <div class="field" style="flex:1;margin:0"><label style="font-size:11.5px">سعر البيع للقطعة</label><input data-asgprice="${idx}" inputmode="decimal" value="${it.sell!=null?it.sell:''}" placeholder="اكتبي السعر"></div>
@@ -378,22 +382,43 @@
         const elQ=box.querySelector('[data-asgqty]'),elP=box.querySelector('[data-asgprice]'),
               elCust=box.querySelector('[data-asgcust]'),elNew=box.querySelector('[data-asgnewbox]'),
               elName=box.querySelector('[data-asgname]'),elPhone=box.querySelector('[data-asgphone]'),
-              elPrev=box.querySelector('[data-asgprev]');
+              elPrev=box.querySelector('[data-asgprev]'),
+              elOrd=box.querySelector('[data-asgord]'),elOrdWarn=box.querySelector('[data-asgordwarn]');
+        /* الأوردرات المقفولة: القطعة ما تروحش لها لوحدها، بس تقدر تختارها بنفسك */
+        const CLOSED=['وصل','اتسلم'];
+        const nameKey=()=>{const n=String(elName.value||'').trim();if(!n)return '';return custKey({customer_name:n,customer_phone:String(elPhone.value||'').trim()});};
+        const custOrders=()=>{
+          const k=elCust.value||nameKey();
+          if(!k)return [];
+          return (all||[]).filter(o=>custKey(o)===k&&o.status!=='ملغي').sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
+        };
+        const ordLabel=o=>{const t=orderTotals(o),bb=o.bag_id?bagById(o.bag_id):null;
+          return '#'+o.id+' · '+fmtD(o.created_at)+' · '+o.status+' · '+money(t.total)+(bb?' · 👜 '+bb.name:'');};
+        let ordTouched=false;
+        const fillOrds=()=>{
+          const list=custOrders();
+          const def=list.find(o=>CLOSED.indexOf(o.status)<0);
+          const cur=elOrd.value;
+          elOrd.innerHTML='<option value="">➕ أوردر جديد</option>'+list.map(o=>'<option value="'+o.id+'">'+esc(ordLabel(o))+'</option>').join('');
+          elOrd.value=ordTouched?cur:(def?String(def.id):'');
+        };
         const availNow=()=>{const a=assigned[idx]||[];const aq=a.reduce((s2,x)=>s2+(+x.qty||1),0);return Math.max(0,(+it.qty||1)-aq);};
         const getQ=()=>Math.max(1,parseInt(String(elQ.value||'1').replace(/[^\d]/g,''),10)||1);
         const getP=()=>{const v=parseFloat(String(elP.value||'').replace(/[^\d.]/g,''));return (isFinite(v)&&v>0)?v:0;};
         const prev=()=>{
           const qq=getQ(),pp=getP(),line=qq*pp;
           let who='',ordTxt='';
-          if(elCust.value){
-            const c=custs.find(x=>x.key===elCust.value);who=c?c.name:'';
-            const mine=(all||[]).filter(o=>custKey(o)===elCust.value&&o.status!=='ملغي');
-            const ord=mine[0];
-            if(ord){const t=orderTotals(ord);ordTxt='هيتضاف على أوردر #'+ord.id+': الإجمالي '+money(t.total)+' ← '+money(t.total+line)+' · الباقي عليه '+money(t.rem)+' ← '+money(t.rem+line);}
-            else ordTxt='هيتعمل أوردر جديد للعميل ده';
+          if(elCust.value){const c=custs.find(x=>x.key===elCust.value);who=c?c.name:'';}
+          else{who=String(elName.value||'').trim()||'عميل جديد';}
+          const pickId=+elOrd.value||0;
+          const ord=pickId?(all||[]).find(o=>+o.id===pickId):null;
+          if(ord){
+            const t=orderTotals(ord);
+            ordTxt='هيتضاف على أوردر #'+ord.id+' ('+ord.status+'): الإجمالي '+money(t.total)+' ← '+money(t.total+line)+' · الباقي عليه '+money(t.rem)+' ← '+money(t.rem+line);
+            elOrdWarn.textContent=CLOSED.indexOf(ord.status)>=0?('⚠️ الأوردر ده '+ord.status+' — الإجمالي هيزيد من '+money(t.total)+' لـ '+money(t.total+line)):'';
           }else{
-            who=String(elName.value||'').trim()||'عميل جديد';
             ordTxt='هيتعمل أوردر جديد للعميل ده';
+            elOrdWarn.textContent='';
           }
           const row=pcRows?pcRows.find(x=>x.key===itemKeyOf({description:it.label,size:''})):null;
           let dueTxt;
@@ -405,8 +430,10 @@
           elPrev.innerHTML='<div class="muted">المتاح من القطعة دي: <b>'+availNow()+'</b> من '+(+it.qty||1)+'</div><div><b>'+esc(who)+'</b> · '+esc(it.label)+' × '+qq+' = <b>'+money(line)+'</b></div><div>'+ordTxt+'</div><div>'+dueTxt+'</div>';
         };
         elNew.style.display=elCust.value?'none':'block';
-        elCust.onchange=()=>{elNew.style.display=elCust.value?'none':'block';prev();};
-        [elQ,elP,elName,elPhone].forEach(inp=>{inp.oninput=prev;inp.onchange=prev;});
+        elCust.onchange=()=>{elNew.style.display=elCust.value?'none':'block';ordTouched=false;fillOrds();prev();};
+        elOrd.onchange=()=>{ordTouched=true;prev();};
+        [elQ,elP].forEach(inp=>{inp.oninput=prev;inp.onchange=prev;});
+        [elName,elPhone].forEach(inp=>{inp.oninput=()=>{ordTouched=false;fillOrds();prev();};inp.onchange=()=>{ordTouched=false;fillOrds();prev();};});
         box.querySelector('[data-asgx]').onclick=()=>{ASG=-1;bagDetail(+id);};
         const saveBtn=box.querySelector('[data-asgsave]');
         saveBtn.onclick=async()=>{
@@ -422,8 +449,15 @@
           try{
             const orders2=await getOrdersAll();
             const k=custKey({customer_name:name,customer_phone:phone});
-            const mine=(orders2||[]).filter(o=>custKey(o)===k&&o.status!=='ملغي').sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
-            let ordId=mine[0]?+mine[0].id:null;
+            const pickId=+elOrd.value||0;
+            let ordId=null;
+            if(pickId){
+              const dest=(orders2||[]).find(o=>+o.id===pickId&&custKey(o)===k&&o.status!=='ملغي');
+              if(!dest){toast('الأوردر ده مش للعميلة دي');saveBtn.disabled=false;return;}
+              const td=orderTotals(dest),add=qq*pp;
+              if(CLOSED.indexOf(dest.status)>=0&&!confirm('الأوردر #'+dest.id+' حالته «'+dest.status+'» — الإجمالي هيزيد من '+money(td.total)+' لـ '+money(td.total+add)+' والباقي من '+money(td.rem)+' لـ '+money(td.rem+add)+'.\nنكمل؟')){saveBtn.disabled=false;return;}
+              ordId=+dest.id;
+            }
             if(!ordId){
               const {data,error}=await sb.from('ss_orders').insert({customer_name:name,customer_phone:phone||null,status:'جديد',delivery:'استلام',bag_id:+id,entered_by:(typeof me!=='undefined'&&me)?me.name:null}).select().single();
               if(error)throw error;
@@ -437,10 +471,11 @@
               const {error:e3}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
               if(!e3)b.items=cur;
             }
-            dqBust();ASG=-1;toast('اتسجل على '+name+' ✅');
+            dqBust();ASG=-1;toast('اتسجل على '+name+' ✅'+(ordId?' — أوردر #'+ordId:''));
             bagDetail(+id);
           }catch(err){saveBtn.disabled=false;toast('مش عارف أسجل، جربي تاني');}
         };
+        fillOrds();
         prev();
       }
     }
