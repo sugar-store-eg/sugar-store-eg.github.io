@@ -1092,15 +1092,21 @@ async function detailScreen(id){
     <div class="card">
       <div class="mb" style="display:flex;align-items:center;gap:8px"><b style="flex:1">القطع</b>${ED.item==='new'?'':`<button class="chip noprint" id="ie-add">➕ قطعة</button>`}</div>
       ${(o.ss_order_items||[]).slice().sort((a,c)=>a.id-c.id).map(i=>ED.item===i.id?itemEditor(i):ED.move===i.id?moveEditor(o,i,oList):`
-        <div class="itm">
-          <div class="d"><b>${esc(i.description||'قطعة')}</b>${(+i.price_egp||0)>0?`<span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span>`:`<span class="needp">⚠️ محتاج تسعير</span>`}
+        <div class="itm order-item">
+          <div class="d">
+            <b class="order-item-name" title="${esc(i.description||'قطعة')}">${esc(i.description||'قطعة')}</b>
+            <div class="order-item-summary">
+              <span class="muted">${i.size?esc(i.size)+' · ':''}العدد: ${esc(i.qty||1)}</span>
+              ${(+i.price_egp||0)>0?`<span class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</span>`:`<span class="needp">⚠️ محتاج تسعير</span>`}
+            </div>
             ${BAGS.length?`<div class="ibagrow noprint"><span>👜</span><select data-ibag="${i.id}" aria-label="باج القطعة">${ibagOpts(o,i)}</select></div>`:''}
             ${SELLERS.length?`<div class="ibagrow noprint"><span>💼</span><select data-isel="${i.id}" aria-label="سيلر القطعة">${isellerOpts(o,i)}</select></div>`:''}
           </div>
-          <div class="pr">${(+i.price_egp||0)>0?money((+i.price_egp||0)*(+i.qty||1)):'—'}</div>
-          <button class="chip noprint" data-iedit="${i.id}">✏️ تعديل</button>
-          <button class="chip noprint" data-imove="${i.id}" title="نقل لأوردر تاني">↔ نقل</button>
-          <button class="chip noprint" data-isplit="${i.id}" title="فصل في أوردر لوحده">✂️ فصل</button>
+          <div class="order-item-actions noprint">
+            <button class="chip" data-iedit="${i.id}">✏️ تعديل</button>
+            <button class="chip" data-imove="${i.id}" title="نقل لأوردر تاني">↔ نقل</button>
+            <button class="chip" data-isplit="${i.id}" title="فصل في أوردر لوحده">✂️ فصل</button>
+          </div>
         </div>`).join('')||(ED.item==='new'?'':'<div class="muted">مفيش قطع مسجلة</div>')}
       ${ED.item==='new'?itemEditor(null):''}
       <div class="tbox mt">
@@ -1324,6 +1330,7 @@ async function detailScreen(id){
         if(['وصل','اتسلم'].indexOf(d.status)>=0&&wn)wn.textContent='⚠️ أوردر #'+d.id+' حالته «'+d.status+'» — إجماليه وباقيه هيتغيروا.';}
     }else{
       html+='<div>هيتعمل أوردر جديد للعميلة بالقطعة دي بس.</div>';
+      if((o.photos||[]).some(Boolean))html+='<div>صور الأوردر الأصلي هتتنسخ للأوردر الجديد، والأصل هيفضل زي ما هو.</div>';
     }
     pv.innerHTML=html;
   };
@@ -1347,7 +1354,7 @@ async function detailScreen(id){
         if(!confirm('ننقل «'+(it.description||'القطعة')+'» ('+money(price)+') من أوردر #'+o.id+' لأوردر #'+d.id+'؟\nأوردر #'+d.id+': الإجمالي '+money(t1.total)+' ← '+money(t1.total+price)+' · الباقي '+money(t1.rem)+' ← '+money(t1.rem+price))){btn.disabled=false;return;}
       }else{
         if(!confirm('نفصل «'+(it.description||'القطعة')+'» ('+money(price)+') في أوردر جديد للعميلة؟\nأوردر #'+o.id+': الإجمالي '+money(orderTotals(o).total)+' ← '+money(orderTotals(o).total-price))){btn.disabled=false;return;}
-        const {data,error}=await sb.from('ss_orders').insert({customer_name:o.customer_name,customer_phone:o.customer_phone||null,address:o.address||null,delivery:o.delivery||'استلام',delivery_fee:0,paid_egp:0,notes:null,link:o.link||null,photos:[],status:'جديد',bag_id:null,entered_by:(me&&me.name)||null}).select().single();
+        const {data,error}=await sb.from('ss_orders').insert({customer_name:o.customer_name,customer_phone:o.customer_phone||null,address:o.address||null,delivery:o.delivery||'استلام',delivery_fee:0,paid_egp:0,notes:null,link:o.link||null,photos:[...new Set((o.photos||[]).filter(Boolean))],status:'جديد',bag_id:null,entered_by:(me&&me.name)||null}).select().single();
         if(error)throw error;
         destId=+data.id;
       }
