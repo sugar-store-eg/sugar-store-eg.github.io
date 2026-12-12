@@ -295,6 +295,30 @@ async function signedPhotos(paths){
   return out.filter(Boolean);
 }
 
+/* ===== الدفعة: رقم مرجعي + صورة إيصال (الاتنين اختياري) ===== */
+let PAYNEW={photo:''};
+function payMeta(p){
+  let note=String((p&&p.note)||''),ref='',photo='';
+  const mr=note.match(/\[\[ref:([^\]]{0,160})\]\]/);
+  if(mr){ref=mr[1].trim();note=note.replace(mr[0],' ');}
+  const mp=note.match(/\[\[ph:([^\]]{0,300})\]\]/);
+  if(mp){photo=mp[1].trim();note=note.replace(mp[0],' ');}
+  return {ref,photo,note:note.replace(/\s{2,}/g,' ').trim()};
+}
+function payNoteBuild(note,ref,photo){
+  let s=String(note||'').trim();
+  if(ref)s+=(s?' ':'')+'[[ref:'+String(ref).trim()+']]';
+  if(photo)s+=(s?' ':'')+'[[ph:'+String(photo).trim()+']]';
+  return s.trim();
+}
+async function fillPayPhotos(root){
+  const els=[...((root||document).querySelectorAll('img[data-payph]'))];
+  await Promise.all(els.map(async e=>{
+    const pth=e.getAttribute('data-payph');if(!pth)return;
+    try{const u=(await signedPhotos([pth]))[0];if(u)e.src=u;}catch(err){}
+  }));
+}
+
 function openPhotoBox(urls,i,ctx){
   urls=(urls||[]).filter(Boolean);if(!urls.length)return;
   let k=Math.max(0,Math.min(i||0,urls.length-1));
@@ -989,7 +1013,7 @@ function itemEditor(i){
 }
 let EDID=null;
 async function detailScreen(id){
-  if(EDID!==+id){ED={item:null,ship:false,info:false,pay:null,paid:false};EDID=+id;}
+  if(EDID!==+id){ED={item:null,ship:false,info:false,pay:null,paid:false};EDID=+id;PAYNEW={photo:''};ED.payPh=undefined;}
   shell('تفاصيل الأوردر','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
   const [oList,paysAll]=await Promise.all([getOrdersAll(),getPayments(),loadBags(),loadSellers()]);
   const o=oList.find(x=>+x.id===+id);
@@ -1085,14 +1109,23 @@ async function detailScreen(id){
         <div class="mb"><b>تعديل الدفعة</b></div>
         <div class="row"><div class="field" style="flex:1"><label>المبلغ</label><input id="pe-a" inputmode="decimal" value="${+p.amount||0}"></div>
         <div class="field" style="flex:1"><label>الطريقة</label><select id="pe-m">${methodOpts(p.method)}${PAYMETHODS.includes(p.method)?'':`<option selected>${esc(p.method||'')}</option>`}</select></div></div>
-        <div class="field"><label>ملاحظة</label><input id="pe-n" value="${esc((cancelInfo(p)||{}).note||p.note||'')}"></div>
+        <div class="field"><label>ملاحظة</label><input id="pe-n" value="${esc((cancelInfo(p)||{}).note||payMeta(p).note||'')}"></div>
+        <div class="field"><label>رقم مرجعي (اختياري)</label><input id="pe-r" value="${esc(payMeta(p).ref)}" placeholder="رقم عملية فودافون كاش أو التحويل"></div>
+        <div class="field"><label>صورة الإيصال (اختياري)</label><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><img id="pe-ph" data-payph="${esc(((ED.payPh===undefined?payMeta(p).photo:ED.payPh)||''))}" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1px solid var(--line);${(ED.payPh===undefined?payMeta(p).photo:ED.payPh)?'':'display:none'}"><button type="button" class="chip" data-paypick="edit">📷 ${(ED.payPh===undefined?payMeta(p).photo:ED.payPh)?'غيّر الصورة':'ضيف صورة'}</button><button type="button" class="chip" data-payphx="edit" style="${(ED.payPh===undefined?payMeta(p).photo:ED.payPh)?'':'display:none'}">🗑 امسح</button></div></div>
         <div class="row"><button class="btn green sm" data-psave="${p.id}">حفظ</button><button class="btn ghost sm" id="pe-x" style="flex:none;width:auto">رجوع</button><button class="btn line sm" data-pdel="${p.id}" style="flex:none;width:auto">⛔ إلغاء الدفعة</button></div>
-      </div>`:isCancelled(p)?`<div class="led cancelled"><span class="a">${money(p.amount)}</span><span style="flex:1">${cancelBadge(p)}${(cancelInfo(p)||{}).note?' <span class="muted" style="font-size:12px">· '+esc((cancelInfo(p)||{}).note)+'</span>':''}</span><span class="muted">${fmtD(p.created_at)}</span></div>`:`<div class="led"><span class="a in">+${money(p.amount)}</span><span style="flex:1">${esc(p.method||'')}${p.note?' · '+esc(p.note):''}</span><span class="muted">${fmtD(p.created_at)}</span><button class="chip noprint" data-pedit="${p.id}">✏️ تعديل</button></div>`).join('')||'<div class="muted mb">مفيش دفعات مسجلة</div>'}
+      </div>`:isCancelled(p)?`<div class="led cancelled"><span class="a">${money(p.amount)}</span><span style="flex:1">${cancelBadge(p)}${payMeta({note:(cancelInfo(p)||{}).note}).note?' <span class="muted" style="font-size:12px">· '+esc(payMeta({note:(cancelInfo(p)||{}).note}).note)+'</span>':''}</span><span class="muted">${fmtD(p.created_at)}</span></div>`:`<div class="led" style="align-items:flex-start"><span class="a in">+${money(p.amount)}</span><span style="flex:1">${esc(p.method||'')}${payMeta(p).note?' · '+esc(payMeta(p).note):''}${payMeta(p).ref?`<div class="muted" style="font-size:12px">🔖 مرجع: ${esc(payMeta(p).ref)}</div>`:''}${payMeta(p).photo?`<a href="#" data-payphlink="${esc(payMeta(p).photo)}"><img data-payph="${esc(payMeta(p).photo)}" alt="إيصال" style="width:50px;height:50px;object-fit:cover;border-radius:10px;border:1px solid var(--line);margin-top:6px;display:block"></a>`:''}</span><span class="muted">${fmtD(p.created_at)}</span><button class="chip noprint" data-pedit="${p.id}">✏️ تعديل</button></div>`).join('')||'<div class="muted mb">مفيش دفعات مسجلة</div>'}
       <div class="row">
         <div class="field" style="margin:0"><input id="payAmt" inputmode="decimal" placeholder="المبلغ"></div>
         <div class="field" style="margin:0"><input id="payNote" placeholder="ملاحظة (اختياري)"></div>
       </div>
+      <div class="field" style="margin:8px 0 0"><label style="font-size:11.5px">رقم مرجعي (اختياري)</label><input id="payRef" placeholder="رقم عملية فودافون كاش أو التحويل"></div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">
+        <img id="payThumb" data-payph="${esc(PAYNEW.photo||'')}" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1px solid var(--line);${PAYNEW.photo?'':'display:none'}">
+        <button type="button" class="chip" data-paypick="new">📷 ${PAYNEW.photo?'غيّر صورة الإيصال':'صورة الإيصال (اختياري)'}</button>
+        <button type="button" class="chip" data-payphx="new" style="${PAYNEW.photo?'':'display:none'}">🗑 امسح</button>
+      </div>
       <button class="btn green sm mt" id="addPay">💵 سجّلي دفعة</button>
+      <input type="file" id="payfile" accept="image/*" style="display:none">
     </div>
     <div class="row noprint">
       <a class="btn" href="#/order/${o.id}/invoice" style="text-decoration:none;color:#fff">🧾 الفاتورة</a>
@@ -1151,14 +1184,16 @@ async function detailScreen(id){
       redo();
     });
   })();
-  document.querySelectorAll('[data-pedit]').forEach(b=>b.onclick=()=>{ED.pay=+b.dataset.pedit;redo();});
-  document.getElementById('pe-x')?.addEventListener('click',()=>{ED.pay=null;redo();});
+  document.querySelectorAll('[data-pedit]').forEach(b=>b.onclick=()=>{ED.pay=+b.dataset.pedit;ED.payPh=undefined;redo();});
+  document.getElementById('pe-x')?.addEventListener('click',()=>{ED.pay=null;ED.payPh=undefined;redo();});
   document.querySelectorAll('[data-psave]').forEach(b=>b.onclick=async()=>{
     const old=pays.find(x=>x.id===+b.dataset.psave);if(!old)return;
     if(isCancelled(old)){toast('الدفعة ملغية — مش بتتعدل');ED.pay=null;redo();return;}
     const a=numIn(document.getElementById('pe-a').value);
     if(!(a>0)){toast('اكتبي المبلغ');return;}
-    const {error}=await sb.from('ss_payments').update({amount:a,method:document.getElementById('pe-m').value,note:document.getElementById('pe-n').value.trim()}).eq('id',old.id);
+    const pRef=(document.getElementById('pe-r')?.value||'').trim();
+    const pPh=(ED.payPh===undefined?payMeta(old).photo:ED.payPh);
+    const {error}=await sb.from('ss_payments').update({amount:a,method:document.getElementById('pe-m').value,note:payNoteBuild(document.getElementById('pe-n').value.trim(),pRef,pPh)}).eq('id',old.id);
     if(error){toast('مش عارف أحفظ: '+error.message);return;}
     const {error:e2}=await sb.from('ss_orders').update({paid_egp:Math.max(0,(+o.paid_egp||0)+(a-(+old.amount||0)))}).eq('id',id);
     dqBust();ED.pay=null;
@@ -1317,12 +1352,46 @@ async function detailScreen(id){
   document.getElementById('addPay').onclick=async()=>{
     const a=+document.getElementById('payAmt').value||0;
     if(a<=0){toast('اكتبي المبلغ الأول');return;}
-    await sb.from('ss_payments').insert({order_id:+id,amount:a,method:'دفعة',note:document.getElementById('payNote').value.trim()});
+    const pRef=(document.getElementById('payRef')?.value||'').trim();
+    await sb.from('ss_payments').insert({order_id:+id,amount:a,method:'دفعة',note:payNoteBuild(document.getElementById('payNote').value.trim(),pRef,PAYNEW.photo)});
     dqBust();
     await sb.from('ss_orders').update({paid_egp:t.paid+a}).eq('id',id);
     dqBust();
+    PAYNEW={photo:''};
     toast('الدفعة اتسجلت ✅');detailScreen(id);
   };
+  (()=>{
+    const pf=document.getElementById('payfile');
+    let mode=null;
+    document.querySelectorAll('[data-paypick]').forEach(b=>b.onclick=()=>{mode=b.dataset.paypick;if(pf){pf.value='';pf.click();}});
+    document.querySelectorAll('[data-payphx]').forEach(b=>b.onclick=()=>{
+      if(b.dataset.payphx==='new'){PAYNEW.photo='';}else{ED.payPh='';}
+      const im=(b.dataset.payphx==='new')?document.getElementById('payThumb'):document.getElementById('pe-ph');
+      if(im){im.removeAttribute('src');im.style.display='none';}
+      b.style.display='none';
+    });
+    if(pf)pf.addEventListener('change',async()=>{
+      const f=pf.files&&pf.files[0];if(!f||!mode)return;
+      try{
+        toast('بترفع صورة الإيصال...');
+        const blob=await withTimeout(compressPhoto(f),30000,'compress');
+        const ext=(blob===f)?((f.name.split('.').pop()||'jpg').toLowerCase()):'jpg';
+        const path='ss/pay-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
+        await uploadPhoto(path,blob,blob.type||'image/jpeg');
+        if(mode==='new'){PAYNEW.photo=path;}else{ED.payPh=path;}
+        const im=(mode==='new')?document.getElementById('payThumb'):document.getElementById('pe-ph');
+        if(im){im.src=URL.createObjectURL(blob);im.style.display='';}
+        const dl=document.querySelector('[data-payphx="'+(mode==='new'?'new':'edit')+'"]');if(dl)dl.style.display='';
+        toast('صورة الإيصال اترفعت ✅');
+      }catch(e){toast('مش عارف أرفع الصورة: '+((e&&e.message)||e));}
+    });
+    document.querySelectorAll('[data-payphlink]').forEach(a=>a.onclick=async e=>{
+      e.preventDefault();
+      const u=(await signedPhotos([a.dataset.payphlink]))[0];
+      if(u)window.open(u,'_blank','noopener');else toast('مش عارف أفتح الصورة');
+    });
+  })();
+  fillPayPhotos();
 }
 
 /* ===== invoice ===== */
