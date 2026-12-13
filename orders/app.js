@@ -208,6 +208,9 @@ const itemSellerOf=(o,i)=>{const v=(i&&i.seller_id!=null)?+i.seller_id:null;if(v
 /* ===== v152: حالة وصول المنتج من الباج ===== */
 const pieceBagItem=(o,i)=>{try{const bid=itemBagOf(o,i);return (bid&&typeof window.bagItemMatch==='function')?window.bagItemMatch(bid,i.description):null;}catch(e){return null;}};
 const pieceStateOf=(o,i)=>{try{const bid=itemBagOf(o,i);return (bid&&typeof window.bagItemState==='function')?window.bagItemState(bid,i.description):null;}catch(e){return null;}};
+/* v158: عدّاد المنتجات — الكل / وصل / باقي (بيتحسب من علامة «وصل» في الباج) */
+const orderSplit=(o)=>{let q=0,arr=0;((o&&o.ss_order_items)||[]).forEach(i=>{const n=+i.qty||1;const st=pieceStateOf(o,i);q+=n;if(st!=='in')arr+=n;});return {q:q,arr:arr,rem:q-arr};};
+const splitStrip=(sp,label)=>`<div class="ostrip"><span>${label||'المنتجات'} <b>${sp.q}</b></span><span class="g">وصل <b>${sp.arr}</b></span><span class="r">باقي <b>${sp.rem}</b></span></div>`;
 const pieceNotArrived=(o,i)=>{try{const bid=itemBagOf(o,i);const st=(bid&&typeof window.bagItemState==='function')?window.bagItemState(bid,i.description):null;return st==='in';}catch(e){return false;}};
 const etaShort=v=>{try{const s=String(v||'').slice(0,10);if(!s)return '';const d=new Date(s+'T00:00:00');if(isNaN(d.getTime()))return '';const today=cairoDay(new Date());const diff=Math.round((new Date(cairoDay(d)+'T00:00:00')-new Date(today+'T00:00:00'))/86400000);if(diff===0)return 'النهاردة';if(diff===1)return 'بكرة';if(diff===-1)return 'امبارح';if(diff<0)return 'فات معاده';return d.toLocaleDateString('ar-EG',{day:'numeric',month:'long'});}catch(e){return '';}};
 const inBag=(o,bid)=>{const its=o.ss_order_items||[];if(!its.length)return +o.bag_id===+bid;return its.some(i=>itemBagOf(o,i)===+bid);};
@@ -1101,6 +1104,7 @@ async function detailScreen(id){
     </div>
     <div class="card">
       <div class="mb" style="display:flex;align-items:center;gap:8px"><b style="flex:1">القطع</b>${ED.item==='new'?'':`<button class="chip noprint" id="ie-add">➕ قطعة</button>`}</div>
+      ${splitStrip(orderSplit(o))}
       ${(o.ss_order_items||[]).slice().sort((a,c)=>a.id-c.id).map(i=>{const bi=pieceBagItem(o,i);const notArr=!!(bi&&bi.item.st!=='ok');const deliv=!!i.delivered;const etaTxt=(notArr&&bi&&bi.item.stEta)?etaShort(bi.item.stEta):'';return ED.item===i.id?itemEditor(i):ED.move===i.id?moveEditor(o,i,oList):`
         <div class="itm order-item">
           <div class="d">
@@ -3161,6 +3165,7 @@ async function customerScreen(key){
       <div class="stat"><b style="color:var(--green)">${money(tot.paid)}</b><span>اتحصل</span></div>
       <div class="stat"><b style="color:${tot.rem>0?'var(--red)':'var(--green)'}">${money(tot.rem)}</b><span>الباقي عليها</span></div>
     </div>
+    ${splitStrip(mine.reduce((a,o)=>{const sp=orderSplit(o);a.q+=sp.q;a.arr+=sp.arr;a.rem+=sp.rem;return a;},{q:0,arr:0,rem:0}),'منتجاتها')}
     <div class="card">
       <div class="mb"><b>📦 أوردراتها (${mine.length})</b></div>
       ${mine.map(o=>{const t=orderTotals(o);const its=(o.ss_order_items||[]).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join('، ');return `
