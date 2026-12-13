@@ -81,6 +81,22 @@
   .bitem .bph{position:absolute;top:6px;right:6px;display:flex;gap:6px}
   .bitem .bph button{background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:12px;height:25px;font-family:inherit;font-weight:800;font-size:11px;display:flex;align-items:center;justify-content:center;padding:0 8px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.12);white-space:nowrap}
   .phcard .phno{width:100%;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;color:#9c8590;background:repeating-linear-gradient(45deg,#fbf6f9,#fbf6f9 9px,#f5ebf1 9px,#f5ebf1 18px);border-radius:10px}
+  /* ===== v152: حالة وصول المنتج ===== */
+  .bi-chip.stbtn{border:0;font-family:inherit;cursor:pointer;padding:2px 9px;line-height:1.5}
+  .bi-chip.st-ok{background:var(--calm-green-t);color:var(--calm-green)}
+  .bi-chip.st-in{background:var(--calm-amber-t);color:var(--calm-amber)}
+  .bitem.v2 .bi-meta{display:flex;gap:5px;align-items:center;font-size:10.5px;color:var(--calm-ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+  .bitem.v2 .bi-meta b{font-weight:800;color:var(--calm-ink2)}
+  .bstat{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .bstat span{font-size:11px;font-weight:800;border-radius:99px;padding:3px 9px;line-height:1.5}
+  .bstat .ok{background:var(--calm-green-t);color:var(--calm-green)}
+  .bstat .pend{background:var(--calm-amber-t);color:var(--calm-amber)}
+  .bstat .due{background:var(--red-soft);color:var(--red)}
+  .bseg{display:flex;gap:5px;flex:1;min-width:0}
+  .bseg button{flex:1;border:1px solid var(--line);background:var(--soft);color:var(--ink2);font-family:inherit;font-size:11.5px;font-weight:800;border-radius:10px;padding:7px 4px;line-height:1.3}
+  .bseg button.on{background:var(--pink);border-color:var(--pink);color:#fff}
+  .bsh-row .bnote,.bsh-row .beta{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;background:var(--soft);color:var(--ink);margin:0;font-family:inherit}
+
   `;
   document.head.appendChild(st);
 
@@ -95,6 +111,30 @@
   let TASG=-1; /* المنتج المفتوح لتسجيله على تاجر جملة */
   const NEWQ_FROM='2026-12-08';
   function itemsOf(b){return (b&&Array.isArray(b.items))?b.items:[];}
+  /* v152: حالة المنتج — لو متسجلتش، باجات «وصل» بتتحسب واصلة */
+  function stOf(bag,item){
+    const v=(item&&item.st)?item.st:'';
+    if(v==='ok')return 'ok';
+    if(v==='in')return 'in';
+    return (bag&&bag.status==='وصل')?'ok':'in';
+  }
+  /* v152: صياغة تاريخ الوصول المتوقع */
+  function etaText(v){
+    const s=String(v||'').slice(0,10);
+    if(!s)return '';
+    try{
+      const d=new Date(s+'T00:00:00');
+      if(isNaN(d.getTime()))return s;
+      const day=(typeof cairoDay==='function')?cairoDay(d):d.toISOString().slice(0,10);
+      const today=(typeof cairoDay==='function')?cairoDay(new Date()):new Date().toISOString().slice(0,10);
+      const diff=Math.round((new Date(day+'T00:00:00')-new Date(today+'T00:00:00'))/86400000);
+      if(diff===0)return 'النهاردة';
+      if(diff===1)return 'بكرة';
+      if(diff===-1)return 'امبارح';
+      if(diff<0)return 'فات معاده ('+d.toLocaleDateString('ar-EG',{day:'numeric',month:'short'})+')';
+      return d.toLocaleDateString('ar-EG',{day:'numeric',month:'long'});
+    }catch(e){return s;}
+  }
   function sumPrice(items){return items.reduce((a,i)=>a+((+i.price||0)*(+i.qty||1)),0);}
 
   function parseList(txt){
@@ -121,13 +161,16 @@
     return map;
   }
 
-  function cardHtml(items,urls,ordQ,isNewBag,edq,asg,tasg,assigned,assignedT){
+  function cardHtml(items,urls,ordQ,isNewBag,edq,asg,tasg,assigned,assignedT,defSt){
     ordQ=ordQ||[];assigned=assigned||[];assignedT=assignedT||[];
     const DOTS='<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg>';
     const nmOf=arr=>arr.map(x=>(+x.qty||1)>1?x.name+' \u00d7'+(+x.qty||1):x.name).join('\u060c ');
     return `<div class="bitems v2">${items.map((i,idx)=>{
       const q=+i.qty||1,a=assigned[idx]||[],at=assignedT[idx]||[];
       const aq=a.reduce((s,x)=>s+(+x.qty||1),0)+at.reduce((s,x)=>s+(+x.qty||1),0),av=q-aq;
+      const stv=i.st?((i.st==='ok')?'ok':'in'):((defSt==='ok')?'ok':'in');
+      const stPill=`<button type="button" class="bi-chip stbtn ${stv==='ok'?'st-ok':'st-in'}" data-bst="${idx}" title="دوس لتغيير الحالة">${stv==='ok'?'✅ وصل':'⏳ لسه ما وصلش'}</button>`;
+      const stMeta=(i.stNote||i.stEta)?`<span class="bi-meta">${i.stNote?`📝 ${esc(i.stNote)}`:''}${i.stEta?`${i.stNote?' · ':''}⏰ <b>${esc(etaText(i.stEta))}</b>`:''}</span>`:'';
       let chips='';
       if(a.length)chips+=`<span class="bi-chip cust">\ud83d\udc64 ${esc(nmOf(a))}</span>`;
       if(at.length)chips+=`<span class="bi-chip trad">\ud83c\udfea ${esc(nmOf(at))}</span>`;
@@ -139,7 +182,9 @@
         <div class="bi-in">
           <span class="bn">${esc(i.label||'\u0645\u0646\u062a\u062c')}</span>
           <span class="bi-pr">${price}</span>
-          <span class="bi-st">${chips}</span>
+          <span class="bi-st">${stPill}</span>
+          ${stMeta}
+          ${chips?`<span class="bi-st">${chips}</span>`:''}
         </div>
         <button type="button" class="bi-dots noprint" data-bopen="${idx}" title="\u062e\u064a\u0627\u0631\u0627\u062a \u0627\u0644\u0645\u0646\u062a\u062c">${DOTS}</button>
         <div class="bsheet${BSHEET===idx?' on':''}" data-bsheet="${idx}">
@@ -153,6 +198,9 @@
               if(edq===idx)return `<div class="bsh-row"><label>\u0627\u0644\u0639\u062f\u062f</label><input class="bqty" data-bqty="${idx}" data-ord="${oq}" inputmode="numeric" value="${q}"></div><div class="bwarn" data-bwarn="${idx}" style="display:none"></div>`;
               return `<div class="bsh-row"><label>\u0627\u0644\u0639\u062f\u062f</label><div class="boq">\u0627\u0644\u0639\u062f\u062f \u0645\u0646 \u0627\u0644\u0623\u0648\u0631\u062f\u0631: ${oq}<button class="beditq" data-beditq="${idx}">\u270f\ufe0f \u062a\u0639\u062f\u064a\u0644 \u0627\u0644\u0639\u062f\u062f</button></div></div>`;})()}
             <div class="bsh-row"><label>\u0633\u0639\u0631 \u0627\u0644\u0628\u064a\u0639</label><input class="bsell${i.sell!=null?' on':''}" data-bsell="${idx}" inputmode="decimal" placeholder="\u0633\u0639\u0631 \u0627\u0644\u0628\u064a\u0639" value="${i.sell!=null?i.sell:''}"></div>
+            <div class="bsh-row"><label>الوصول</label><div class="bseg" data-bseg="${idx}"><button type="button" data-bsegv="in" class="${stv==='in'?'on':''}">⏳ لسه ما وصلش</button><button type="button" data-bsegv="ok" class="${stv==='ok'?'on':''}">✅ وصل</button></div></div>
+            <div class="bsh-row"><label>ملاحظات</label><input class="bnote" data-bnote="${idx}" value="${esc(i.stNote||'')}" placeholder="مثال: كلمت المكتب، هيجي بكرة"></div>
+            <div class="bsh-row"><label>متوقع يوصل</label><input class="beta" type="date" data-beta="${idx}" value="${esc(i.stEta||'')}"></div>
             ${at.length?`<div class="bavail" style="background:rgba(112,72,232,.12);color:var(--violet)">\ud83c\udfea \u0631\u0627\u062d \u0644\u0640 ${esc(nmOf(at))}</div>`:''}
             ${a.length?`<div class="bavail" style="background:rgba(43,138,62,.12);color:var(--green)">\ud83d\udc64 \u0631\u0627\u062d \u0644\u0640 ${esc(nmOf(a))}</div>`:''}
             ${av<=0?`<div class="bavail done">\u2705 \u062e\u0644\u0635 \u2014 ${q>1?q+' \u0642\u0637\u0639 ':''}\u0631\u0627\u062d \u0643\u0644\u0647 (\u0639\u0645\u064a\u0644 / \u062a\u0627\u062c\u0631)</div>`:`<div class="bavail">\u0645\u062a\u0627\u062d ${av}${q>1?' \u0645\u0646 '+q:''}</div>`}
@@ -277,6 +325,11 @@
     const pieces=items.reduce((a,i)=>a+(+i.qty||1),0);
     const sold=items.filter(i=>i.sell!=null&&+i.sell>0).length;
     const missing=items.length-sold;
+    const defSt=(b.status==='وصل')?'ok':'in';
+    const arrivedN=items.filter(x=>stOf(b,x)==='ok').length;
+    const pendingN=items.length-arrivedN;
+    const todayD=cairoDay(new Date());
+    const etaDue=items.filter(x=>stOf(b,x)!=='ok'&&x.stEta&&String(x.stEta)<=todayD);
 
     let led=[];
     try{led=(await getSupLedger()).filter(r=>+r.bag_id===+id&&r.kind==='paid');}catch(e){}
@@ -292,7 +345,8 @@
       ${banner}
       <div class="mb"><b>🧾 منتجات الباج (${items.length})</b>${pieces>items.length?`<span class="muted" style="font-size:12px"> · ${pieces} قطعة</span>`:''}</div>
       <div class="muted" style="font-size:12.5px">إجمالي أسعار الشراء: <b>${money(totalItems)}</b> · البيع: <b>${sold}</b> محدد${missing?` · <b style="color:var(--red)">${missing} محتاج تسعير</b>`:''}</div>
-      ${items.length?cardHtml(items,urls,ordQ,isNewBag,EDQ,ASG,TASG,assigned,assignedT):'<div class="empty" style="padding:18px 10px"><span class="ic">🧾</span>مفيش منتجات مسجلة في الباج ده لسه</div>'}
+      ${items.length?`<div class="bstat"><span class="ok">✅ وصل ${arrivedN}</span><span class="pend">⏳ لسه ما وصلش ${pendingN}</span>${etaDue.length?`<span class="due">⏰ ${etaDue.length} متوقع النهاردة أو فات معاده</span>`:''}</div>`:''}
+      ${items.length?cardHtml(items,urls,ordQ,isNewBag,EDQ,ASG,TASG,assigned,assignedT,defSt):'<div class="empty" style="padding:18px 10px"><span class="ic">🧾</span>مفيش منتجات مسجلة في الباج ده لسه</div>'}
       <div class="row noprint" style="margin-top:10px">
         <button class="btn line sm" id="biAdd" style="flex:1">➕ ضيفي منتجات للباج</button>
       </div>
@@ -600,11 +654,37 @@
       };
     });
 
+    /* v152: اختيار حالة الوصول جوه الشيت */
+    wrap.querySelectorAll('.bseg').forEach(g=>{
+      g.dataset.orig=(g.querySelector('button.on')||{dataset:{}}).dataset.bsegv||'in';
+      g.querySelectorAll('[data-bsegv]').forEach(bt=>{
+        bt.onclick=e=>{
+          e.preventDefault();
+          g.querySelectorAll('[data-bsegv]').forEach(x=>x.classList.remove('on'));
+          bt.classList.add('on');
+        };
+      });
+    });
+    wrap.querySelectorAll('[data-bst]').forEach(btn=>{
+      btn.onclick=async e=>{
+        e.preventDefault();e.stopPropagation();
+        const idx=+btn.dataset.bst;
+        const cur=itemsOf(b).slice();
+        if(!cur[idx])return;
+        const now=(stOf(b,cur[idx])==='ok')?'in':'ok';
+        cur[idx]=Object.assign({},cur[idx],{st:now});
+        const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
+        if(error){toast('مش عارف أحفظ الحالة');return;}
+        b.items=cur;dqBust();
+        toast(now==='ok'?'اتعلم «وصل» ✅':'اتعلم «لسه ما وصلش» ⏳');
+        bagDetail(+id);
+      };
+    });
     // فتح وقفل شيت المنتج
     wrap.querySelectorAll('[data-bopen]').forEach(btn=>{
       btn.onclick=e=>{e.preventDefault();e.stopPropagation();BSHEET=+btn.dataset.bopen;const sh=wrap.querySelector('[data-bsheet="'+BSHEET+'"]');if(sh)sh.classList.add('on');};
     });
-    const sheetDirty=sh=>[...sh.querySelectorAll('input[data-bprice],input[data-bqty],input[data-bsell]')].some(i=>String(i.value)!==String(i.defaultValue));
+    const sheetDirty=sh=>[...sh.querySelectorAll('input[data-bprice],input[data-bqty],input[data-bsell],input[data-bnote],input[data-beta]')].some(i=>String(i.value)!==String(i.defaultValue))||[...sh.querySelectorAll('.bseg')].some(g=>{const on=g.querySelector('button.on');return !!on&&on.dataset.bsegv!==g.dataset.orig;});
     const closeSheet=sh=>{
       if(!sh)return;
       sh.querySelectorAll('input[data-bprice],input[data-bqty],input[data-bsell]').forEach(i=>{i.value=i.defaultValue;});
@@ -665,7 +745,7 @@
         const sh=wrap.querySelector('[data-bsheet="'+idx+'"]');
         const cur=itemsOf(b).slice();
         if(!sh||!cur[idx])return;
-        const pIn=sh.querySelector('input[data-bprice]'),qIn=sh.querySelector('input[data-bqty]'),sIn=sh.querySelector('input[data-bsell]');
+        const pIn=sh.querySelector('input[data-bprice]'),qIn=sh.querySelector('input[data-bqty]'),sIn=sh.querySelector('input[data-bsell]'),nIn=sh.querySelector('input[data-bnote]'),eIn=sh.querySelector('input[data-beta]');
         const rawP=String(pIn?pIn.value:'').replace(/[^\d.]/g,'');
         const p=rawP===''?0:parseFloat(rawP);
         if(!isFinite(p)||p<0){toast('اكتبي سعر الشراء صح');return;}
@@ -675,11 +755,15 @@
         const sl=rawS===''?null:Number(rawS);
         if(sl!==null&&!(sl>0)){toast('سعر البيع مش مظبوط');return;}
         const ord=+(qIn&&qIn.dataset.ord)||0;
-        const same=(p===(cur[idx].price!=null?+cur[idx].price:0))&&(q===(+cur[idx].qty||1))&&(sl===(cur[idx].sell!=null?+cur[idx].sell:null));
+        const segOn=sh.querySelector('.bseg button.on');
+        const stNew=segOn?segOn.dataset.bsegv:stOf(b,cur[idx]);
+        const ntNew=nIn?String(nIn.value||'').trim():'';
+        const etNew=eIn?String(eIn.value||'').trim():'';
+        const same=(p===(cur[idx].price!=null?+cur[idx].price:0))&&(q===(+cur[idx].qty||1))&&(sl===(cur[idx].sell!=null?+cur[idx].sell:null))&&(stNew===stOf(b,cur[idx]))&&(ntNew===String(cur[idx].stNote||''))&&(etNew===String(cur[idx].stEta||''));
         if(same){toast('مفيش حاجة اتغيرت');BSHEET=null;bagDetail(+id);return;}
         if(ord&&q!==ord&&!confirm('العدد في أوردر العميلة '+ord+' والرقم اللي كتبتيه '+q+'.\nأحفظ برضه؟'))return;
         btn.disabled=true;btn.textContent='بيتحفظ...';
-        cur[idx].price=p;cur[idx].qty=q;cur[idx].sell=sl;
+        cur[idx]=Object.assign({},cur[idx],{price:p,qty:q,sell:sl,st:stNew,stNote:ntNew||null,stEta:etNew||null});
         const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
         if(error){btn.disabled=false;btn.innerHTML='\ud83d\udcbe \u062d\u0641\u0638';toast('مش عارف أحفظ، جربي تاني');return;}
         b.items=cur;dqBust();BSHEET=null;toast('اتحفظ \u2705');bagDetail(+id);
@@ -854,6 +938,54 @@
       return r;
     };
   }
+  /* ===== v152: مطابقة قطعة العميل بمنتج الباج (تستخدمها شاشة الأوردر) ===== */
+  function nrmQ(s){return String(s==null?'':s)
+    .replace(/[\u0640]/g,'')
+    .replace(/[\u064B-\u0652\u0670]/g,'')
+    .replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي')
+    .replace(/[^\w\u0621-\u064A0-9\s]/g,' ')
+    .replace(/\s+/g,' ').trim().toLowerCase();}
+  window.bagItemMatch=function(bagId,desc){
+    try{
+      const bid=+bagId||0;
+      if(!bid)return null;
+      const bag=(typeof BAGS!=='undefined'&&BAGS)?BAGS.find(x=>+x.id===bid):null;
+      if(!bag||!Array.isArray(bag.items)||!bag.items.length)return null;
+      const items=bag.items;
+      let ix=-1;
+      try{
+        const key=itemKeyOf({description:desc,size:''});
+        if(key)ix=items.findIndex(x=>itemKeyOf({description:x.label,size:''})===key);
+      }catch(e){ix=-1;}
+      if(ix<0){
+        const L=nrmQ(desc),lt=L.split(' ').filter(Boolean);
+        let best=-1,bestLen=-1;
+        items.forEach((x,i2)=>{
+          const ll=nrmQ(x.label);if(!ll)return;
+          if(ll===L){best=i2;bestLen=999;return;}
+          if(bestLen===999)return;
+          const lt2=ll.split(' ').filter(Boolean);
+          if(!lt.length)return;
+          const all=lt.every(t=>lt2.some(y=>t===y||(t.length>=3&&y.length>=3&&(t.indexOf(y)===0||y.indexOf(t)===0))));
+          if(all&&lt.length>bestLen){bestLen=lt.length;best=i2;}
+        });
+        ix=best;
+      }
+      if(ix<0||!items[ix])return null;
+      return {idx:ix,item:items[ix],bag:bag};
+    }catch(e){return null;}
+  };
+  window.bagItemState=function(bagId,desc){
+    const hit=window.bagItemMatch(bagId,desc);
+    if(!hit)return null;
+    return stOf(hit.bag,hit.item);
+  };
+  window.bagArrival=function(bagId,desc){
+    const hit=window.bagItemMatch(bagId,desc);
+    if(!hit)return null;
+    return (hit.item.st==='ok')?'ok':'in';
+  };
+
   wrapFn('bagDetail',injectBagDetail);
   wrapFn('photoSheetScreen',injectSheet);
   wrapFn('bagsScreen',patchTiles);
