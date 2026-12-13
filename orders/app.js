@@ -209,7 +209,7 @@ const itemSellerOf=(o,i)=>{const v=(i&&i.seller_id!=null)?+i.seller_id:null;if(v
 const pieceBagItem=(o,i)=>{try{const bid=itemBagOf(o,i);return (bid&&typeof window.bagItemMatch==='function')?window.bagItemMatch(bid,i.description):null;}catch(e){return null;}};
 const pieceStateOf=(o,i)=>{try{const bid=itemBagOf(o,i);return (bid&&typeof window.bagItemState==='function')?window.bagItemState(bid,i.description):null;}catch(e){return null;}};
 /* v158: عدّاد المنتجات — الكل / وصل / باقي (بيتحسب من علامة «وصل» في الباج) */
-const orderSplit=(o)=>{let q=0,arr=0;((o&&o.ss_order_items)||[]).forEach(i=>{const n=+i.qty||1;const st=pieceStateOf(o,i);q+=n;if(st!=='in')arr+=n;});return {q:q,arr:arr,rem:q-arr};};
+const orderSplit=(o)=>{let q=0,arr=0;((o&&o.ss_order_items)||[]).forEach(i=>{const n=+i.qty||1;const st=(i&&i.delivered)?'ok':pieceStateOf(o,i);q+=n;if(st!=='in')arr+=n;});return {q:q,arr:arr,rem:q-arr};};
 const splitStrip=(sp,label)=>`<div class="ostrip"><span>${label||'المنتجات'} <b>${sp.q}</b></span><span class="g">وصل <b>${sp.arr}</b></span><span class="r">باقي <b>${sp.rem}</b></span></div>`;
 const pieceNotArrived=(o,i)=>{try{const bid=itemBagOf(o,i);const st=(bid&&typeof window.bagItemState==='function')?window.bagItemState(bid,i.description):null;return st==='in';}catch(e){return false;}};
 const etaShort=v=>{try{const s=String(v||'').slice(0,10);if(!s)return '';const d=new Date(s+'T00:00:00');if(isNaN(d.getTime()))return '';const today=cairoDay(new Date());const diff=Math.round((new Date(cairoDay(d)+'T00:00:00')-new Date(today+'T00:00:00'))/86400000);if(diff===0)return 'النهاردة';if(diff===1)return 'بكرة';if(diff===-1)return 'امبارح';if(diff<0)return 'فات معاده';return d.toLocaleDateString('ar-EG',{day:'numeric',month:'long'});}catch(e){return '';}};
@@ -1537,7 +1537,7 @@ async function invoiceScreen(id){
   };
   const invRows=(o.ss_order_items||[]);
   /* v156: وصل / باقي لكل سطر — بيتحسب من علامة «وصل» على منتج الباج */
-  const invSplit=(i)=>{const q=+i.qty||1;const st=pieceStateOf(o,i);if(st==null)return {q:q,arr:null,rem:null};const arr=(st==='in')?0:q;return {q:q,arr:arr,rem:q-arr};};
+  const invSplit=(i)=>{const q=+i.qty||1;const st=(i&&i.delivered)?'ok':pieceStateOf(o,i);if(st==null)return {q:q,arr:null,rem:null};const arr=(st==='in')?0:q;return {q:q,arr:arr,rem:q-arr};};
   const invTot=invRows.reduce((a,i)=>{const sp=invSplit(i);if(sp.arr==null)return a;a.q+=sp.q;a.arr+=sp.arr;a.rem+=sp.rem;a.n++;return a;},{q:0,arr:0,rem:0,n:0});
   const invPaths=invRows.map((it,idx)=>{
     const op=(o.photos&&o.photos[idx])?o.photos[idx]:null;
