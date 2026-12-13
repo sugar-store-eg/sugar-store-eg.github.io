@@ -337,6 +337,12 @@
     const paid=(b.paid_override!=null?+b.paid_override:ledPaid);
     const total=(b.value_override!=null?+b.value_override:(+b.supplier_total||totalItems))||totalItems;
     const rem=total-paid;
+    /* v155: «المتبقي للسيلر» من إجمالي المستحق للسيلر (نفس رقم قسم «حسابي مع السيلر») */
+    let pcDueV=null;
+    try{const pr0=await loadBagPrices();const oo0=await getOrders();const pcv=bagPricing(+id,oo0,pr0,total);if(pcv&&pcv.due!=null)pcDueV=+pcv.due;}catch(e){}
+    const dueSeller=(b.supplier_total!=null?+b.supplier_total:(pcDueV!=null?pcDueV:totalItems));
+    const paidSeller=ledPaid;
+    const remSeller=dueSeller-paidSeller;
     const banner=(b.status&&b.status!=='مفتوح'&&b.status!=='اتأكد'&&b.status!=='وصل')
       ? `<div class="binote">${/استلام/.test(b.status)?'⏳ ':'📌 '}${esc(b.status)}</div>` : '';
 
@@ -361,9 +367,9 @@
     ${items.length?`<div class="card">
       <div class="mb"><b>💰 حساب الباج</b></div>
       <div class="stats">
-        <div class="stat"><b>${money(total)}</b><span>إجمالي الباج</span></div>
-        <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>المدفوع للسيلر</span></div>
-        <div class="stat"><b style="color:${rem>0?'var(--red)':'var(--green)'}">${money(rem)}</b><span>المتبقي للسيلر</span></div>
+        <div class="stat"><b>${money(dueSeller)}</b><span>المستحق للسيلر</span></div>
+        <div class="stat"><b style="color:var(--green)">${money(paidSeller)}</b><span>المدفوع للسيلر</span></div>
+        <div class="stat"><b style="color:${remSeller>0?'var(--red)':'var(--green)'}">${money(remSeller)}</b><span>المتبقي للسيلر</span></div>
       </div>
     </div>`:''}`;
     header.insertAdjacentHTML('afterend',html);
