@@ -1105,7 +1105,7 @@ async function detailScreen(id){
     <div class="card">
       <div class="mb" style="display:flex;align-items:center;gap:8px"><b style="flex:1">القطع</b>${ED.item==='new'?'':`<button class="chip noprint" id="ie-add">➕ قطعة</button>`}</div>
       ${splitStrip(orderSplit(o))}
-      ${(o.ss_order_items||[]).slice().sort((a,c)=>a.id-c.id).map(i=>{const bi=pieceBagItem(o,i);const notArr=!!(bi&&bi.item.st!=='ok');const deliv=!!i.delivered;const etaTxt=(notArr&&bi&&bi.item.stEta)?etaShort(bi.item.stEta):'';return ED.item===i.id?itemEditor(i):ED.move===i.id?moveEditor(o,i,oList):`
+      ${(o.ss_order_items||[]).slice().sort((a,c)=>a.id-c.id).map(i=>{const bi=pieceBagItem(o,i);const notArr=!deliv&&!!(bi&&bi.item.st!=='ok');const deliv=!!i.delivered;const etaTxt=(notArr&&bi&&bi.item.stEta)?etaShort(bi.item.stEta):'';return ED.item===i.id?itemEditor(i):ED.move===i.id?moveEditor(o,i,oList):`
         <div class="itm order-item">
           <div class="d">
             <b class="order-item-name" title="${esc(i.description||'قطعة')}">${esc(i.description||'قطعة')}</b>
