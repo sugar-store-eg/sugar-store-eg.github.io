@@ -778,10 +778,7 @@
       const orders=await getOrders();
       const hasOrders=(orders||[]).some(o=>+o.bag_id===+id);
       if(items.length&&!hasOrders){
-        wrap.querySelectorAll('.card').forEach(c=>{
-          if(c===header)return;
-          if(/تحصيل الباج/.test(c.textContent))c.remove();
-        });
+        /* v154: كارت «تحصيل الباج» ميتشالش — جواه خانة «قيمة الباج يدويًا» */
         wrap.querySelectorAll('.stats').forEach(s=>{
           if(/إجمالي أوردرات العملاء/.test(s.textContent)){const p=s.parentElement;if(p&&/إجمالي أوردرات العملاء/.test(p.textContent))s.remove();else s.remove();}
         });
