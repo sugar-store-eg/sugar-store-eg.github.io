@@ -1533,8 +1533,8 @@ async function invoiceScreen(id){
   };
   const invRows=(o.ss_order_items||[]);
   /* v156: وصل / باقي لكل سطر — بيتحسب من علامة «وصل» على منتج الباج */
-  const invSplit=(i)=>{const q=+i.qty||1;const st=pieceStateOf(o,i);const arr=(st==='in')?0:q;return {q:q,arr:arr,rem:q-arr};};
-  const invTot=invRows.reduce((a,i)=>{const sp=invSplit(i);a.q+=sp.q;a.arr+=sp.arr;a.rem+=sp.rem;return a;},{q:0,arr:0,rem:0});
+  const invSplit=(i)=>{const q=+i.qty||1;const st=pieceStateOf(o,i);if(st==null)return {q:q,arr:null,rem:null};const arr=(st==='in')?0:q;return {q:q,arr:arr,rem:q-arr};};
+  const invTot=invRows.reduce((a,i)=>{const sp=invSplit(i);if(sp.arr==null)return a;a.q+=sp.q;a.arr+=sp.arr;a.rem+=sp.rem;a.n++;return a;},{q:0,arr:0,rem:0,n:0});
   const invPaths=invRows.map((it,idx)=>{
     const op=(o.photos&&o.photos[idx])?o.photos[idx]:null;
     return op||bagPhotoOf(it)||null;
@@ -1558,11 +1558,11 @@ async function invoiceScreen(id){
       <div class="cl"><span>التسليم</span><b>${o.delivery==='توصيل'?'توصيل':'استلام'}</b></div>
       <table>
         <thead><tr><th></th><th>القطعة</th><th>المقاس</th><th>العدد</th><th>السعر</th></tr></thead>
-        <tbody>${invRows.map((i,idx)=>{const u=invPaths[idx]?(invSigned[invPaths[idx]]||''):'';return `<tr><td style="width:56px">${u?`<img src="${u}" crossorigin="anonymous" style="width:46px;height:46px;object-fit:cover;border-radius:8px;display:block">`:`<div class="invph" title="مفيش صورة">👜</div>`}</td><td>${esc(i.description||'قطعة')}<div class="invsplit">${(()=>{const sp=invSplit(i);return 'وصل '+sp.arr+' من '+sp.q+(sp.rem>0?' · باقي '+sp.rem:'');})()}</div></td><td>${esc(i.size||'-')}</td><td>${i.qty}</td><td>${fmt((+i.price_egp||0)*(+i.qty||1))}</td></tr>`;}).join('')}</tbody>
+        <tbody>${invRows.map((i,idx)=>{const u=invPaths[idx]?(invSigned[invPaths[idx]]||''):'';return `<tr><td style="width:56px">${u?`<img src="${u}" crossorigin="anonymous" style="width:46px;height:46px;object-fit:cover;border-radius:8px;display:block">`:`<div class="invph" title="مفيش صورة">👜</div>`}</td><td>${esc(i.description||'قطعة')}${(()=>{const sp=invSplit(i);return sp.arr==null?'':'<div class="invsplit">وصل '+sp.arr+' من '+sp.q+(sp.rem>0?' · باقي '+sp.rem:'')+'</div>';})()}</td><td>${esc(i.size||'-')}</td><td>${i.qty}</td><td>${fmt((+i.price_egp||0)*(+i.qty||1))}</td></tr>`;}).join('')}</tbody>
       </table>
       <div class="sums">
         ${+o.delivery_fee?`<div class="cl"><span>الشحن</span><b>${money(o.delivery_fee)}</b></div>`:''}
-        <div class="cl"><span>وصل / باقي</span><b>${invTot.arr} وصل · ${invTot.rem} باقي (من ${invTot.q})</b></div>
+        ${invTot.n?`<div class="cl"><span>وصل / باقي</span><b>${invTot.arr} وصل · ${invTot.rem} باقي (من ${invTot.q})</b></div>`:''}
         <div class="cl tot"><span>الإجمالي</span><b>${money(t.total)}</b></div>
         <div class="cl"><span>المدفوع (عربون)</span><b>${money(t.paid)}</b></div>
         <div class="cl rem"><span>الباقي عند الاستلام</span><b>${money(t.rem)}</b></div>
