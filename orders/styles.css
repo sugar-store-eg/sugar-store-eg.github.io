@@ -583,3 +583,4 @@ body.drnav .wrap{padding-bottom:26px}
 .qkedit{border-top:1px dashed var(--line);margin-top:10px;padding-top:10px}
 .qknewph{width:76px;flex:0 0 76px;display:flex;flex-direction:column;gap:5px;align-items:center}
 .qknewph img{width:76px;height:76px;object-fit:cover;border-radius:14px;border:1px solid var(--line);display:block}
+.invsplit{font-size:10.5px;color:#8a6a2a;font-weight:700;margin-top:2px}
