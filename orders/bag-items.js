@@ -85,7 +85,7 @@
   .bi-chip.stbtn{border:0;font-family:inherit;cursor:pointer;padding:2px 9px;line-height:1.5}
   .bi-chip.st-ok{background:var(--calm-green-t);color:var(--calm-green)}
   .bi-chip.st-in{background:var(--calm-amber-t);color:var(--calm-amber)}
-  .bitem.v2 .bi-meta{display:flex;gap:5px;align-items:center;font-size:10.5px;color:var(--calm-ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+  .bitem.v2 .bi-meta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:10.5px;color:var(--calm-ink3);overflow:hidden;line-height:1.45;word-break:break-word}
   .bitem.v2 .bi-meta b{font-weight:800;color:var(--calm-ink2)}
   .bstat{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
   .bstat span{font-size:11px;font-weight:800;border-radius:99px;padding:3px 9px;line-height:1.5}
