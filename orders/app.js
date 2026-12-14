@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='163';
+const APP_VER='164';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -3298,30 +3298,68 @@ function homeAlerts(d){
   const overBags=bagStatsAll.filter(x=>x.state==='over');
   const badPricing=(bagsL||[]).map(b=>bagPricing(b.id,all,PRICES,bagTotals(b,all).value)).filter(x=>x.over);
   const lateBags=bagAlerts.filter(x=>x.b.status!=='مفتوح');
-  if(lateBags.length)alerts.push({ic:'🚨',c:'r',txt:`${lateBags.length} باج ${lateBags[0].b.status} وفيه باقي متحصلش (${money(lateBags.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags'});
+  if(lateBags.length)alerts.push({k:'latebags',ic:'🚨',c:'r',txt:`${lateBags.length} باج ${lateBags[0].b.status} وفيه باقي متحصلش (${money(lateBags.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags'});
   const openUnpaid=bagAlerts.filter(x=>x.b.status==='مفتوح');
-  if(openUnpaid.length)alerts.push({ic:'⏳',c:'',txt:`${openUnpaid.length} باج لسه متحصلش بالكامل (${money(openUnpaid.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags'});
-  if(overBags.length)alerts.push({ic:'⬆️',c:'',txt:`${overBags.length} باج المحصل فيه زاد عن قيمته بـ ${money(overBags.reduce((a,x)=>a+x.excess,0))}`,href:'#/bags'});
-  if(badPricing.length&&isOwner())alerts.push({ic:'⚠️',c:'',txt:`${badPricing.length} باج فيها فرق بين سطور الباج والمتفق عليه — محتاج مراجعة`,href:'#/bags'});
-  if(unbagged.length)alerts.push({ic:'📦',c:'a',txt:`${unbagged.length} أوردر مش في باج`,href:'#/bags'});
-  if(owing.length)alerts.push({ic:'💰',c:'r',txt:`${owing.length} عميلة عليها باقي (${money(owing.reduce((a,o)=>a+orderTotals(o).rem,0))})`,href:'#/dues'});
+  if(openUnpaid.length)alerts.push({k:'openbags',ic:'⏳',c:'',txt:`${openUnpaid.length} باج لسه متحصلش بالكامل (${money(openUnpaid.reduce((a,x)=>a+x.rem,0))})`,href:'#/bags'});
+  if(overBags.length)alerts.push({k:'overbags',ic:'⬆️',c:'',txt:`${overBags.length} باج المحصل فيه زاد عن قيمته بـ ${money(overBags.reduce((a,x)=>a+x.excess,0))}`,href:'#/bags'});
+  if(badPricing.length&&isOwner())alerts.push({k:'bagdiff',ic:'⚠️',c:'',txt:`${badPricing.length} باج فيها فرق بين سطور الباج والمتفق عليه — محتاج مراجعة`,href:'#/bags'});
+  if(unbagged.length)alerts.push({k:'unbagged',ic:'📦',c:'a',txt:`${unbagged.length} أوردر مش في باج`,href:'#/bags'});
+  if(owing.length)alerts.push({k:'owing',ic:'💰',c:'r',txt:`${owing.length} عميلة عليها باقي (${money(owing.reduce((a,o)=>a+orderTotals(o).rem,0))})`,href:'#/dues'});
   const odCust={};owing.forEach(o=>{const k=custKey(o);if(!odCust[k]||String(o.created_at)<String(odCust[k]))odCust[k]=o.created_at;});
   const overdue=Object.values(odCust).filter(dd=>daysSince(dd)>=(settings.dueDays||7));
-  if(overdue.length)alerts.push({ic:'⏰',c:'r',txt:`${overdue.length} عميلة متأخرة أكتر من ${settings.dueDays||7} أيام`,href:'#/dues'});
+  if(overdue.length)alerts.push({k:'overdue',ic:'⏰',c:'r',txt:`${overdue.length} عميلة متأخرة أكتر من ${settings.dueDays||7} أيام`,href:'#/dues'});
   const qToday=cairoDay(new Date());
   const etaDueItems=[];
   (bagsL||[]).forEach(bb=>((bb.items)||[]).forEach(it=>{const st=it.st?it.st:(bb.status==='وصل'?'ok':'in');if(st!=='ok'&&it.stEta&&String(it.stEta)<=qToday)etaDueItems.push({bag:bb,item:it});}));
-  if(etaDueItems.length)alerts.unshift({ic:'⏰',c:'r',txt:`${etaDueItems.length} منتج متوقع يوصل النهاردة أو فات معاده — ${String((etaDueItems[0].item||{}).label||'').slice(0,24)}`,href:'#/bags/'+etaDueItems[0].bag.id});
-  if(notesDue.length)alerts.unshift({ic:'📝',c:'r',txt:`${notesDue.length} ملاحظة مستنية تتفكر (${notesDue[0].body.slice(0,36)}${notesDue[0].entity_label?' — '+notesDue[0].entity_label:''})`,href:'#/notes'});
+  if(etaDueItems.length)alerts.unshift({k:'etadue',ic:'⏰',c:'r',txt:`${etaDueItems.length} منتج متوقع يوصل النهاردة أو فات معاده — ${String((etaDueItems[0].item||{}).label||'').slice(0,24)}`,href:'#/bags/'+etaDueItems[0].bag.id});
+  if(notesDue.length)alerts.unshift({k:'notesdue',ic:'📝',c:'r',txt:`${notesDue.length} ملاحظة مستنية تتفكر (${notesDue[0].body.slice(0,36)}${notesDue[0].entity_label?' — '+notesDue[0].entity_label:''})`,href:'#/notes'});
   const sellerBal=(sellersL||[]).map(x=>{
     const o=(bagsL||[]).filter(b=>+b.seller_id===+x.id).reduce((a,b)=>a+bagOwed(b,all,PRICES),0);
     const p=(led||[]).filter(r=>r.kind==='paid'&&ledgerMine([r],x.id).length).reduce((a,r)=>a+(+r.amount_egp||0),0);
     return {name:x.name,bal:o-p};
   }).filter(x=>x.bal>0.5);
-  if(sellerBal.length)alerts.push({ic:'💸',c:'r',txt:`${sellerBal.length} سيلر ليه فلوس (${money(sellerBal.reduce((a,x)=>a+x.bal,0))})`,href:'#/sellers'});
-  if(!(bagsL||[]).length)alerts.push({ic:'👜',c:'',txt:'لسه مفيش باجات — اعملي أول باج',href:'#/bags'});
+  if(sellerBal.length)alerts.push({k:'sellerbal',ic:'💸',c:'r',txt:`${sellerBal.length} سيلر ليه فلوس (${money(sellerBal.reduce((a,x)=>a+x.bal,0))})`,href:'#/sellers'});
+  if(!(bagsL||[]).length)alerts.push({k:'nobags',ic:'👜',c:'',txt:'لسه مفيش باجات — اعملي أول باج',href:'#/bags'});
   return alerts;
 }
+/* ===== تنبيهات: كل مشكلة جديدة تتنبّه مرة واحدة بس (v164) ===== */
+async function getAlertState(){
+  return dq('alertstate',async()=>{
+    try{const {data,error}=await sb.from('ss_alert_state').select('*');if(error)return [];return data||[];}catch(e){return [];}
+  },20);
+}
+function alertStateOf(astate,k){
+  const x=(astate||[]).find(y=>y.key===k);
+  if(!x)return 'new';
+  if(x.status==='closed')return 'new';
+  return x.status;
+}
+async function syncAlertState(alerts){
+  try{
+    const st=await getAlertState();
+    const map={};st.forEach(x=>{map[x.key]=x;});
+    const nowIso=new Date().toISOString();
+    for(const a of alerts){
+      const cur=map[a.k];
+      if(!cur){
+        await sb.from('ss_alert_state').insert({key:a.k,label:String(a.txt||'').slice(0,180),status:'new',first_at:nowIso});
+      }else if(cur.status==='closed'){
+        await sb.from('ss_alert_state').update({status:'new',first_at:nowIso,ack_at:null,closed_at:null}).eq('key',a.k);
+      }
+    }
+    const live=new Set(alerts.map(a=>a.k));
+    for(const x of st){
+      if(!live.has(x.key)&&x.status!=='closed'){
+        await sb.from('ss_alert_state').update({status:'closed',closed_at:nowIso}).eq('key',x.key);
+      }
+    }
+    delete DC['alertstate'];
+  }catch(e){}
+}
+async function ackAlert(k){
+  try{await sb.from('ss_alert_state').update({status:'ack',ack_at:new Date().toISOString()}).eq('key',k);delete DC['alertstate'];}catch(e){}
+}
+
 async function homeScreen(){
   shell('الرئيسية','كل حاجة في نظرة واحدة',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'home');
   const [orders,pays,led,bagsL,sellersL,notesAll,PRICES,trs,tled]=await Promise.all([getOrders(),getPayments(),getSupLedger(),loadBags(),loadSellers(),getNotes(),loadBagPrices(),getTraders(),getTraderLedger()]);
@@ -3331,13 +3369,15 @@ async function homeScreen(){
   const tot=mOrders.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);return a;},{total:0,paid:0,rem:0});
   const allTot=all.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);return a;},{total:0,paid:0,rem:0});
   const alerts=homeAlerts({orders:all,bagsL,sellersL,led,notesAll,PRICES});
+  const astate=await getAlertState();
+  const newAlerts=alerts.filter(a=>alertStateOf(astate,a.k)==='new');
   const supOwed=(bagsL||[]).reduce((a,b)=>a+bagOwed(b,all,PRICES),0);
   const supPaid=(led||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const supRem=supOwed-supPaid;
   const trAgg={};(tled||[]).forEach(r=>{const k=r.trader_id;trAgg[k]=trAgg[k]||{took:0,paid:0};if(r.kind==='sale')trAgg[k].took+=+r.amount_egp||0;else trAgg[k].paid+=+r.amount_egp||0;});
   const trRem=Object.values(trAgg).reduce((a,x)=>a+x.took-x.paid,0);
   const sq=(href,icon,name,sub,num,cls)=>`<a class="hsq" href="${href}"><div class="ic ${cls||''}">${HVG[icon]}</div>${num!=null?`<div class="num">${num}</div>`:`<div class="go">${HVG.go}</div>`}<div class="end"><b>${name}</b><span>${sub}</span></div></a>`;
-  const al=alerts.slice(0,3);
+  const al=newAlerts.slice(0,3);
   document.querySelector('.wrap').innerHTML=`
   <div class="h2">
     <div class="hstrip">
@@ -3347,7 +3387,7 @@ async function homeScreen(){
     </div>
     <div class="hsub">إجمالي كل الأوردرات: ${money(allTot.total)}</div>
     <a class="halert" href="#/alerts">
-      <div class="h"><div class="ic">${HVG.flag}</div><div class="t"><b>محتاج تصرف</b><span>${alerts.length?alerts.length+' حاجات مستنية':'كله تمام'}</span></div></div>
+      <div class="h"><div class="ic">${HVG.flag}</div><div class="t"><b>محتاج تصرف</b><span>${newAlerts.length?newAlerts.length+' جديد مستني قرارك':'كله تمام'}</span></div></div>
       ${al?`<div class="pills">${al.map(a=>`<span class="hpill ${a.c||''}">${esc(a.ic+' '+a.txt).slice(0,44)}</span>`).join('')}</div>`:''}
     </a>
     <div class="hgrid">
@@ -3356,7 +3396,7 @@ async function homeScreen(){
       ${sq('#/sellers','sellers','السيلرات','حساب كل سيلر',(sellersL||[]).length,'a')}
       ${sq('#/money','money','الفلوس','الباقي عليا للسيلرين',money(supRem),'')}
       ${sq('#/summary','reports','التقارير','ملخص الفترة',null,'')}
-      ${sq('#/alerts','flag','محتاج تصرف','حاجات مستنية',alerts.length,'r')}
+      ${sq('#/alerts','flag','محتاج تصرف','جديد مستني قرارك',newAlerts.length,'r')}
     </div>
     <div class="hquick">
       <a class="btn" href="#/new">➕ أوردر جديد</a>
@@ -3386,6 +3426,8 @@ async function home2Screen(){
   const tot=mOrders.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);return a;},{total:0,paid:0,rem:0});
   const allTot=all.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;return a;},{total:0,paid:0});
   const alerts=homeAlerts({orders:all,bagsL,sellersL,led,notesAll,PRICES});
+  const astate2=await getAlertState();
+  const newAlerts=alerts.filter(a=>alertStateOf(astate2,a.k)==='new');
   /* باجات */
   const bagStats=(bagsL||[]).map(b=>({b,...bagTotals(b,all)}));
   const bagValue=bagStats.reduce((a,x)=>a+(+x.value||0),0);
@@ -3434,8 +3476,8 @@ async function home2Screen(){
     </div>
     <div class="hsub">إجمالي كل الأوردرات: ${money(allTot.total)}</div>
     <a class="halert" href="#/alerts">
-      <div class="h"><div class="ic">${HVG.flag}</div><div class="t"><b>محتاج تصرف</b><span>${alerts.length?alerts.length+' حاجات مستنية':'كله تمام'}</span></div></div>
-      ${alerts.length?`<div class="pills">${alerts.slice(0,2).map(a=>`<span class="hpill ${a.c||''}">${esc(a.ic+' '+a.txt).slice(0,40)}</span>`).join('')}</div>`:''}
+      <div class="h"><div class="ic">${HVG.flag}</div><div class="t"><b>محتاج تصرف</b><span>${newAlerts.length?newAlerts.length+' جديد مستني قرارك':'كله تمام'}</span></div></div>
+      ${newAlerts.length?`<div class="pills">${newAlerts.slice(0,2).map(a=>`<span class="hpill ${a.c||''}">${esc(a.ic+' '+a.txt).slice(0,40)}</span>`).join('')}</div>`:''}
     </a>
     <div class="accs">
     ${acc('👜','p','الباجات',`${openBags.length} شغالة · ${bagStats.length-openBags.length} خلصت · متبقي تحصيل ${money(bagRem)}`,bagStats.length,
@@ -3487,13 +3529,36 @@ async function home2Screen(){
 }
 
 async function alertsScreen(){
-  shell('محتاج تصرف','كل اللي مستني منك',`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'home');
+  shell('محتاج تصرف','كل اللي مستني منك','<div class="center" style="padding:40px"><span class="spin"></span></div>','home');
   const [orders,led,bagsL,sellersL,notesAll,PRICES]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),getNotes(),loadBagPrices()]);
   const alerts=homeAlerts({orders,bagsL,sellersL,led,notesAll,PRICES});
+  await syncAlertState(alerts);
+  const astate=await getAlertState();
+  const fresh=alerts.filter(a=>alertStateOf(astate,a.k)==='new');
+  const seen=alerts.filter(a=>alertStateOf(astate,a.k)==='ack');
+  const row=(a,isNew)=>`<div class="halert" style="background:var(--card);display:block">
+      <a class="h" href="${a.href}" style="text-decoration:none;color:inherit;display:flex;align-items:center;gap:8px">
+        <div class="ic" style="background:var(--calm-slate-t);color:var(--calm-slate)">${esc(a.ic)}</div>
+        <div class="t" style="flex:1;min-width:0"><b style="font-size:13.5px">${esc(a.txt)}</b><span class="muted" style="font-size:11.5px;display:block">${isNew?'جديد — محتاج قرار منك':'شوفتيه قبل كده — لسه مفتوح'}</span></div>
+        <div class="go" style="position:static;color:var(--calm-ink3)">${HVG.go}</div>
+      </a>
+      ${isNew?`<button class="btn ghost sm noprint" data-qack="${esc(a.k)}" style="margin-top:8px">✅ شوفتها — مش محتاج تنبيه تاني</button>`:''}
+    </div>`;
   document.querySelector('.wrap').innerHTML=`
   <div class="h2">
-    ${alerts.length?alerts.map(a=>`<a class="halert" href="${a.href}" style="background:var(--card)"><div class="h"><div class="ic" style="background:var(--calm-slate-t);color:var(--calm-slate)">${esc(a.ic)}</div><div class="t"><b style="font-size:13.5px">${esc(a.txt)}</b></div><div class="go" style="position:static;color:var(--calm-ink3)">${HVG.go}</div></div></a>`).join(''):'<div class="empty"><span class="ic">✅</span>كله تمام — مفيش حاجة مستنية</div>'}
+    <div class="card" style="border-color:var(--pink)">
+      <div class="mb"><b>🔔 جديد (${fresh.length})</b></div>
+      <div class="muted" style="font-size:12.5px">كل مشكلة بتظهر هنا مرة واحدة. أول ما تدوسي «شوفتها» مش هتتنبّه تاني، ولو المشكلة اتظبطت بتتقفل لوحدها ومش بترجع تنبّه.</div>
+    </div>
+    ${fresh.length?fresh.map(a=>row(a,true)).join(''):'<div class="empty"><span class="ic">✅</span>مفيش جديد — كله تمام</div>'}
+    ${seen.length?`<div class="mb mt"><b>👁 شوفتيها ولسه مفتوحة (${seen.length})</b></div>${seen.map(a=>row(a,false)).join('')}`:''}
   </div>`;
+  document.querySelectorAll('[data-qack]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true;
+    await ackAlert(b.dataset.qack);
+    toast('تمام — مش هتتنبّه تاني');
+    alertsScreen();
+  });
 }
 
 /* ===== summary ===== */
@@ -3807,7 +3872,13 @@ async function getQuickItems(){
     return data||[];
   },20);
 }
-let QKED=null,QKNEWPHOTO='';
+let QKED=null,QKNEWPHOTOS=[],QKPH=null;
+function qkPhotosOf(r){
+  const arr=Array.isArray(r&&r.photos)?r.photos.filter(Boolean):[];
+  const one=r&&r.photo?[r.photo]:[];
+  return [...new Set([...one,...arr])];
+}
+function qkPrimaryOf(r){const a=qkPhotosOf(r);return (r&&r.photo&&a.indexOf(r.photo)>=0)?r.photo:(a[0]||null);}
 function quickScreen(){
   shell('منتجات فوري','بضاعة قديمة معروضة على الجروب','<div class="center" style="padding:40px"><span class="spin"></span></div>','home');
   let rows=[];
@@ -3815,28 +3886,50 @@ function quickScreen(){
     rows=list||[];
     const urls={};
     try{
-      const paths=[...new Set(rows.map(r=>r.photo).filter(Boolean).concat(QKNEWPHOTO?[QKNEWPHOTO]:[]))];
-      if(paths.length){const u=await signedPhotos(paths);paths.forEach((p,i)=>{urls[p]=u[i]||'';});}
+      const all=[];rows.forEach(r=>qkPhotosOf(r).forEach(x=>all.push(x)));QKNEWPHOTOS.forEach(x=>all.push(x));
+      const paths=[...new Set(all)];
+      if(paths.length){const u2=await signedPhotos(paths);paths.forEach((p,i)=>{urls[p]=u2[i]||'';});}
     }catch(e){}
+    const u=ph=>urls[ph]||'';
     const availN=rows.filter(r=>r.status!=='اتباع'&&r.status!=='اتحجز').length;
     const holdN=rows.filter(r=>r.status==='اتحجز').length;
     const soldN=rows.filter(r=>r.status==='اتباع').length;
     const chip=r=>r.status==='اتباع'?'<span class="qkchip sold">✅ اتباع</span>':r.status==='اتحجز'?'<span class="qkchip hold">⏳ محجوز</span>':'<span class="qkchip ok">متاح</span>';
-    const card=r=>`<div class="qkcard">
+    const gal=r=>{
+      const phs=qkPhotosOf(r),prim=qkPrimaryOf(r);
+      return `<div class="qkgal">
+        <div class="qkgalt">🖼 صور المنتج (${phs.length}) — اللي عليها ⭐ هي اللي بتظهر في الكارت</div>
+        <div class="qkgs">
+          ${phs.map(ph=>`<div class="qkgi ${ph===prim?'on':''}">
+            ${u(ph)?`<img src="${u(ph)}" alt="" loading="lazy">`:'<div class="qkno">🛍</div>'}
+            <div class="qkgb">
+              ${ph===prim?'<span class="qkstar">⭐ الأساسية</span>':`<button class="chip noprint" data-qksetp="${r.id}" data-p="${esc(ph)}">خليها أساسية</button>`}
+              <button class="chip noprint" data-qkdelp="${r.id}" data-p="${esc(ph)}">🗑 امسحيها</button>
+            </div>
+          </div>`).join('')||'<div class="muted">مفيش صور لسه</div>'}
+        </div>
+        <input type="file" class="qkaddfile" data-qkadd="${r.id}" accept="image/*" multiple hidden>
+        <button class="btn ghost sm mt noprint" data-qkaddbtn="${r.id}">➕ ضيف صور</button>
+      </div>`;
+    };
+    const card=r=>{
+      const phs=qkPhotosOf(r),prim=qkPrimaryOf(r);
+      return `<div class="qkcard">
       <div class="qkrow">
         <div class="qkph">
-          ${urls[r.photo]?`<img src="${urls[r.photo]}" alt="${esc(r.name||'')}" loading="lazy">`:`<div class="qkno">🛍</div>`}
-          <input type="file" class="qkfile" data-qkfile="${r.id}" accept="image/*" hidden>
-          <button type="button" class="qkphbtn noprint" data-qkp="${r.id}" title="صورة المنتج">📷</button>
+          ${u(prim)?`<img src="${u(prim)}" alt="${esc(r.name||'')}" loading="lazy">`:`<div class="qkno">🛍</div>`}
+          ${phs.length>1?`<span class="qkcount">${phs.length} صور</span>`:''}
+          <button type="button" class="qkphbtn noprint" data-qkph="${r.id}" title="صور المنتج">🖼</button>
         </div>
         <div class="qkinfo">
           <b class="qkname">${esc(r.name||'منتج')}</b>
           <div class="qkprice">${r.price_egp!=null?money(r.price_egp):'<span class="muted">مفيش سعر</span>'}</div>
           ${(r.buyer_name||r.buyer_phone)?`<div class="qkbuy">👤 ${esc(r.buyer_name||'')}${r.buyer_phone?` · <a href="${esc(telHref(r.buyer_phone))}" class="qkphone">${esc(r.buyer_phone)}</a>${waBtn(r.buyer_phone)}`:''}</div>`:'<div class="qkbuy muted">مفيش حد لسه</div>'}
           ${r.note?`<div class="qknote">📝 ${esc(r.note)}</div>`:''}
-          <div class="qkacts">${chip(r)}<button class="chip noprint" data-qkst="${r.id}">${r.status==='اتباع'?'↩️ رجّعه متاح':'✅ اتباع'}</button><button class="chip noprint" data-qke="${r.id}">✏️ تعديل</button><button class="chip noprint" data-qkdel="${r.id}">🗑</button></div>
+          <div class="qkacts">${chip(r)}<button class="chip noprint" data-qkst="${r.id}">${r.status==='اتباع'?'↩️ رجّعه متاح':'✅ اتباع'}</button><button class="chip noprint" data-qkph="${r.id}">🖼 الصور (${phs.length})</button><button class="chip noprint" data-qke="${r.id}">✏️ تعديل</button><button class="chip noprint" data-qkdel="${r.id}">🗑</button></div>
         </div>
       </div>
+      ${QKPH===+r.id?gal(r):''}
       ${QKED===+r.id?`<div class="qkedit">
         <div class="field"><label>اسم المنتج</label><input id="qe-n" value="${esc(r.name||'')}"></div>
         <div class="row"><div class="field" style="flex:1"><label>سعر البيع</label><input id="qe-p" inputmode="decimal" value="${r.price_egp!=null?+r.price_egp:''}"></div>
@@ -3847,25 +3940,35 @@ function quickScreen(){
         <div class="row"><button class="btn green sm" data-qkesave="${r.id}">حفظ</button><button class="btn ghost sm" data-qkex="${r.id}" style="flex:none;width:auto">إلغاء</button></div>
       </div>`:''}
     </div>`;
+    };
+    const newThumbs=QKNEWPHOTOS.map((ph,i)=>`<div class="qkgi ${i===0?'on':''}">
+        ${u(ph)?`<img src="${u(ph)}" alt="" loading="lazy">`:'<div class="qkno">📷</div>'}
+        <div class="qkgb">
+          ${i===0?'<span class="qkstar">⭐ الأساسية</span>':`<button class="chip noprint" data-qknewsetp="${i}">خليها أساسية</button>`}
+          <button class="chip noprint" data-qknewdel="${i}">🗑</button>
+        </div>
+      </div>`).join('');
     document.querySelector('.wrap').innerHTML=`
       <div class="card">
         <div class="mb"><b>🛍 منتجات فوري (${rows.length})</b></div>
-        <div class="muted" style="font-size:12.5px">بضاعة قديمة موجودة عندنا — صورة، سعر بيع واحد، واسم اللي هياخدها.</div>
+        <div class="muted" style="font-size:12.5px">بضاعة قديمة موجودة عندنا — صور للمنتج، سعر بيع واحد، واسم اللي هياخدها.</div>
         <div class="bstat"><span class="ok">متاح ${availN}</span><span class="pend">محجوز ${holdN}</span><span class="due">اتباع ${soldN}</span></div>
       </div>
       <div class="card">
         <div class="mb"><b>➕ ضيف منتج</b></div>
         <div class="row" style="gap:9px;align-items:flex-start">
           <div class="qknewph">
-            ${urls[QKNEWPHOTO]?`<img src="${urls[QKNEWPHOTO]}" alt="صورة المنتج">`:'<div class="qkno">📷</div>'}
-            <input type="file" id="qkNewFile" accept="image/*" hidden>
-            <button type="button" class="chip" id="qkNewPick">📷 صورة</button>
+            ${QKNEWPHOTOS.length&&u(QKNEWPHOTOS[0])?`<img src="${u(QKNEWPHOTOS[0])}" alt="صورة المنتج">`:'<div class="qkno">📷</div>'}
+            <input type="file" id="qkNewFile" accept="image/*" multiple hidden>
+            <button type="button" class="chip" id="qkNewPick">📷 ضيف صور</button>
           </div>
           <div style="flex:1;min-width:0">
             <div class="field" style="margin-bottom:6px"><label>اسم المنتج</label><input id="qkNewName" placeholder="مثال: بلوزة سودة"></div>
             <div class="field" style="margin:0"><label>سعر البيع</label><input id="qkNewPrice" inputmode="decimal" placeholder="0"></div>
           </div>
         </div>
+        ${QKNEWPHOTOS.length>1?`<div class="qkgs mt">${newThumbs}</div>`:''}
+        ${QKNEWPHOTOS.length===1?`<div class="qkgalt mt">صورة واحدة — ضيفي أكتر لو عايزة، واللي عليها ⭐ هي الأساسية في الكارت</div>`:''}
         <div class="row"><div class="field" style="flex:1"><label>اسم اللي هياخده (اختياري)</label><input id="qkNewBuyer" placeholder="اسم"></div>
         <div class="field" style="flex:1"><label>الموبايل (اختياري)</label><input id="qkNewPhone" inputmode="tel" placeholder="01xxxxxxxxx"></div></div>
         <div class="field"><label>ملاحظات (اختياري)</label><input id="qkNewNote" placeholder="مثال: مقاس M"></div>
@@ -3873,18 +3976,28 @@ function quickScreen(){
       </div>
       ${rows.length?`<div class="mb mt"><b>المنتجات</b></div>${rows.map(card).join('')}`:'<div class="empty"><span class="ic">🛍</span>مفيش منتجات لسه — ضيف أول واحد من فوق</div>'}
     `;
-    const upPhoto=async(file,cb)=>{
-      if(!file)return;
+    const upPhoto=async(file)=>{
+      if(!file)return null;
       toast('بترفع الصورة...');
       try{
         const blob=await compressPhoto(file);
         const path='ss/quick-'+Date.now()+'-'+Math.random().toString(36).slice(2,7)+'.jpg';
         await uploadPhoto(path,blob,'image/jpeg');
-        cb(path);
-      }catch(e){console.warn(e);toast('مش عارف أرفع الصورة، جربي تاني');}
+        return path;
+      }catch(e){console.warn(e);toast('مش عارف أرفع الصورة، جربي تاني');return null;}
     };
     const pickNew=document.getElementById('qkNewPick'),newFile=document.getElementById('qkNewFile');
-    if(pickNew&&newFile){pickNew.onclick=()=>newFile.click();newFile.onchange=()=>{const f=newFile.files&&newFile.files[0];upPhoto(f,p=>{QKNEWPHOTO=p;quickScreen();});};}
+    if(pickNew&&newFile){
+      pickNew.onclick=()=>newFile.click();
+      newFile.onchange=async()=>{
+        const fs=[...(newFile.files||[])];
+        if(!fs.length)return;
+        for(const f of fs){const pth=await upPhoto(f);if(pth)QKNEWPHOTOS.push(pth);}
+        quickScreen();
+      };
+    }
+    document.querySelectorAll('[data-qknewdel]').forEach(b=>b.onclick=()=>{QKNEWPHOTOS.splice(+b.dataset.qknewdel,1);quickScreen();});
+    document.querySelectorAll('[data-qknewsetp]').forEach(b=>b.onclick=()=>{const i=+b.dataset.qknewsetp;const x=QKNEWPHOTOS.splice(i,1)[0];QKNEWPHOTOS.unshift(x);quickScreen();});
     const saveNew=document.getElementById('qkNewSave');
     if(saveNew)saveNew.onclick=async()=>{
       const nm=String((document.getElementById('qkNewName').value||'')).trim();
@@ -3894,25 +4007,44 @@ function quickScreen(){
       const bp=String((document.getElementById('qkNewPhone').value||'')).trim();
       const nt=String((document.getElementById('qkNewNote').value||'')).trim();
       saveNew.disabled=true;saveNew.innerHTML='<span class="spin"></span>';
-      const row={name:nm,price_egp:isFinite(pr)?pr:null,buyer_name:bn||null,buyer_phone:bp||null,note:nt||null,status:(bn||bp)?'اتحجز':'متاح',photo:QKNEWPHOTO||null,created_by:(me&&me.name)||null};
+      const row={name:nm,price_egp:isFinite(pr)?pr:null,buyer_name:bn||null,buyer_phone:bp||null,note:nt||null,status:(bn||bp)?'اتحجز':'متاح',photo:QKNEWPHOTOS[0]||null,photos:QKNEWPHOTOS.slice(),created_by:(me&&me.name)||null};
       const {error}=await sb.from('ss_quick_items').insert(row);
       if(error){toast('مش عارف أحفظ، جربي تاني');saveNew.disabled=false;saveNew.textContent='➕ ضيف المنتج';return;}
       try{chWrite({action:'create',entity:'ss_quick_items',entity_id:'new',label:'منتج فوري «'+nm+'»'+(row.price_egp?' بـ '+money(row.price_egp):''),after:row});}catch(e){}
-      QKNEWPHOTO='';dqBust();toast('اتضاف ✅');quickScreen();
+      QKNEWPHOTOS=[];dqBust();toast('اتضاف ✅');quickScreen();
     };
-    document.querySelectorAll('[data-qkp]').forEach(b=>b.onclick=()=>{
-      const inp=document.querySelector('input[data-qkfile="'+b.dataset.qkp+'"]');if(inp)inp.click();
-    });
-    document.querySelectorAll('input[data-qkfile]').forEach(inp=>{
-      inp.onchange=()=>{
-        const f=inp.files&&inp.files[0];if(!f)return;
-        const id=+inp.dataset.qkfile;
-        upPhoto(f,async p=>{
-          const {error}=await sb.from('ss_quick_items').update({photo:p}).eq('id',id);
-          if(error){toast('الصورة اترفعت بس مش اتحفظت');return;}
-          dqBust();toast('الصورة اتغيرت ✅');quickScreen();
-        });
+    document.querySelectorAll('[data-qkph]').forEach(b=>b.onclick=()=>{const id=+b.dataset.qkph;QKPH=(QKPH===id?null:id);quickScreen();});
+    document.querySelectorAll('[data-qkaddbtn]').forEach(b=>b.onclick=()=>{const inp=document.querySelector('input[data-qkadd="'+b.dataset.qkaddbtn+'"]');if(inp)inp.click();});
+    document.querySelectorAll('input[data-qkadd]').forEach(inp=>{
+      inp.onchange=async()=>{
+        const fs=[...(inp.files||[])];if(!fs.length)return;
+        const id=+inp.dataset.qkadd;const r=rows.find(x=>+x.id===id);if(!r)return;
+        const cur=qkPhotosOf(r);const added=[];
+        for(const f of fs){const pth=await upPhoto(f);if(pth)added.push(pth);}
+        if(!added.length)return;
+        const list=[...cur,...added];
+        const {error}=await sb.from('ss_quick_items').update({photo:qkPrimaryOf(r)||list[0],photos:list}).eq('id',id);
+        if(error){toast('الصور اترفعت بس مش اتحفظت');return;}
+        QKPH=id;dqBust();toast('الصور اتضافت ✅');quickScreen();
       };
+    });
+    document.querySelectorAll('[data-qksetp]').forEach(b=>b.onclick=async()=>{
+      const id=+b.dataset.qksetp,ph=b.dataset.p;const r=rows.find(x=>+x.id===id);if(!r)return;
+      const list=qkPhotosOf(r);
+      b.disabled=true;
+      const {error}=await sb.from('ss_quick_items').update({photo:ph,photos:list}).eq('id',id);
+      if(error){toast('مش عارف أحفظ');b.disabled=false;return;}
+      dqBust();toast('بقت الأساسية ✅');quickScreen();
+    });
+    document.querySelectorAll('[data-qkdelp]').forEach(b=>b.onclick=async()=>{
+      const id=+b.dataset.qkdelp,ph=b.dataset.p;const r=rows.find(x=>+x.id===id);if(!r)return;
+      if(!confirm('تمسحي الصورة دي من المنتج؟'))return;
+      const list=qkPhotosOf(r).filter(x=>x!==ph);
+      const prim=(qkPrimaryOf(r)===ph)?(list[0]||null):qkPrimaryOf(r);
+      b.disabled=true;
+      const {error}=await sb.from('ss_quick_items').update({photo:prim,photos:list}).eq('id',id);
+      if(error){toast('مش عارف أحفظ');b.disabled=false;return;}
+      dqBust();toast('اتمسحت');quickScreen();
     });
     document.querySelectorAll('[data-qkst]').forEach(b=>b.onclick=async()=>{
       const id=+b.dataset.qkst;const r=rows.find(x=>+x.id===id);if(!r)return;
