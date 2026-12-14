@@ -62,6 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
+const APP_VER='163';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -2813,8 +2814,8 @@ async function traderStatementScreen(tid){
       ${prodRows.map(x=>{const u=urlOf(x.photo);return `<tr><td style="width:52px">${u?`<img src="${u}" crossorigin="anonymous" style="width:44px;height:44px;object-fit:cover;border-radius:8px;display:block">`:`<div class="invph" title="مفيش صورة">👜</div>`}</td><td>${esc(x.desc)}</td><td>${x.qty}</td><td>${fmt(x.price)}</td></tr>`;}).join('')}</table>`:''}
       <div class="cl" style="margin-top:6px"><span><b>الحساب والدفعات</b></span></div>
       <table>
-        <tr><th>التاريخ</th><th>البيان</th><th>المبلغ</th><th>الباقي</th></tr>
-        ${(rows||[]).map(r=>{bal+=(r.kind==='sale'?1:-1)*(+r.amount_egp||0);return `<tr><td>${fmtD(r.entry_date||r.created_at)}</td><td>${r.kind==='sale'?'بضاعة':'دفعة'}${r.note?' · '+esc(r.note):''}</td><td>${r.kind==='sale'?'':'−'}${fmt(r.amount_egp)}</td><td>${fmt(bal)}</td></tr>`;}).join('')||'<tr><td colspan="4">مفيش حركات لسه</td></tr>'}
+        <tr><th>التاريخ</th><th>البيان</th><th>المبلغ</th></tr>
+        ${(rows||[]).map(r=>`<tr><td>${fmtD(r.entry_date||r.created_at)}</td><td>${r.kind==='sale'?'بضاعة':'دفعة'}${r.note?' · '+esc(r.note):''}</td><td>${r.kind==='sale'?'':'−'}${fmt(r.amount_egp)}</td></tr>`).join('')||'<tr><td colspan="3">مفيش حركات لسه</td></tr>'}
       </table>
       <div class="sums">
         <div class="cl"><span>إجمالي البضاعة</span><b>${money(took)}</b></div>
@@ -3780,6 +3781,7 @@ function settingsScreen(){
     </div>
     <div class="card">
       <div class="muted mb">مسجلة دخول كـ <b>${esc(me.name)}</b></div>
+      <div class="muted" style="font-size:11px;text-align:center;margin-bottom:8px">الإصدار v${APP_VER}</div>
       <button class="btn line" id="out">🚪 خروج</button>
     </div>`,'settings');
   document.getElementById('th2').onclick=toggleTheme;
@@ -4110,3 +4112,29 @@ sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){me=null;route();}});
 route().then(ensureBack);
 new MutationObserver(()=>ensureBack()).observe(root,{childList:true,subtree:true});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+/* v163: التطبيق يلقط النسخة الجديدة لوحده بدل ما يفضل شغال على كود قديم */
+function __vnum(x){return parseInt(String(x).replace(/\D/g,''),10)||0;}
+let __updAt=0,__updBusy=false;
+async function checkAppUpdate(){
+  if(__updBusy)return;
+  const now=Date.now();
+  if(now-__updAt<4*60*1000)return;
+  __updAt=now;__updBusy=true;
+  try{
+    const r=await fetch('index.html?ts='+now,{cache:'no-store'});
+    if(!r.ok)return;
+    const t=await r.text();
+    const m=t.match(/app\.js\?v=(\d+)/);
+    if(!m||__vnum(m[1])<=__vnum(APP_VER))return;
+    const ae=document.activeElement;
+    if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;
+    if(document.querySelector('.sheet,.modal,.overlay,.ovl'))return;
+    const last=+sessionStorage.getItem('ss_reload_at')||0;
+    if(Date.now()-last<15000)return;
+    sessionStorage.setItem('ss_reload_at',String(Date.now()));
+    location.reload();
+  }catch(e){}
+  finally{__updBusy=false;}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkAppUpdate();});
+setTimeout(checkAppUpdate,4000);
