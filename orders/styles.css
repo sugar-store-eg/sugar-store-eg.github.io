@@ -591,3 +591,7 @@ body.drnav .wrap{padding-bottom:26px}
 .ostrip span.g b{color:var(--green)}
 .ostrip span.r{background:var(--amber-soft);border-color:rgba(232,137,12,.28);color:var(--amber)}
 .ostrip span.r b{color:var(--amber)}
+/* v162: كشف حساب الجملة — الصف ما يتقسمش على صفحتين */
+.inv.stmt tr{break-inside:avoid;page-break-inside:avoid}
+.inv.stmt .ptable td{vertical-align:middle}
+.inv.stmt .ptable img{display:block}

@@ -19,15 +19,33 @@ function invPhoneRow(label,phone){
 /* توضيح الفرق بين الزر الوردي (بيبعت ملف PDF) والأيقونة الخضرا (بتفتح الشات) */
 const INV_NOTE=`<div class="muted noprint invnote">📤 الزر الوردي بيبعت الملف <b>PDF</b> على واتساب.<br>والأيقونة الخضرا جنب الرقم بتفتح شات الشخص على طول من غير ملف.</div>`;
 /* ===== PDF حقيقي من أي شاشة فاتورة (html2canvas + jsPDF) ===== */
-async function pdfFromEl(el,name){
+async function pdfFromEl(el,name,opts){
+  opts=opts||{};
   if(!window.jspdf)throw new Error('no jspdf');
   const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});
   const pdf=new window.jspdf.jsPDF({unit:'pt',format:'a4',compress:true});
   const pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight();
   const ratio=pw/canvas.width,pagePx=Math.floor(ph/ratio);
+  /* v162: قصّ الصفحات عند حدود السطور عشان الصف ما يتقسمش على صفحتين */
+  let cuts=null;
+  if(opts.rowSafe){
+    try{
+      const box=el.getBoundingClientRect();
+      if(box.height>0){
+        const sy=canvas.height/box.height;
+        cuts=[...el.querySelectorAll('tr')].map(n=>Math.round((n.getBoundingClientRect().bottom-box.top)*sy)).filter(v=>v>4).sort((a,b)=>a-b);
+        cuts=[...new Set(cuts)];
+      }
+    }catch(e){cuts=null;}
+  }
   let y=0,i=0;
   while(y<canvas.height){
-    const h=Math.min(pagePx,canvas.height-y);
+    let h=Math.min(pagePx,canvas.height-y);
+    if(cuts&&cuts.length&&y+h<canvas.height){
+      let best=0;
+      for(const c of cuts){if(c>y&&c<=y+h)best=c-y;}
+      if(best>pagePx*0.22)h=best;
+    }
     const c=document.createElement('canvas');c.width=canvas.width;c.height=h;
     c.getContext('2d').drawImage(canvas,0,y,canvas.width,h,0,0,canvas.width,h);
     if(i)pdf.addPage();
@@ -2690,7 +2708,7 @@ async function traderDetail(id){
 }
 
 /* ===== trader invoice & statement ===== */
-function invShare(invId,fileBase,phone,txt){
+function invShare(invId,fileBase,phone,txt,opts){
   const makePNG=async()=>{
     const el=document.getElementById(invId);
     const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});
@@ -2699,7 +2717,7 @@ function invShare(invId,fileBase,phone,txt){
   document.getElementById('wa').onclick=async()=>{
     const b=document.getElementById('wa');const lbl=b.innerHTML;b.innerHTML='<span class="spin"></span>';b.disabled=true;
     try{
-      const file=await pdfFromEl(document.getElementById('inv'),`${fileBase}.pdf`);
+      const file=await pdfFromEl(document.getElementById('inv'),`${fileBase}.pdf`,opts);
       if(navigator.canShare&&navigator.canShare({files:[file]})){
         await navigator.share({files:[file],title:'شوجر ستور'});
       }else{
@@ -2759,17 +2777,30 @@ async function traderStatementScreen(tid){
   shell('كشف حساب','جاهز يتبعت للتاجر','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
   const p=(await getTraders()).find(x=>+x.id===+tid);
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
-  const rows=(await getTraderLedger()).filter(r=>+r.trader_id===+tid).sort((a,c)=>String(a.created_at).localeCompare(String(c.created_at)));
+  const byDate=(a,c)=>String(a.entry_date||a.created_at).localeCompare(String(c.entry_date||c.created_at))||((+a.id)-(+c.id));
+  const rows=(await getTraderLedger()).filter(r=>+r.trader_id===+tid).sort(byDate);
   const took=(rows||[]).filter(r=>r.kind==='sale').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
   let bal=0;
   const sales=rows.filter(r=>r.kind==='sale');
   const pays=rows.filter(r=>r.kind==='payment');
-  const phPaths=[...new Set(sales.flatMap(r=>r.photos||[]))];
+  /* v162: صف لكل منتج — صورة + وصف + عدد + سعر */
+  const prodRows=[];
+  sales.forEach(r=>{
+    const its=(Array.isArray(r.items)&&r.items.length)?r.items:[{desc:r.note||'بضاعة',qty:1,price:+r.amount_egp||0}];
+    its.forEach((it,j)=>{
+      let ph=null;
+      try{if(it.bag&&typeof window.bagItemMatch==='function'){const m=window.bagItemMatch(it.bag,it.desc);if(m&&m.item&&m.item.photo)ph=m.item.photo;}}catch(e){}
+      if(!ph&&Array.isArray(r.photos)&&r.photos[j])ph=r.photos[j];
+      prodRows.push({desc:it.desc||'قطعة',qty:+it.qty||1,price:+it.price||0,photo:ph});
+    });
+  });
+  const phPaths=[...new Set(prodRows.map(x=>x.photo).filter(Boolean))];
   const phUrls=await signedPhotos(phPaths);
+  const urlOf=ph=>{const i=phPaths.indexOf(ph);return i>=0?(phUrls[i]||''):'';};
   document.querySelector('.wrap').innerHTML=`
   <div class="invwrap">
-    <div class="inv" id="inv">
+    <div class="inv stmt" id="inv">
       <div class="head">
         <img src="logo.jpg">
         <div class="t"><b>شوجر ستور</b><span>فاتورة تاجر جملة</span></div>
@@ -2777,10 +2808,9 @@ async function traderStatementScreen(tid){
       </div>
       <div class="cl"><span>التاجر</span><b>${esc(p.name)}</b></div>
       ${invPhoneRow('الموبايل',p.phone)}
-      ${sales.some(r=>Array.isArray(r.items)&&r.items.length)?`<div class="cl" style="margin-top:6px"><span><b>المنتجات</b></span></div>
-      <table><tr><th>المنتج</th><th>العدد</th><th>السعر</th><th>الإجمالي</th></tr>
-      ${sales.flatMap(r=>Array.isArray(r.items)?r.items:[]).map(i=>`<tr><td>${esc(i.desc||'قطعة')}</td><td>${i.qty||1}</td><td>${fmt(+i.price||0)}</td><td>${fmt((+i.price||0)*(i.qty||1))}</td></tr>`).join('')}</table>`:''}
-      ${phUrls.length?`<div class="photos" style="flex-wrap:wrap;margin:8px 0">${phUrls.map(u=>`<img src="${u}" crossorigin="anonymous" style="width:84px;height:84px">`).join('')}</div>`:''}
+      ${prodRows.length?`<div class="cl" style="margin-top:6px"><span><b>المنتجات</b></span></div>
+      <table class="ptable"><tr><th>الصورة</th><th>المنتج</th><th>العدد</th><th>السعر</th></tr>
+      ${prodRows.map(x=>{const u=urlOf(x.photo);return `<tr><td style="width:52px">${u?`<img src="${u}" crossorigin="anonymous" style="width:44px;height:44px;object-fit:cover;border-radius:8px;display:block">`:`<div class="invph" title="مفيش صورة">👜</div>`}</td><td>${esc(x.desc)}</td><td>${x.qty}</td><td>${fmt(x.price)}</td></tr>`;}).join('')}</table>`:''}
       <div class="cl" style="margin-top:6px"><span><b>الحساب والدفعات</b></span></div>
       <table>
         <tr><th>التاريخ</th><th>البيان</th><th>المبلغ</th><th>الباقي</th></tr>
@@ -2789,7 +2819,6 @@ async function traderStatementScreen(tid){
       <div class="sums">
         <div class="cl"><span>إجمالي البضاعة</span><b>${money(took)}</b></div>
         <div class="cl"><span>إجمالي المدفوع</span><b>${money(paid)}</b></div>
-        <div class="cl tot rem"><span>الباقي على التاجر</span><b>${money(took-paid)}</b></div>
       </div>
       <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕</div>
     </div>
@@ -2803,7 +2832,7 @@ async function traderStatementScreen(tid){
       <a class="btn ghost" href="#/traders/${tid}" style="text-decoration:none;display:flex">رجوع لحساب التاجر</a>
     </div>
   </div>`;
-  invShare('inv',`كشف-حساب-${p.id}`,p.phone,`كشف حسابك من شوجر ستور 💕\nإجمالي البضاعة: ${money(took)}\nالمدفوع: ${money(paid)}\nالباقي: ${money(took-paid)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
+  invShare('inv',`كشف-حساب-${p.id}`,p.phone,`كشف حسابك من شوجر ستور 💕\nإجمالي البضاعة: ${money(took)}\nالمدفوع: ${money(paid)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`,{rowSafe:true});
 }
 
 /* ===== accounts hub ===== */
