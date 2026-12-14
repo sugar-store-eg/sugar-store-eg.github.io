@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='165';
+const APP_VER='166';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -2503,7 +2503,7 @@ async function sellerStatementScreen(sid){
   const bagPaid=bid=>bagLinked(bid)+bagAllocSum(bid,ALLOCS);
   const allocTotal=(ALLOCS||[]).reduce((a,x)=>a+(+x.amount_egp||0),0);
   const manOwed=mine.filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0);
-  const manPaid=mine.filter(r=>r.kind==='paid'&&!r.bag_id).reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const manPaid=0; /* الدفعات العامة بتتحسب في توزيع الباجات وسطر «غير موزّع» — مش هنا عشان مايتحسبوش مرتين */
   const tOwed=manOwed+myBags.reduce((a,b)=>a+bagOwed(b,ordersAll,PRICES),0);
   const tPaid=mine.filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const bagName=id=>{const bb=bagById(id);return bb?bb.name:'';};
@@ -2520,7 +2520,7 @@ async function sellerStatementScreen(sid){
       <table>
         <tr><th>الباج</th><th>التاريخ</th><th>المستحق</th><th>المدفوع</th><th>الباقي</th></tr>
         ${myBags.map(b=>{const bp=bagPaid(b.id),od=bagOwed(b,ordersAll,PRICES),pcw=bagPricing(b.id,ordersAll,PRICES,bagTotals(b,ordersAll).value),dv=pcw.allPriced&&Math.abs(pcw.due-od)>0.5;return `<tr><td>${esc(b.name)}${b.supplier_total==null?' <span style="font-size:11px;color:#8a7a72">(من القطع)</span>':''}${dv?`<div style="font-size:11px;color:#b3261e">⚠ المستحق من القطع ${fmt(pcw.due)}</div>`:''}</td><td>${b.confirm_date?fmtD(b.confirm_date):'-'}</td><td>${fmt(od)}</td><td>${fmt(bp)}</td><td>${fmt(od-bp)}</td></tr>`;}).join('')||'<tr><td colspan="5">مفيش باجات</td></tr>'}
-        ${manOwed||manPaid?`<tr><td>حركات يدوية</td><td>-</td><td>${fmt(manOwed)}</td><td>${fmt(manPaid)}</td><td>${fmt(manOwed-manPaid)}</td></tr>`:''}
+        ${manOwed?`<tr><td>حركات يدوية</td><td>-</td><td>${fmt(manOwed)}</td><td>0</td><td>${fmt(manOwed)}</td></tr>`:''}
       </table>
       ${(()=>{const pays=mine.filter(r=>r.kind==='paid').sort((a,b2)=>String(a.entry_date||a.created_at).localeCompare(String(b2.entry_date||b2.created_at)));
         if(!pays.length)return '';

@@ -1,5 +1,5 @@
-const CACHE='ss-v165';
-const CORE=['./','index.html','styles.css?v=165','app.js?v=165','bag-items.js?v=165','manifest.webmanifest'];
+const CACHE='ss-v166';
+const CORE=['./','index.html','styles.css?v=166','app.js?v=166','bag-items.js?v=166','manifest.webmanifest'];
 const EXTRA=['fa-tajawal.css','logo.jpg','icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js',
   'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js',
