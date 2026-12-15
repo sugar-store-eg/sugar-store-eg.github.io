@@ -2616,6 +2616,14 @@ async function traderDetail(id){
       <div class="stat"><b style="color:${took-paid>0?'var(--red)':'var(--green)'}">${money(took-paid)}</b><span>الباقي عليه</span></div>
     </div>
     <a class="btn" href="#/traders/${id}/statement" style="text-decoration:none;color:#fff">🧾 فاتورة التاجر (منتجات وصور ودفعات)</a>
+    <div class="card">
+      <div class="mb"><b>📦 حالة وصول البضاعة</b> <span class="muted" style="font-size:12px">(علّمي اللي وصل — الفاتورة بتطلع باللي وصل بس)</span></div>
+      ${trdStatusRows(rows)}
+      <div class="row mt">
+        <button class="btn sm" id="trdInv" ${trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it)).length?'':'disabled'}>🧾 اعمل فاتورة باللي وصل${(()=>{const q=trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it));return q.length?` (${q.length} صنف · ${money(q.reduce((a,x)=>a+trdLine(x.it),0))})`:'';})()}</button>
+        <button class="btn ghost sm" id="trdAll" style="flex:none;width:auto">علّمي الكل وصل</button>
+      </div>
+    </div>
     <div class="card noprint">
       <div class="seg" id="kSeg">
         <button data-k="sale" class="on">🧾 بضاعة اتاخدت</button>
@@ -2663,6 +2671,48 @@ async function traderDetail(id){
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>
     <a class="btn ghost" href="#/traders" style="text-decoration:none;display:flex">رجوع للتجار</a>`;
+  const trdToggle=async(key)=>{
+    const parts=String(key).split(':');const rid=+parts[0],ix=+parts[1];
+    const row=rows.find(r=>+r.id===rid);
+    if(!row||!Array.isArray(row.items)||!row.items[ix])return;
+    const was=trdItemDelivered(row.items[ix]);
+    const items=row.items.map((x,k)=>k===ix?Object.assign({},x,{delivered:!was}):x);
+    const {error}=await sb.from('ss_trader_ledger').update({items}).eq('id',rid);
+    if(error){toast('مش عارف أحفظ: '+error.message);return;}
+    chWrite({action:'update',entity:'ss_trader_ledger',entity_id:String(rid),label:'حالة وصول «'+String(row.items[ix].desc||'قطعة')+'»: '+(was?'موصلش':'وصل'),before:{delivered:was},after:{delivered:!was}});
+    dqBust();traderDetail(id);
+  };
+  document.querySelectorAll('[data-trdl]').forEach(b=>b.onclick=()=>trdToggle(b.dataset.trdl));
+  const trdAllBtn=document.getElementById('trdAll');
+  if(trdAllBtn)trdAllBtn.onclick=async()=>{
+    const touched=[];
+    for(const r of rows.filter(x=>x.kind==='sale'&&Array.isArray(x.items))){
+      if(!r.items.some(it=>!trdItemDelivered(it)))continue;
+      const items=r.items.map(it=>trdItemDelivered(it)?it:Object.assign({},it,{delivered:true}));
+      const {error}=await sb.from('ss_trader_ledger').update({items}).eq('id',r.id);
+      if(!error)touched.push(r.id);
+    }
+    if(!touched.length){toast('كل البضاعة متعلّمة وصل خلاص');return;}
+    chWrite({action:'update',entity:'ss_trader_ledger',entity_id:String(touched[0]),label:'تعليم كل بضاعة التاجر كوصل ('+touched.length+' حركة)'});
+    dqBust();toast('كل البضاعة اتعلّمت وصل ✅');traderDetail(id);
+  };
+  const trdInvBtn=document.getElementById('trdInv');
+  if(trdInvBtn)trdInvBtn.onclick=async()=>{
+    const q=trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it));
+    if(!q.length){toast('مفيش بضاعة وصلت ولسه محصلتش فاتورة');return;}
+    const batch=new Date().toISOString();
+    const byRow={};
+    q.forEach(x=>{(byRow[x.row.id]=byRow[x.row.id]||[]).push(x.ix);});
+    trdInvBtn.disabled=true;trdInvBtn.innerHTML='<span class="spin"></span>';
+    for(const rid of Object.keys(byRow)){
+      const row=rows.find(r=>+r.id===+rid);
+      const items=row.items.map((it,k)=>byRow[rid].indexOf(k)>=0?Object.assign({},it,{inv:batch}):it);
+      const {error}=await sb.from('ss_trader_ledger').update({items}).eq('id',+rid);
+      if(error){toast('مش عارف أحفظ الفاتورة: '+error.message);trdInvBtn.disabled=false;trdInvBtn.textContent='🧾 اعمل فاتورة باللي وصل';return;}
+    }
+    chWrite({action:'update',entity:'ss_trader_ledger',entity_id:String(q[0].row.id),label:'فاتورة جملة جديدة ('+q.length+' صنف · '+money(q.reduce((a,x)=>a+trdLine(x.it),0))+')'});
+    dqBust();location.hash='#/traders/'+id+'/invb/'+encodeURIComponent(batch);
+  };
   const photoCtxFor=(rid)=>{
     const row=rowsAll.find(x=>+x.id===rid)||{};
     const paths=Array.isArray(row.photos)?row.photos.slice():[];
@@ -2823,6 +2873,99 @@ function invShare(invId,fileBase,phone,txt,opts){
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${fileBase}.png`;a.click();
   };
   document.getElementById('pdf').onclick=()=>window.print();
+}
+
+
+/* ===== v167: حالة وصول بضاعة التاجر + فواتير الدفعات ===== */
+const TRD_BATCH_KEY=it=>String((it&&it.inv)||'');
+const trdItemDelivered=it=>!!it&&it.delivered!==false;
+function trdBatches(rows){
+  const set=new Set();
+  (rows||[]).forEach(r=>{if(r.kind!=='sale'||!Array.isArray(r.items))return;r.items.forEach(it=>{const b=TRD_BATCH_KEY(it);if(b)set.add(b);});});
+  return [...set].sort();
+}
+function trdBatchNo(rows,b){const bs=trdBatches(rows);const i=bs.indexOf(String(b));return i<0?null:i+1;}
+function trdFlatItems(rows){
+  const out=[];
+  (rows||[]).filter(r=>r.kind==='sale').forEach(r=>{
+    const its=(Array.isArray(r.items)&&r.items.length)?r.items:[{desc:r.note||'بضاعة',qty:1,price:+r.amount_egp||0}];
+    its.forEach((it,ix)=>out.push({row:r,it,ix}));
+  });
+  return out;
+}
+const trdLine=it=>(+it.price||0)*(+it.qty||1);
+function trdStatusRows(rows){
+  const out=[];
+  trdFlatItems(rows).sort((a,c)=>String(c.row.entry_date||c.row.created_at).localeCompare(String(a.row.entry_date||a.row.created_at))||(+c.row.id-+a.row.id)).forEach(x=>{
+    const it=x.it,dl=trdItemDelivered(it),b=TRD_BATCH_KEY(it),no=b?trdBatchNo(rows,b):null;
+    out.push(`<div class="led" style="align-items:flex-start;gap:8px">
+      <button class="chip ${dl?'on':''}" data-trdl="${x.row.id}:${x.ix}" style="flex:none">${dl?'✓ وصل':'⏳ موصلش'}</button>
+      <span style="flex:1"><b style="font-size:13.5px">${esc(it.desc||'قطعة')}</b>${+it.qty>1?` ×${it.qty}`:''} <span class="muted">· ${money(trdLine(it))}</span>
+        <br><span class="muted" style="font-size:11.5px">${fmtD(x.row.entry_date||x.row.created_at)}${b?` · 🧾 اتحسبت في فاتورة #${no}`:' · لسه متحسبتش في أي فاتورة'}</span></span>
+    </div>`);
+  });
+  return out.join('')||'<div class="muted">مفيش بضاعة مسجلة لسه</div>';
+}
+
+async function traderBatchInvoiceScreen(tid,batch){
+  shell('فاتورة جملة','جاهزة تتبعت للتاجر','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  const p=(await getTraders()).find(x=>+x.id===+tid);
+  const all=(await getTraderLedgerAll()).filter(r=>+r.trader_id===+tid&&!isCancelled(r));
+  if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
+  batch=decodeURIComponent(batch);
+  const flat=trdFlatItems(all);
+  const inB=flat.filter(x=>TRD_BATCH_KEY(x.it)===batch);
+  if(!inB.length){document.querySelector('.wrap').innerHTML='<div class="empty">الفاتورة دي مش موجودة</div>';return;}
+  const older=flat.filter(x=>{const b=TRD_BATCH_KEY(x.it);return b&&b<batch;});
+  const pending=flat.filter(x=>!TRD_BATCH_KEY(x.it)&&!trdItemDelivered(x.it));
+  const readyNotInv=flat.filter(x=>!TRD_BATCH_KEY(x.it)&&trdItemDelivered(x.it));
+  const no=trdBatchNo(all,batch);
+  const sum=arr=>arr.reduce((a,x)=>a+trdLine(x.it),0);
+  const paid=all.filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const took=sum(flat),invThis=sum(inB),invPrev=sum(older),pendSum=sum(pending);
+  const due=took-paid;
+  const rowHtml=x=>`<tr><td>${esc(x.it.desc||'قطعة')}</td><td>${x.it.qty||1}</td><td>${fmt(+x.it.price||0)}</td><td>${fmt(trdLine(x.it))}</td></tr>`;
+  const oldHtml=x=>`<tr class="trd-old"><td style="text-decoration:line-through">${esc(x.it.desc||'قطعة')}</td><td style="text-decoration:line-through">${x.it.qty||1}</td><td style="text-decoration:line-through">${fmt(+x.it.price||0)}</td><td style="text-decoration:line-through">${fmt(trdLine(x.it))}</td><td class="muted" style="font-size:10px;white-space:nowrap">فاتورة #${trdBatchNo(all,TRD_BATCH_KEY(x.it))||'—'}</td></tr>`;
+  const pendHtml=x=>`<tr class="trd-pend"><td>${esc(x.it.desc||'قطعة')}</td><td>${x.it.qty||1}</td><td>${fmt(+x.it.price||0)}</td><td>${fmt(trdLine(x.it))}</td><td class="muted" style="font-size:10px;white-space:nowrap">لسه موصلش</td></tr>`;
+  document.querySelector('.wrap').innerHTML=`
+  <div class="invwrap">
+    <div class="inv" id="inv">
+      <div class="head">
+        <img src="logo.jpg">
+        <div class="t"><b>شوجر ستور</b><span>فاتورة جملة</span></div>
+        <div class="no">#${no||'—'}<br>${fmtD(batch)}</div>
+      </div>
+      <div class="cl"><span>التاجر</span><b>${esc(p.name)}</b></div>
+      ${invPhoneRow('الموبايل',p.phone)}
+      <table>
+        <thead><tr><th>القطعة</th><th>العدد</th><th>سعر القطعة</th><th>الإجمالي</th><th></th></tr></thead>
+        <tbody>
+          ${inB.map(rowHtml).join('')}
+          ${older.length?`<tr><td colspan="5" style="background:#fff;border:0;padding:8px 4px 2px"><b style="font-size:11px;color:#8a6b76">اتحسبت في فواتير قبل كده (وصلت واتدفعت)</b></td></tr>${older.map(oldHtml).join('')}`:''}
+          ${pending.length?`<tr><td colspan="5" style="background:#fff;border:0;padding:8px 4px 2px"><b style="font-size:11px;color:#8a6b76">لسه موصلش — هيتحسب في فاتورة لما يوصل</b></td></tr>${pending.map(pendHtml).join('')}`:''}
+        </tbody>
+      </table>
+      <div class="sums">
+        <div class="cl"><span>إجمالي الفاتورة دي</span><b>${money(invThis)}</b></div>
+        ${invPrev>0?`<div class="cl"><span>اتحسب في فواتير قبل كده</span><b>${money(invPrev)}</b></div>`:''}
+        <div class="cl tot"><span>إجمالي حسابك (كل البضاعة)</span><b>${money(took)}</b></div>
+        <div class="cl"><span>دفعت</span><b style="color:#2e7d32">${money(paid)}</b></div>
+        <div class="cl rem"><span>الباقي عليك</span><b>${money(due)}</b></div>
+        ${pendSum>0?`<div class="cl"><span class="muted" style="font-size:10.5px">منها لسه موصلش</span><b class="muted" style="font-size:10.5px">${money(pendSum)}</b></div>`:''}
+      </div>
+      <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕<br>الدفع: فودافون كاش · اتصالات كاش · انستاباي</div>
+    </div>
+    <div class="invbtns">
+      <button class="btn" id="wa">📤 ابعت الملف PDF واتساب</button>
+      <div class="row">
+        <button class="btn line" id="img">🖼 حفظ صورة</button>
+        <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
+      </div>
+      ${INV_NOTE}
+      <a class="btn ghost" href="#/traders/${tid}" style="text-decoration:none;display:flex">رجوع لحساب التاجر</a>
+    </div>
+  </div>`;
+  invShare('inv',`فاتورة-جملة-${no||''}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم: #${no||''}\nالفاتورة دي: ${money(invThis)}\nإجمالي حسابك: ${money(took)}\nدفعت: ${money(paid)}\nالباقي عليك: ${money(due)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
 }
 
 async function traderInvoiceScreen(tid,lid){
@@ -4261,6 +4404,8 @@ async function route(){
   if(bgP)return photoSheetScreen(+bgP[1]);
   const bgSS=h.match(/^#\/bags\/(\d+)\/seller-statement$/);
   if(bgSS)return bagSellerStatementScreen(+bgSS[1]);
+  const trB=h.match(/^#\/traders\/(\d+)\/invb\/(.+)$/);
+  if(trB)return traderBatchInvoiceScreen(+trB[1],trB[2]);
   const trI=h.match(/^#\/traders\/(\d+)\/inv\/(\d+)$/);
   if(trI)return traderInvoiceScreen(+trI[1],+trI[2]);
   const trS=h.match(/^#\/traders\/(\d+)\/statement$/);
