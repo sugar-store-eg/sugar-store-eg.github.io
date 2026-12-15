@@ -2921,9 +2921,16 @@ async function traderBatchInvoiceScreen(tid,batch){
   const readyNotInv=flat.filter(x=>!TRD_BATCH_KEY(x.it)&&trdItemDelivered(x.it));
   const no=trdBatchNo(all,batch);
   const sum=arr=>arr.reduce((a,x)=>a+trdLine(x.it),0);
-  const paid=all.filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const ts=v=>{const t=new Date(v||0).getTime();return isNaN(t)?0:t;};
+  const batches=trdBatches(all),myIdx=batches.indexOf(batch),prevB=myIdx>0?batches[myIdx-1]:null;
+  const pFrom=prevB?ts(prevB):-Infinity,pTo=ts(batch);
+  const pays=all.filter(r=>r.kind==='payment').map(r=>({a:+r.amount_egp||0,t:ts(r.created_at||r.entry_date)}));
+  const paidBefore=pays.filter(x=>x.t<pFrom).reduce((a,x)=>a+x.a,0);
+  const paidThis=pays.filter(x=>x.t>=pFrom&&x.t<=pTo).reduce((a,x)=>a+x.a,0);
+  const paidAfter=pays.filter(x=>x.t>pTo).reduce((a,x)=>a+x.a,0);
   const took=sum(flat),invThis=sum(inB),invPrev=sum(older),pendSum=sum(pending);
-  const due=took-paid;
+  const invoiced=invThis+invPrev;
+  const due=invoiced-paidBefore-paidThis;
   const rowHtml=x=>`<tr><td>${esc(x.it.desc||'قطعة')}</td><td>${x.it.qty||1}</td><td>${fmt(+x.it.price||0)}</td><td>${fmt(trdLine(x.it))}</td></tr>`;
   const oldHtml=x=>`<tr class="trd-old"><td style="text-decoration:line-through">${esc(x.it.desc||'قطعة')}</td><td style="text-decoration:line-through">${x.it.qty||1}</td><td style="text-decoration:line-through">${fmt(+x.it.price||0)}</td><td style="text-decoration:line-through">${fmt(trdLine(x.it))}</td><td class="muted" style="font-size:10px;white-space:nowrap">فاتورة #${trdBatchNo(all,TRD_BATCH_KEY(x.it))||'—'}</td></tr>`;
   const pendHtml=x=>`<tr class="trd-pend"><td>${esc(x.it.desc||'قطعة')}</td><td>${x.it.qty||1}</td><td>${fmt(+x.it.price||0)}</td><td>${fmt(trdLine(x.it))}</td><td class="muted" style="font-size:10px;white-space:nowrap">لسه موصلش</td></tr>`;
@@ -2948,10 +2955,12 @@ async function traderBatchInvoiceScreen(tid,batch){
       <div class="sums">
         <div class="cl"><span>إجمالي الفاتورة دي</span><b>${money(invThis)}</b></div>
         ${invPrev>0?`<div class="cl"><span>اتحسب في فواتير قبل كده</span><b>${money(invPrev)}</b></div>`:''}
-        <div class="cl tot"><span>إجمالي حسابك (كل البضاعة)</span><b>${money(took)}</b></div>
-        <div class="cl"><span>دفعت</span><b style="color:#2e7d32">${money(paid)}</b></div>
-        <div class="cl rem"><span>الباقي عليك</span><b>${money(due)}</b></div>
-        ${pendSum>0?`<div class="cl"><span class="muted" style="font-size:10.5px">منها لسه موصلش</span><b class="muted" style="font-size:10.5px">${money(pendSum)}</b></div>`:''}
+        <div class="cl tot"><span>إجمالي المطلوب (كل اللي اتحسب في فواتير)</span><b>${money(invoiced)}</b></div>
+        <div class="cl"><span>مدفوع سابقًا</span><b style="color:#2e7d32">${money(paidBefore)}</b></div>
+        <div class="cl"><span>مدفوع مع الفاتورة دي</span><b style="color:#2e7d32">${money(paidThis)}</b></div>
+        <div class="cl rem"><span>الباقي عليها</span><b>${money(due)}</b></div>
+        ${paidAfter>0?`<div class="cl"><span class="muted" style="font-size:10.5px">دفعات بعد الفاتورة دي (تظهر في الفاتورة الجاية)</span><b class="muted" style="font-size:10.5px">${money(paidAfter)}</b></div>`:''}
+        ${pendSum>0?`<div class="cl"><span class="muted" style="font-size:10.5px">منها لسه موصلش (مش داخل في المطلوب)</span><b class="muted" style="font-size:10.5px">${money(pendSum)}</b></div>`:''}
       </div>
       <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕<br>الدفع: فودافون كاش · اتصالات كاش · انستاباي</div>
     </div>
@@ -2965,7 +2974,7 @@ async function traderBatchInvoiceScreen(tid,batch){
       <a class="btn ghost" href="#/traders/${tid}" style="text-decoration:none;display:flex">رجوع لحساب التاجر</a>
     </div>
   </div>`;
-  invShare('inv',`فاتورة-جملة-${no||''}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم: #${no||''}\nالفاتورة دي: ${money(invThis)}\nإجمالي حسابك: ${money(took)}\nدفعت: ${money(paid)}\nالباقي عليك: ${money(due)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
+  invShare('inv',`فاتورة-جملة-${no||''}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم: #${no||''}\nالفاتورة دي: ${money(invThis)}\nإجمالي المطلوب: ${money(invoiced)}\nمدفوع سابقًا: ${money(paidBefore)}\nمدفوع مع الفاتورة دي: ${money(paidThis)}\nالباقي عليها: ${money(due)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
 }
 
 async function traderInvoiceScreen(tid,lid){
