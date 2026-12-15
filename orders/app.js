@@ -2671,30 +2671,58 @@ async function traderDetail(id){
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>
     <a class="btn ghost" href="#/traders" style="text-decoration:none;display:flex">رجوع للتجار</a>`;
+  /* تحديث في المكان: مفيش إعادة تحميل للصفحة ولا رجوع لأول القايمة — الـ scroll والفلاتر والبحث بيفضلوا زي ما هما */
+  const trdChipEl=key=>document.querySelector('[data-trdl="'+key+'"]');
+  const trdPaintChip=(key,dl)=>{
+    const b=trdChipEl(key);if(!b)return;
+    b.classList.toggle('on',!!dl);
+    b.textContent=dl?'✓ وصل':'⏳ موصلش';
+  };
+  const trdRefreshBtn=()=>{
+    const btn=document.getElementById('trdInv');if(!btn)return;
+    const q=trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it));
+    btn.disabled=!q.length;
+    btn.textContent=q.length?('🧾 اعمل فاتورة باللي وصل ('+q.length+' صنف · '+money(q.reduce((a,x)=>a+trdLine(x.it),0))+')'):'🧾 اعمل فاتورة باللي وصل';
+  };
   const trdToggle=async(key)=>{
     const parts=String(key).split(':');const rid=+parts[0],ix=+parts[1];
     const row=rows.find(r=>+r.id===rid);
     if(!row||!Array.isArray(row.items)||!row.items[ix])return;
     const was=trdItemDelivered(row.items[ix]);
-    const items=row.items.map((x,k)=>k===ix?Object.assign({},x,{delivered:!was}):x);
-    const {error}=await sb.from('ss_trader_ledger').update({items}).eq('id',rid);
-    if(error){toast('مش عارف أحفظ: '+error.message);return;}
+    row.items[ix]=Object.assign({},row.items[ix],{delivered:!was});
+    trdPaintChip(key,!was);trdRefreshBtn();
+    const {error}=await sb.from('ss_trader_ledger').update({items:row.items}).eq('id',rid);
+    if(error){
+      row.items[ix]=Object.assign({},row.items[ix],{delivered:was});
+      trdPaintChip(key,was);trdRefreshBtn();
+      toast('مش عارف أحفظ: '+error.message);return;
+    }
     chWrite({action:'update',entity:'ss_trader_ledger',entity_id:String(rid),label:'حالة وصول «'+String(row.items[ix].desc||'قطعة')+'»: '+(was?'موصلش':'وصل'),before:{delivered:was},after:{delivered:!was}});
-    dqBust();traderDetail(id);
+    dqBust();
   };
   document.querySelectorAll('[data-trdl]').forEach(b=>b.onclick=()=>trdToggle(b.dataset.trdl));
   const trdAllBtn=document.getElementById('trdAll');
   if(trdAllBtn)trdAllBtn.onclick=async()=>{
+    const changed=[];
+    rows.filter(x=>x.kind==='sale'&&Array.isArray(x.items)).forEach(r=>{
+      if(!r.items.some(it=>!trdItemDelivered(it)))return;
+      r.items=r.items.map((it,k)=>{
+        if(trdItemDelivered(it))return it;
+        trdPaintChip(r.id+':'+k,true);
+        return Object.assign({},it,{delivered:true});
+      });
+      changed.push(r);
+    });
+    if(!changed.length){toast('كل البضاعة متعلّمة وصل خلاص');return;}
+    trdRefreshBtn();
     const touched=[];
-    for(const r of rows.filter(x=>x.kind==='sale'&&Array.isArray(x.items))){
-      if(!r.items.some(it=>!trdItemDelivered(it)))continue;
-      const items=r.items.map(it=>trdItemDelivered(it)?it:Object.assign({},it,{delivered:true}));
-      const {error}=await sb.from('ss_trader_ledger').update({items}).eq('id',r.id);
+    for(const r of changed){
+      const {error}=await sb.from('ss_trader_ledger').update({items:r.items}).eq('id',r.id);
       if(!error)touched.push(r.id);
     }
-    if(!touched.length){toast('كل البضاعة متعلّمة وصل خلاص');return;}
+    if(!touched.length){toast('مش عارف أحفظ التعديل — جربي تاني');return;}
     chWrite({action:'update',entity:'ss_trader_ledger',entity_id:String(touched[0]),label:'تعليم كل بضاعة التاجر كوصل ('+touched.length+' حركة)'});
-    dqBust();toast('كل البضاعة اتعلّمت وصل ✅');traderDetail(id);
+    dqBust();toast('كل البضاعة اتعلّمت وصل ✅');
   };
   const trdInvBtn=document.getElementById('trdInv');
   if(trdInvBtn)trdInvBtn.onclick=async()=>{
