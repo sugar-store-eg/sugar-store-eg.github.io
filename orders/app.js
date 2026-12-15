@@ -4153,7 +4153,7 @@ async function getQuickItems(){
     return data||[];
   },20);
 }
-let QKED=null,QKNEWPHOTOS=[],QKPH=null;
+let QKED=null,QKNEWPHOTOS=[],QKPH=null,QKCONF=null;
 function qkPhotosOf(r){
   const arr=Array.isArray(r&&r.photos)?r.photos.filter(Boolean):[];
   const one=r&&r.photo?[r.photo]:[];
@@ -4207,7 +4207,11 @@ function quickScreen(){
           <div class="qkprice">${r.price_egp!=null?money(r.price_egp):'<span class="muted">مفيش سعر</span>'}</div>
           ${(r.buyer_name||r.buyer_phone)?`<div class="qkbuy">👤 ${esc(r.buyer_name||'')}${r.buyer_phone?` · <a href="${esc(telHref(r.buyer_phone))}" class="qkphone">${esc(r.buyer_phone)}</a>${waBtn(r.buyer_phone)}`:''}</div>`:'<div class="qkbuy muted">مفيش حد لسه</div>'}
           ${r.note?`<div class="qknote">📝 ${esc(r.note)}</div>`:''}
-          <div class="qkacts">${chip(r)}<button class="chip noprint" data-qkst="${r.id}">${r.status==='اتباع'?'↩️ رجّعه متاح':'✅ اتباع'}</button><button class="chip noprint" data-qkph="${r.id}">🖼 الصور (${phs.length})</button><button class="chip noprint" data-qke="${r.id}">✏️ تعديل</button><button class="chip noprint" data-qkdel="${r.id}">🗑</button></div>
+          ${(QKCONF===+r.id&&r.status!=='اتباع')?`<div class="qkacts" style="gap:6px">
+            <span class="muted" style="flex:1;font-size:12.5px">متأكد إنه اتباع؟</span>
+            <button class="chip on noprint" data-qkyes="${r.id}">✅ أيوه اتباع</button>
+            <button class="chip noprint" data-qkno="${r.id}">إلغاء</button>
+          </div>`:`<div class="qkacts">${chip(r)}<button class="chip noprint" data-qkst="${r.id}">${r.status==='اتباع'?'↩️ رجّعه متاح':'✅ اتباع'}</button><button class="chip noprint" data-qkph="${r.id}">🖼 الصور (${phs.length})</button><button class="chip noprint" data-qke="${r.id}">✏️ تعديل</button><button class="chip noprint" data-qkdel="${r.id}">🗑</button></div>`}
         </div>
       </div>
       ${QKPH===+r.id?gal(r):''}
@@ -4330,11 +4334,21 @@ function quickScreen(){
     document.querySelectorAll('[data-qkst]').forEach(b=>b.onclick=async()=>{
       const id=+b.dataset.qkst;const r=rows.find(x=>+x.id===id);if(!r)return;
       const to=(r.status==='اتباع')?'متاح':'اتباع';
+      if(to==='اتباع'){QKCONF=id;quickScreen();return;}
       b.disabled=true;
-      const {error}=await sb.from('ss_quick_items').update({status:to,sold_at:to==='اتباع'?new Date().toISOString():null}).eq('id',id);
+      const {error}=await sb.from('ss_quick_items').update({status:to,sold_at:null}).eq('id',id);
       if(error){toast('مش عارف أحفظ');b.disabled=false;return;}
       try{chWrite({action:'update',entity:'ss_quick_items',entity_id:String(id),label:'منتج فوري «'+(r.name||'')+'»: '+r.status+' ← '+to,before:{status:r.status},after:{status:to}});}catch(e){}
       dqBust();toast('اتحفظ ✅');quickScreen();
+    });
+    document.querySelectorAll('[data-qkno]').forEach(b=>b.onclick=()=>{QKCONF=null;quickScreen();});
+    document.querySelectorAll('[data-qkyes]').forEach(b=>b.onclick=async()=>{
+      const id=+b.dataset.qkyes;const r=rows.find(x=>+x.id===id);if(!r)return;
+      b.disabled=true;
+      const {error}=await sb.from('ss_quick_items').update({status:'اتباع',sold_at:new Date().toISOString()}).eq('id',id);
+      if(error){toast('مش عارف أحفظ');b.disabled=false;return;}
+      try{chWrite({action:'update',entity:'ss_quick_items',entity_id:String(id),label:'منتج فوري «'+(r.name||'')+'»: '+r.status+' ← اتباع',before:{status:r.status},after:{status:'اتباع'}});}catch(e){}
+      QKCONF=null;dqBust();toast('اتسجل اتباع ✅');quickScreen();
     });
     document.querySelectorAll('[data-qke]').forEach(b=>b.onclick=()=>{QKED=+b.dataset.qke;quickScreen();});
     document.querySelectorAll('[data-qkex]').forEach(b=>b.onclick=()=>{QKED=null;quickScreen();});
