@@ -2600,6 +2600,18 @@ async function traderDetail(id){
   const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const PHU={};
   await Promise.all((rows||[]).filter(r=>r.photos&&r.photos.length).map(async r=>{PHU[r.id]=await signedPhotos(r.photos);}));
+  /* صور الأصناف في كارت حالة الوصول (نفس صورة المنتج المستخدمة في الكشف) */
+  const trdItemsAll=trdFlatItems(rows);
+  trdItemsAll.forEach(x=>{
+    let ph=null;
+    try{if(x.it.bag&&typeof window.bagItemMatch==='function'){const m=window.bagItemMatch(x.it.bag,x.it.desc);if(m&&m.item&&m.item.photo)ph=m.item.photo;}}catch(e){}
+    if(!ph&&Array.isArray(x.row.photos)&&x.row.photos[x.ix])ph=x.row.photos[x.ix];
+    x.ph=ph||null;
+  });
+  const trdPhUniq=[...new Set(trdItemsAll.map(x=>x.ph).filter(Boolean))];
+  let trdPhUrls=[];
+  try{trdPhUrls=trdPhUniq.length?await signedPhotos(trdPhUniq):[];}catch(e){trdPhUrls=[];}
+  const trdUrlOf=ph=>{const i=trdPhUniq.indexOf(ph);return i>=0?(trdPhUrls[i]||''):'';};
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
       <div class="h"><b>${esc(p.name)}</b>${p.phone?`<a href="${esc(telHref(p.phone))}" style="text-decoration:none">📞 <span style="direction:ltr;unicode-bidi:embed">${esc(p.phone)}</span></a>${waBtn(p.phone)}`:''}</div>
@@ -2618,7 +2630,7 @@ async function traderDetail(id){
     <a class="btn" href="#/traders/${id}/statement" style="text-decoration:none;color:#fff">🧾 فاتورة التاجر (منتجات وصور ودفعات)</a>
     <div class="card">
       <div class="mb"><b>📦 حالة وصول البضاعة</b> <span class="muted" style="font-size:12px">(علّمي اللي وصل — الفاتورة بتطلع باللي وصل بس)</span></div>
-      ${trdStatusRows(rows)}
+      ${trdStatusRows(rows,trdUrlOf)}
       <div class="row mt">
         <button class="btn sm" id="trdInv" ${trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it)).length?'':'disabled'}>🧾 اعمل فاتورة باللي وصل${(()=>{const q=trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it));return q.length?` (${q.length} صنف · ${money(q.reduce((a,x)=>a+trdLine(x.it),0))})`:'';})()}</button>
         <button class="btn ghost sm" id="trdAll" style="flex:none;width:auto">علّمي الكل وصل</button>
@@ -2922,14 +2934,16 @@ function trdFlatItems(rows){
   return out;
 }
 const trdLine=it=>(+it.price||0)*(+it.qty||1);
-function trdStatusRows(rows){
+function trdStatusRows(rows,urlOf){
   const out=[];
   trdFlatItems(rows).sort((a,c)=>String(c.row.entry_date||c.row.created_at).localeCompare(String(a.row.entry_date||a.row.created_at))||(+c.row.id-+a.row.id)).forEach(x=>{
     const it=x.it,dl=trdItemDelivered(it),b=TRD_BATCH_KEY(it),no=b?trdBatchNo(rows,b):null;
-    out.push(`<div class="led" style="align-items:flex-start;gap:8px">
+    const u=(urlOf&&x.ph)?urlOf(x.ph):'';
+    out.push(`<div class="led" style="align-items:center;gap:8px">
+      ${u?`<img src="${u}" crossorigin="anonymous" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">`:'<div class="invph" style="width:44px;height:44px;flex:none" title="مفيش صورة">👜</div>'}
+      <span style="flex:1;min-width:0"><b style="font-size:13.5px">${esc(it.desc||'قطعة')}</b>${+it.qty>1?` ×${it.qty}`:''} <span class="muted">· ${money(trdLine(it))}</span>
+        <br><span class="muted" style="font-size:11.5px">${b?`🧾 اتحسبت في فاتورة #${no}`:'لسه متحسبتش في أي فاتورة'}</span></span>
       <button class="chip ${dl?'on':''}" data-trdl="${x.row.id}:${x.ix}" style="flex:none">${dl?'✓ وصل':'⏳ موصلش'}</button>
-      <span style="flex:1"><b style="font-size:13.5px">${esc(it.desc||'قطعة')}</b>${+it.qty>1?` ×${it.qty}`:''} <span class="muted">· ${money(trdLine(it))}</span>
-        <br><span class="muted" style="font-size:11.5px">${fmtD(x.row.entry_date||x.row.created_at)}${b?` · 🧾 اتحسبت في فاتورة #${no}`:' · لسه متحسبتش في أي فاتورة'}</span></span>
     </div>`);
   });
   return out.join('')||'<div class="muted">مفيش بضاعة مسجلة لسه</div>';
