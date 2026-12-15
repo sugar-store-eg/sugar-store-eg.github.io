@@ -2975,7 +2975,8 @@ async function traderBatchInvoiceScreen(tid,batch){
   const paidAfter=pays.filter(x=>x.t>pTo).reduce((a,x)=>a+x.a,0);
   const took=sum(flat),invThis=sum(inB),invPrev=sum(older),pendSum=sum(pending);
   const invoiced=invThis+invPrev;
-  const due=invoiced-paidBefore-paidThis;
+  const wasDue=invPrev-paidBefore;
+  const due=wasDue+invThis-paidThis;
   const rowHtml=x=>`<tr><td>${esc(x.it.desc||'قطعة')}</td><td>${x.it.qty||1}</td><td>${fmt(+x.it.price||0)}</td><td>${fmt(trdLine(x.it))}</td></tr>`;
   const oldHtml=x=>`<tr class="trd-old"><td style="text-decoration:line-through">${esc(x.it.desc||'قطعة')}</td><td style="text-decoration:line-through">${x.it.qty||1}</td><td style="text-decoration:line-through">${fmt(+x.it.price||0)}</td><td style="text-decoration:line-through">${fmt(trdLine(x.it))}</td><td class="muted" style="font-size:10px;white-space:nowrap">فاتورة #${trdBatchNo(all,TRD_BATCH_KEY(x.it))||'—'}</td></tr>`;
   const pendHtml=x=>`<tr class="trd-pend"><td>${esc(x.it.desc||'قطعة')}</td><td>${x.it.qty||1}</td><td>${fmt(+x.it.price||0)}</td><td>${fmt(trdLine(x.it))}</td><td class="muted" style="font-size:10px;white-space:nowrap">لسه موصلش</td></tr>`;
@@ -2998,12 +2999,10 @@ async function traderBatchInvoiceScreen(tid,batch){
         </tbody>
       </table>
       <div class="sums">
-        <div class="cl"><span>إجمالي الفاتورة دي</span><b>${money(invThis)}</b></div>
-        ${invPrev>0?`<div class="cl"><span>اتحسب في فواتير قبل كده</span><b>${money(invPrev)}</b></div>`:''}
-        <div class="cl tot"><span>إجمالي المطلوب</span><b>${money(invoiced)}</b></div>
-        <div class="cl"><span>مدفوع سابقًا</span><b style="color:#2e7d32">${money(paidBefore)}</b></div>
-        <div class="cl"><span>مدفوع مع الفاتورة دي</span><b style="color:#2e7d32">${money(paidThis)}</b></div>
-        <div class="cl rem"><span>الباقي عليها</span><b>${money(due)}</b></div>
+        ${invPrev>0?`<div class="cl"><span>كان عليه قبل الفاتورة دي</span><b>${money(wasDue)}</b></div>`:''}
+        <div class="cl tot"><span>مستحق عليه في الفاتورة دي</span><b>${money(invThis)}</b></div>
+        <div class="cl"><span>دفع مع الفاتورة دي</span><b style="color:#2e7d32">${money(paidThis)}</b></div>
+        <div class="cl rem"><span>الباقي عليه</span><b>${money(due)}</b></div>
         ${paidAfter>0?`<div class="cl"><span class="muted" style="font-size:10.5px">دفعات بعد الفاتورة دي (تظهر في الفاتورة الجاية)</span><b class="muted" style="font-size:10.5px">${money(paidAfter)}</b></div>`:''}
         ${pendSum>0?`<div class="cl"><span class="muted" style="font-size:10.5px">منها لسه موصلش — مش داخل في المطلوب</span><b class="muted" style="font-size:10.5px">${money(pendSum)}</b></div>`:''}
       </div>
@@ -3019,7 +3018,7 @@ async function traderBatchInvoiceScreen(tid,batch){
       <a class="btn ghost" href="#/traders/${tid}" style="text-decoration:none;display:flex">رجوع لحساب التاجر</a>
     </div>
   </div>`;
-  invShare('inv',`فاتورة-جملة-${no||''}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم: #${no||''}\nالفاتورة دي: ${money(invThis)}\nإجمالي المطلوب: ${money(invoiced)}\nمدفوع سابقًا: ${money(paidBefore)}\nمدفوع مع الفاتورة دي: ${money(paidThis)}\nالباقي عليها: ${money(due)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
+  invShare('inv',`فاتورة-جملة-${no||''}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم: #${no||''}\nمستحق عليه في الفاتورة دي: ${money(invThis)}\nدفع مع الفاتورة دي: ${money(paidThis)}\nالباقي عليه: ${money(due)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
 }
 
 async function traderInvoiceScreen(tid,lid){
@@ -3099,8 +3098,9 @@ async function traderStatementScreen(tid){
       <table class="ptable"><tr><th>الصورة</th><th>المنتج</th><th>العدد</th><th>السعر</th></tr>
       ${prodRows.map(x=>{const u=urlOf(x.photo);return `<tr><td style="width:52px">${u?`<img src="${u}" crossorigin="anonymous" style="width:44px;height:44px;object-fit:cover;border-radius:8px;display:block">`:`<div class="invph" title="مفيش صورة">👜</div>`}</td><td>${esc(x.desc)}</td><td>${x.qty}</td><td>${fmt(x.price)}</td></tr>`;}).join('')}</table>`:''}
       <div class="sums">
-        <div class="cl rem"><span>الباقي النهائي</span><b>${money(took-paid)}</b></div>
-        <div class="cl"><span class="muted" style="font-size:10.5px">إجمالي البضاعة ${money(took)} · مدفوع ${money(paid)}</span><b></b></div>
+        <div class="cl"><span>إجمالي البضاعة اللي اتاخدت</span><b>${money(took)}</b></div>
+        <div class="cl"><span>اللي دفعه</span><b style="color:#2e7d32">${money(paid)}</b></div>
+        <div class="cl rem"><span>الباقي عليه</span><b>${money(took-paid)}</b></div>
       </div>
       <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕</div>
     </div>
