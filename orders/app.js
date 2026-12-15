@@ -2629,7 +2629,7 @@ async function traderDetail(id){
       <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>اللي دفعه</span></div>
       <div class="stat"><b style="color:${took-paid>0?'var(--red)':'var(--green)'}">${money(took-paid)}</b><span>الباقي عليه</span></div>
     </div>
-    <a class="btn" href="#/traders/${id}/statement" style="text-decoration:none;color:#fff">🧾 فاتورة التاجر (منتجات وصور ودفعات)</a>
+    <a class="btn" href="#/traders/${id}/statement" style="text-decoration:none;color:#fff">🧾 كشف حساب التاجر (منتجات وصور)</a>
     <div class="card">
       <div class="mb"><b>📦 حالة وصول البضاعة</b> <span class="muted" style="font-size:12px">(علّمي اللي وصل — الفاتورة بتطلع باللي وصل بس)</span></div>
       ${trdStatusRows(rows,trdPhByKey,trdUrlOf)}
@@ -3098,14 +3098,9 @@ async function traderStatementScreen(tid){
       ${prodRows.length?`<div class="cl" style="margin-top:6px"><span><b>المنتجات</b></span></div>
       <table class="ptable"><tr><th>الصورة</th><th>المنتج</th><th>العدد</th><th>السعر</th></tr>
       ${prodRows.map(x=>{const u=urlOf(x.photo);return `<tr><td style="width:52px">${u?`<img src="${u}" crossorigin="anonymous" style="width:44px;height:44px;object-fit:cover;border-radius:8px;display:block">`:`<div class="invph" title="مفيش صورة">👜</div>`}</td><td>${esc(x.desc)}</td><td>${x.qty}</td><td>${fmt(x.price)}</td></tr>`;}).join('')}</table>`:''}
-      <div class="cl" style="margin-top:6px"><span><b>الحساب والدفعات</b></span></div>
-      <table>
-        <tr><th>التاريخ</th><th>البيان</th><th>المبلغ</th></tr>
-        ${(rows||[]).map(r=>`<tr><td>${fmtD(r.entry_date||r.created_at)}</td><td>${r.kind==='sale'?'بضاعة':'دفعة'}${r.note?' · '+esc(r.note):''}</td><td>${r.kind==='sale'?'':'−'}${fmt(r.amount_egp)}</td></tr>`).join('')||'<tr><td colspan="3">مفيش حركات لسه</td></tr>'}
-      </table>
       <div class="sums">
-        <div class="cl"><span>إجمالي البضاعة</span><b>${money(took)}</b></div>
-        <div class="cl"><span>إجمالي المدفوع</span><b>${money(paid)}</b></div>
+        <div class="cl rem"><span>الباقي النهائي</span><b>${money(took-paid)}</b></div>
+        <div class="cl"><span class="muted" style="font-size:10.5px">إجمالي البضاعة ${money(took)} · مدفوع ${money(paid)}</span><b></b></div>
       </div>
       <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕</div>
     </div>
@@ -3119,7 +3114,7 @@ async function traderStatementScreen(tid){
       <a class="btn ghost" href="#/traders/${tid}" style="text-decoration:none;display:flex">رجوع لحساب التاجر</a>
     </div>
   </div>`;
-  invShare('inv',`كشف-حساب-${p.id}`,p.phone,`كشف حسابك من شوجر ستور 💕\nإجمالي البضاعة: ${money(took)}\nالمدفوع: ${money(paid)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`,{rowSafe:true});
+  invShare('inv',`كشف-حساب-${p.id}`,p.phone,`كشف حسابك من شوجر ستور 💕\nإجمالي البضاعة: ${money(took)}\nالمدفوع: ${money(paid)}\nالباقي النهائي: ${money(took-paid)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`,{rowSafe:true});
 }
 
 /* ===== accounts hub ===== */
