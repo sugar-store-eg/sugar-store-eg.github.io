@@ -2612,6 +2612,7 @@ async function traderDetail(id){
   let trdPhUrls=[];
   try{trdPhUrls=trdPhUniq.length?await signedPhotos(trdPhUniq):[];}catch(e){trdPhUrls=[];}
   const trdUrlOf=ph=>{const i=trdPhUniq.indexOf(ph);return i>=0?(trdPhUrls[i]||''):'';};
+  const trdPhByKey={};trdItemsAll.forEach(x=>{trdPhByKey[x.row.id+':'+x.ix]=x.ph||null;});
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
       <div class="h"><b>${esc(p.name)}</b>${p.phone?`<a href="${esc(telHref(p.phone))}" style="text-decoration:none">📞 <span style="direction:ltr;unicode-bidi:embed">${esc(p.phone)}</span></a>${waBtn(p.phone)}`:''}</div>
@@ -2630,7 +2631,7 @@ async function traderDetail(id){
     <a class="btn" href="#/traders/${id}/statement" style="text-decoration:none;color:#fff">🧾 فاتورة التاجر (منتجات وصور ودفعات)</a>
     <div class="card">
       <div class="mb"><b>📦 حالة وصول البضاعة</b> <span class="muted" style="font-size:12px">(علّمي اللي وصل — الفاتورة بتطلع باللي وصل بس)</span></div>
-      ${trdStatusRows(rows,trdUrlOf)}
+      ${trdStatusRows(rows,trdPhByKey,trdUrlOf)}
       <div class="row mt">
         <button class="btn sm" id="trdInv" ${trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it)).length?'':'disabled'}>🧾 اعمل فاتورة باللي وصل${(()=>{const q=trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it));return q.length?` (${q.length} صنف · ${money(q.reduce((a,x)=>a+trdLine(x.it),0))})`:'';})()}</button>
         <button class="btn ghost sm" id="trdAll" style="flex:none;width:auto">علّمي الكل وصل</button>
@@ -2934,11 +2935,12 @@ function trdFlatItems(rows){
   return out;
 }
 const trdLine=it=>(+it.price||0)*(+it.qty||1);
-function trdStatusRows(rows,urlOf){
+function trdStatusRows(rows,phByKey,urlOf){
   const out=[];
   trdFlatItems(rows).sort((a,c)=>String(c.row.entry_date||c.row.created_at).localeCompare(String(a.row.entry_date||a.row.created_at))||(+c.row.id-+a.row.id)).forEach(x=>{
     const it=x.it,dl=trdItemDelivered(it),b=TRD_BATCH_KEY(it),no=b?trdBatchNo(rows,b):null;
-    const u=(urlOf&&x.ph)?urlOf(x.ph):'';
+    const ph=phByKey?phByKey[x.row.id+':'+x.ix]:null;
+    const u=(ph&&urlOf)?urlOf(ph):'';
     out.push(`<div class="led" style="align-items:center;gap:8px">
       ${u?`<img src="${u}" crossorigin="anonymous" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">`:'<div class="invph" style="width:44px;height:44px;flex:none" title="مفيش صورة">👜</div>'}
       <span style="flex:1;min-width:0"><b style="font-size:13.5px">${esc(it.desc||'قطعة')}</b>${+it.qty>1?` ×${it.qty}`:''} <span class="muted">· ${money(trdLine(it))}</span>
