@@ -2601,6 +2601,7 @@ async function traderDetail(id){
   const PHU={};
   await Promise.all((rows||[]).filter(r=>r.photos&&r.photos.length).map(async r=>{PHU[r.id]=await signedPhotos(r.photos);}));
   /* صور الأصناف في كارت حالة الوصول (نفس صورة المنتج المستخدمة في الكشف) */
+  try{await loadBags();}catch(e){}
   const trdItemsAll=trdFlatItems(rows);
   trdItemsAll.forEach(x=>{
     let ph=null;
