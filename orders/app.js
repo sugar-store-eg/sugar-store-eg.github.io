@@ -1812,7 +1812,7 @@ async function syncBagSellerTotal(bagId){
 }
 function pmsg(card,msg){const el=card?card.querySelector('.pmsg'):null;if(!el)return;el.style.color='var(--red)';el.style.fontWeight='800';el.style.fontSize='12.5px';el.textContent=msg;}
 let bagPick=new Set();
-let bagTab='الكل';
+let bagTab='شغالة';
 async function bagsScreen(){
   bagPick=new Set([...bagPick]);
   shell('الباجات','علّمي على الأوردرات واعملي باج','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
@@ -1835,8 +1835,8 @@ async function bagsScreen(){
   const photoMap={};
   for(const o of pending){const u=await signedPhotos((o.photos||[]).slice(0,1));photoMap[o.id]=u[0]||null;}
   document.querySelector('.wrap').innerHTML=`    <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
-    <div class="tabbar2">${[['الكل',bagsAll.length],['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['وصل',BAGS.filter(b=>b.status==='وصل').length],['مقفولة',bagsAll.filter(isBagClosed).length],['ملغية',bagsAll.filter(isBagCancelled).length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
-    ${bagsAll.length?`<div class="baggrid">${bagsAll.filter(b=>bagTab==='الكل'?true:bagTab==='ملغية'?isBagCancelled(b):bagTab==='مقفولة'?isBagClosed(b):bagTab==='وصل'?b.status==='وصل':b.status!=='وصل'&&!bagOutOfBooks(b)).map(b=>{
+    <div class="tabbar2">${[['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['وصل',BAGS.filter(b=>b.status==='وصل').length],['الأرشيف',bagsAll.filter(isBagClosed).length],['ملغية',bagsAll.filter(isBagCancelled).length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
+    ${bagsAll.length?`<div class="baggrid">${bagsAll.filter(b=>bagTab==='ملغية'?isBagCancelled(b):bagTab==='الأرشيف'?isBagClosed(b):bagTab==='وصل'?b.status==='وصل'&&!bagOutOfBooks(b):b.status!=='وصل'&&!bagOutOfBooks(b)).map(b=>{
       if(isBagClosed(b)){return `<a class="bagtile closed" href="#/bags/${b.id}">
         <span class="bt-ic">✅</span>
         <b style="text-decoration:line-through">${esc(b.name)}</b>
@@ -1866,7 +1866,7 @@ async function bagsScreen(){
         <div class="prog"><i style="width:${btt.pct}%"></i></div>
         ${btt.state==='over'?`<span style="font-size:11.5px;color:var(--violet);font-weight:700">⬆️ زيادة تحصيل: ${money(btt.excess)}</span>`:btt.state==='done'?`<span style="font-size:11.5px;color:var(--green)">✅ اتحصل بالكامل</span>`:`<span style="font-size:11.5px;color:var(--red)">متبقي تحصيل: ${money(btt.rem)} (${btt.pct}%)</span>`}
         ${st-sp<0?`<span style="font-size:11.5px;color:var(--green)">💸 دفعت للسيلر: ${money(sp)}</span>`:(st||sp)?`<span style="font-size:11.5px;color:${st-sp>0?'var(--red)':'var(--green)'}">💸 للسيلر: ${money(st-sp)}</span>`:''}
-      </a>`;}).join('')}</div>`:'<div class="empty"><span class="ic">👜</span>مفيش باجات لسه — علّمي على أوردرات فوق واعملي أول باج</div>'}
+      </a>`;}).join('')}</div>`:(bagTab==='الأرشيف'?'<div class="empty"><span class="ic">📦</span>الأرشيف فاضي — الباجات اللي هتقفلها هتتخزن هنا</div>':'<div class="empty"><span class="ic">👜</span>مفيش باجات لسه — علّمي على أوردرات فوق واعملي أول باج</div>')}
     ${(()=>{const ub=ordered.filter(o=>!orderBagIds(o).length);
       if(!ub.length)return '';
       return `<div class="muted mt mb" style="font-size:12.5px">🛍 اتطلبت من غير باج (${ub.length})</div>`+ub.map(o=>{const t=orderTotals(o);return `
