@@ -474,7 +474,6 @@ function hasBackLink(wrap){
 }
 function ensureBack(){
   if(typeof DRAWER_NAV!=='undefined'&&DRAWER_NAV)return;
-  if(document.getElementById('backBtn'))return; /* v184: زرار الرجوع بقى في الشريط فوق */
   const wrap=document.querySelector('.wrap');
   if(!wrap)return;
   const h=location.hash||'#/home';
@@ -516,7 +515,7 @@ function bindViewToggle(n,rerender){
 }
 
 /* shell */
-const DRAWER_NAV=false; /* v184: القائمة الجانبية اتشالت — ٥ تابات تحت */
+const DRAWER_NAV=(()=>{try{return new URLSearchParams(location.search).get('nav')!=='old';}catch(e){return true;}})();
 function shell(title,sub,body,tab){
   try{const mm=(location.hash||'').match(/^#\/order\/(\d+)\/invoice/);document.title=(mm&&window.__invTitle)?(window.__invTitle+' | شوجر ستور'):'شوجر ستور | الأوردرات';}catch(e){}
   const __H=location.hash||'#/home';
@@ -524,25 +523,40 @@ function shell(title,sub,body,tab){
   root.innerHTML=`
   <div class="topbar">
     <img src="logo.jpg" alt="شوجر ستور">
+    ${DRAWER_NAV?'<button class="iconbtn" id="menuBtn" title="القائمة">☰</button>':''}
     <div class="tt"><b>${title}</b><span>${sub||''}</span></div>
+    <button class="iconbtn bagsq" id="bagsBtn" title="الباجات">👜</button>
     <button class="iconbtn" id="searchBtn" title="بحث سريع">🔍</button>
+    <button class="iconbtn" id="calcBtn" title="حاسبة السعر">🧮</button>
     <button class="iconbtn" id="themeBtn" title="المظهر">${getTheme()==='dark'?'☀️':'🌙'}</button>
     ${__isHome?'':'<button class="iconbtn" id="backBtn" title="رجوع" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg></button>'}
   </div>
   <div class="wrap">${body}</div>
-  <nav class="tabbar sx-nav">
+  <nav class="tabbar">
     <a href="#/home" class="${tab==='home'?'on':''}"><span class="ic">🏠</span>الرئيسية</a>
-    <a href="#/orders" class="${tab==='orders'?'on':''}"><span class="ic">📦</span>الأوردرات</a>
-    <a href="#/bags" class="${tab==='bags'?'on':''}"><span class="ic">👜</span>الباجات</a>
-    <a href="#/accounts" class="${tab==='accounts'?'on':''}"><span class="ic">🧾</span>الحسابات</a>
-    <a href="#/more" class="${tab==='more'?'on':''}"><span class="ic">⋯</span>المزيد</a>
+    <a href="#/orders" class="${tab==='orders'?'on':''}"><span class="ic">📦</span>أوردرات</a>
+    <a href="#/new" class="${tab==='new'?'on':''}"><span class="ic">➕</span>جديد</a>
+    <a href="#/money" class="${tab==='money'?'on':''}"><span class="ic">💰</span>الفلوس</a>
+    <a href="#/accounts" class="${tab==='accounts'?'on':''}"><span class="ic">👥</span>حسابات</a>
+    <a href="#/summary" class="${tab==='summary'?'on':''}"><span class="ic">📊</span>ملخص</a>
+    <a href="#/settings" class="${tab==='settings'?'on':''}"><span class="ic">⚙️</span>إعدادات</a>
   </nav>`;
   document.body.classList.add('calm');
   try{const __w=document.querySelector('.wrap');if(__w)__w.dataset.scr=(((location.hash||'#/home').replace(/^#\//,'').split('/')[0])||'home');}catch(e){}
-  const __tb=document.getElementById('themeBtn');if(__tb)__tb.onclick=toggleTheme;
+  document.getElementById('themeBtn').onclick=toggleTheme;
   const __bk=document.getElementById('backBtn');
   if(__bk)__bk.onclick=()=>goBack(backFallback(location.hash||'#/home'));
-  const __sb=document.getElementById('searchBtn');if(__sb)__sb.onclick=()=>{location.hash='#/search';};
+  document.getElementById('calcBtn').onclick=()=>{location.hash='#/calc';};
+  document.getElementById('searchBtn').onclick=()=>{location.hash='#/search';};
+  document.getElementById('bagsBtn').onclick=()=>{location.hash='#/bags';};
+  if(String(location.hash||'').indexOf('#/bags')===0){const bb=document.getElementById('bagsBtn');if(bb)bb.classList.add('on');}
+  if(DRAWER_NAV){
+    document.body.classList.add('drnav');
+    const tb=document.querySelector('.tabbar');if(tb)tb.remove();
+    ['bagsBtn','calcBtn','searchBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.remove();});
+    const mb=document.getElementById('menuBtn');if(mb)mb.onclick=()=>openDrawer();
+    mountDrawer();
+  }
 }
 
 /* ===== الستارة (القائمة الجانبية) ===== */
@@ -720,24 +734,23 @@ async function ordersScreen(){
   else if(listFilter!=='الكل')list=list.filter(o=>o.status===listFilter);
   if(listQ.trim()){const t=norm(listQ);list=list.filter(o=>norm(o.customer_name).includes(t)||(o.customer_phone||'').includes(listQ.trim()));}
   const wrap=document.querySelector('.wrap');
-  const totalRem=list.reduce((a,o)=>a+Math.max(0,orderTotals(o).rem),0);
-  const FILTERS=['الكل','عليها باقي','مش في باج'];
   wrap.innerHTML=`
-    ${(formNew||[]).length?`<a class="sx-task" style="background:var(--pink-soft);border-radius:14px;margin-bottom:10px" href="#/import"><span class="d"></span><div class="t"><b>${formNew.length} طلب من فورم العملاء</b><span>لسه متضافش هنا</span></div><span class="a">راجعي</span></a>`:''}
-    <div class="field"><input id="q" placeholder="دوّري بالاسم أو الموبايل" value="${esc(listQ)}"></div>
-    <div class="sx-tabs">
-      ${FILTERS.map(s=>`<button class="sx-tab ${listFilter===s?'on':''}" data-s="${s}">${s} ${counts[s]||0}</button>`).join('')}
-      <select class="sx-sel" id="stSel">${['الكل'].concat(STATUSES,['ملغي']).map(s=>`<option ${listFilter===s?'selected':''}>${s}</option>`).join('')}</select>
-    </div>
-    <div class="sx-sum"><span>${list.length} أوردر</span><span>الباقي <b>${money(totalRem)}</b></span></div>
-    <div class="sx-card">${list.length?list.map(o=>{const t=orderTotals(o);const bs=orderBagIds(o).map(x=>bagById(x)).filter(Boolean);return `
-      <a class="sx-row" href="#/order/${o.id}">
-        <div class="t"><b>${esc(o.customer_name)}${o.status&&o.status!=='جديد'?` <span class="tag">${esc(o.status)}</span>`:''}</b><span>${esc(o.customer_phone||'')}${bs.length?' · 👜 '+esc(bs[0].name):''} · ${fmtD(o.created_at)}</span></div>
-        ${t.rem>0?`<div class="v"><b>${money(t.rem)}</b><span>الباقي</span></div>`:`<div class="v ok"><b>خالص ✓</b></div>`}
-      </a>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات هنا</div>'}</div>`;
-  wrap.querySelectorAll('.sx-tab[data-s]').forEach(c=>c.onclick=()=>{listFilter=c.dataset.s;ordersScreen();});
-  const sel=document.getElementById('stSel');
-  if(sel)sel.onchange=()=>{listFilter=sel.value;ordersScreen();};
+    ${(formNew||[]).length?`<div class="card" style="border-color:var(--pink)"><b>📨 في ${formNew.length} طلب من فورم العملاء</b><div class="muted mb">لسه متضافش هنا</div><a class="btn sm" href="#/import" style="text-decoration:none;color:#fff;display:flex">راجعيهم وضيفيهم</a></div>`:''}
+    <div class="field"><input id="q" placeholder="🔍 دوّر بالاسم أو الموبايل" value="${esc(listQ)}"></div>
+    ${viewToggle('orders')}
+    <div class="tabbar2">${['الكل','عليها باقي','مش في باج'].concat(STATUSES,['ملغي']).map(s=>`<button class="tbtn ${listFilter===s?'on':''}" data-s="${s}">${s}${counts[s]?' '+counts[s]:''}</button>`).join('')}</div>
+    <div class="chips" style="margin-bottom:10px"><a class="chip" href="#/bags" style="text-decoration:none">👜 الباجات</a><a class="chip" href="#/assign" style="text-decoration:none">🧩 تعيين المنتجات</a></div>
+    <div id="lst" class="${getView('orders')==='grid'?'grid2':''}">
+    ${list.length?list.map(o=>{const t=orderTotals(o);return `
+      <a class="card ocard ${t.rem>0?'tint-red':'tint-green'}" href="#/order/${o.id}">
+        <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
+        ${isOrderCancelled(o)?`<div>${cxBadge((cancelBy('ss_orders',o.id)||{}).who||'',(cancelBy('ss_orders',o.id)||{}).when||'')}</div>`:''}
+        <div class="muted"><span style="white-space:nowrap">${esc(o.customer_phone||'')}${waBtn(o.customer_phone)}</span> · ${fmtD(o.created_at)}${(()=>{const bs=orderBagIds(o).map(x=>bagById(x)).filter(Boolean);if(!bs.length)return '';return ' · 👜 '+esc(bs[0].name)+(bs.length>1?' +'+(bs.length-1):'');})()}</div>
+        <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span>${t.rem>0?`<span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span>`:'<span style="color:var(--green)">✅ خالص</span>'}</div>
+      </a>`;}).join(''):'<div class="empty"><span class="ic">📭</span>مفيش أوردرات هنا</div>'}
+    </div>`;
+  bindViewToggle('orders',ordersScreen);
+  wrap.querySelectorAll('.tbtn[data-s]').forEach(c=>c.onclick=()=>{listFilter=c.dataset.s;ordersScreen();});
   const q=document.getElementById('q');
   q.oninput=()=>{listQ=q.value;clearTimeout(q._t);q._t=setTimeout(ordersScreen,350);};
   if(listQ){q.focus();q.setSelectionRange(q.value.length,q.value.length);}
@@ -1880,7 +1893,8 @@ async function bagsScreen(){
   const ordered=all.filter(o=>o.status!=='جديد');
   const photoMap={};
   for(const o of pending){const u=await signedPhotos((o.photos||[]).slice(0,1));photoMap[o.id]=u[0]||null;}
-  document.querySelector('.wrap').innerHTML=`    <div class="sx-tabs">${[['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['وصل',BAGS.filter(b=>b.status==='وصل').length],['الأرشيف',bagsAll.filter(isBagClosed).length],['ملغية',bagsAll.filter(isBagCancelled).length]].map(([t,n])=>`<button class="sx-tab ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
+  document.querySelector('.wrap').innerHTML=`    <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
+    <div class="tabbar2">${[['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['وصل',BAGS.filter(b=>b.status==='وصل').length],['الأرشيف',bagsAll.filter(isBagClosed).length],['ملغية',bagsAll.filter(isBagCancelled).length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
     ${bagsAll.length?`<div class="baggrid">${bagsAll.filter(b=>bagTab==='ملغية'?isBagCancelled(b):bagTab==='الأرشيف'?isBagClosed(b):bagTab==='وصل'?b.status==='وصل'&&!bagOutOfBooks(b):b.status!=='وصل'&&!bagOutOfBooks(b)).map(b=>{
       if(isBagClosed(b)){return `<a class="bagtile closed" href="#/bags/${b.id}">
         <span class="bt-ic">✅</span>
@@ -1899,14 +1913,18 @@ async function bagsScreen(){
       const bo=ordered.filter(o=>inBag(o,b.id));
       const btt=bagTotals(b,ordered);
       const sp=(bagSupPaid[b.id]||0)+bagAllocSum(b.id,BALLOC_L), st=+b.supplier_total||0;
-      const pcb=bagPricing(b.id,ordered,PRICES,btt.value);
       return `<a class="bagtile" href="#/bags/${b.id}">
         <span class="bt-ic">👜</span>
         <b>${esc(b.name)}</b>
+        ${b.confirm_date?`<span class="muted">${fmtD(b.confirm_date)}</span>`:''}
         <span class="st ${BAGSTC[b.status]||''}">${b.status}</span>
-        <div class="bt-line muted"><span class="bo">${bo.length} أوردر</span> · ${b.seller_id&&sellerById(b.seller_id)?esc(sellerById(b.seller_id).name):'من غير سيلر'}</div>
-        ${btt.state==='over'?`<b style="font-size:14px;color:var(--violet)">+${money(btt.excess)}</b><span class="muted" style="font-size:10.5px">زيادة تحصيل</span>`:btt.state==='done'?`<b style="font-size:13px;color:var(--green)">اتحصل ✓</b>`:`<b style="font-size:14px;color:var(--red)">${money(btt.rem)}</b><span class="muted" style="font-size:10.5px">متبقي تحصيل من ${money(btt.value)}</span>`}
-        ${(pcb.over&&isOwner())?'<span style="font-size:10.5px;color:#a05d12;font-weight:800">⚠️ فرق في السطور</span>':''}
+        <span class="muted">${bo.length} ${bo.length===1?'أوردر':'أوردرات'}</span>
+        ${b.seller_id&&sellerById(b.seller_id)?`<span class="muted">💼 ${esc(sellerById(b.seller_id).name)}</span>`:`<span style="font-size:11.5px;color:var(--red);font-weight:700">⚠️ من غير سيلر</span>`}
+        ${(()=>{const pc=bagPricing(b.id,ordered,PRICES,btt.value);return (pc.over&&isOwner())?`<span style="font-size:11.5px;color:#a05d12;font-weight:800">⚠️ فرق ${money(pc.due-pc.value)} — محتاج مراجعة</span>`:(pc.unpriced?`<span style="font-size:11.5px;color:var(--ink2)">💼 ${pc.unpriced} منتج مش مسعّر</span>`:'');})()}
+        <span class="muted">قيمة الباج: ${money(btt.value)}</span>
+        <div class="prog"><i style="width:${btt.pct}%"></i></div>
+        ${btt.state==='over'?`<span style="font-size:11.5px;color:var(--violet);font-weight:700">⬆️ زيادة تحصيل: ${money(btt.excess)}</span>`:btt.state==='done'?`<span style="font-size:11.5px;color:var(--green)">✅ اتحصل بالكامل</span>`:`<span style="font-size:11.5px;color:var(--red)">متبقي تحصيل: ${money(btt.rem)} (${btt.pct}%)</span>`}
+        ${(st>0.5||sp>0.5)?(st-sp>0.5?`<span style="font-size:11.5px;color:var(--red)">💸 للسيلر: ${money(st-sp)}</span>`:`<span style="font-size:11.5px;color:var(--green)">✅ اتدفع للسيلر</span>`):''}
       </a>`;}).join('')}</div>`:(bagTab==='الأرشيف'?'<div class="empty"><span class="ic">📦</span>الأرشيف فاضي — الباجات اللي هتقفلها هتتخزن هنا</div>':'<div class="empty"><span class="ic">👜</span>مفيش باجات لسه — علّمي على أوردرات فوق واعملي أول باج</div>')}
     ${(()=>{const ub=ordered.filter(o=>!orderBagIds(o).length);
       if(!ub.length)return '';
@@ -1917,9 +1935,8 @@ async function bagsScreen(){
       </a>`;}).join('');})()}
     <a class="btn ghost" href="#/orders" style="text-decoration:none;display:flex">رجوع للأوردرات</a>
 
-    <details class="card noprint sx-det" style="border-color:var(--pink)">
-      <summary><b>➕ اعملي باج جديد</b><span class="sx-det-hint">اختاري أوردرات من فوق وبعدين اعملي الباج</span></summary>
-      <div class="mb"></div>
+    <div class="card noprint" style="border-color:var(--pink)">
+      <div class="mb"><b>✅ اعملي باج بالمختار</b></div>
       <div class="row">
         <div class="field" style="margin:0"><input id="bName" placeholder="اسم الباج (مثال: باج ٧ أكتوبر)"></div>
         <div class="field" style="margin:0"><label style="font-size:11.5px">تاريخ التأكيد</label><input id="bDate" type="date"></div>
@@ -1927,7 +1944,7 @@ async function bagsScreen(){
       <div class="field mt" style="margin-bottom:0"><label style="font-size:11.5px">السيلر اللي جبتي منه الباج</label><select id="bSeller"><option value="">اختاري السيلر...</option>${SELLERS.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
       <button class="btn sm mt" id="bMake">📦 انقلي المختار للباج (<span id="bCount">0</span>)</button>
       <button class="btn line sm mt" id="bMakeEmpty">➕ اعملي باج فاضي (من غير أوردرات)</button>
-    </details>
+    </div>
     <div class="mb mt"><b>📝 لسه مااتطلبش من شي إن (${pending.length})</b></div>
     ${pending.length?pending.map(o=>{const t=orderTotals(o);
       const left=itemsLeftOf(o),tot=(o.ss_order_items||[]).length,part=tot>left.length;
@@ -2289,22 +2306,20 @@ async function moneyScreen(){
   const totRem=owing.reduce((a,x)=>a+x.t.rem,0);
   const totPaid=(orders||[]).reduce((a,o)=>a+orderTotals(o).paid,0);
   document.querySelector('.wrap').innerHTML=`
-    <div class="sx-bar">
-      <div><span>فلوس لسه بره</span><b class="r">${money(totRem)}</b></div>
-      <div><span>إجمالي اللي دخل</span><b class="g">${money(totPaid)}</b></div>
-      <div><span>عليها باقي</span><b>${owing.length}</b></div>
+    <div class="stats">
+      <div class="stat"><b style="color:var(--red)">${money(totRem)}</b><span>فلوس لسه بره</span></div>
+      <div class="stat"><b style="color:var(--green)">${money(totPaid)}</b><span>إجمالي اللي دخل</span></div>
+      <div class="stat"><b>${owing.length}</b><span>عميل عليه باقي</span></div>
     </div>
-    <div class="sx-card">
     ${owing.length?owing.map(({o,t})=>`
-      <div class="sx-row">
-        <a class="t" href="#/order/${o.id}" style="text-decoration:none;color:inherit;min-width:0">
-          <b>${esc(o.customer_name)}${o.status&&o.status!=='جديد'?` <span class="tag">${esc(o.status)}</span>`:''}</b>
-          <span>${esc(o.customer_phone||'')} · من ${money(t.total)} · دفع ${money(t.paid)}</span>
+      <div class="card ocard tint-red">
+        <a href="#/order/${o.id}" style="text-decoration:none;color:inherit;display:block">
+          <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
+          <div class="muted">${esc(o.customer_phone||'')}</div>
+          <div class="nums"><span>الإجمالي <b>${money(t.total)}</b></span><span>المدفوع <b>${money(t.paid)}</b></span><span>الباقي <b style="color:var(--red)">${money(t.rem)}</b></span></div>
         </a>
-        <div class="v"><b>${money(t.rem)}</b><span>الباقي</span></div>
-        ${o.customer_phone?`<a class="wa" target="_blank" rel="noopener noreferrer" title="فاكريها بالباقي" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(t.rem)}\nوشكرًا ليكي دايمًا`)}">💬</a>`:''}
-      </div>`).join(''):'<div class="empty"><span class="ic">🎉</span>كل العملا خلصانين</div>'}
-    </div>`;
+        ${o.customer_phone?`<a class="btn sm mt" style="text-decoration:none" target="_blank" rel="noopener noreferrer" href="${waLink(o.customer_phone,`أهلًا ${o.customer_name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكراكي بالباقي على طلبك رقم #${o.id}: ${money(t.rem)}\nوشكرًا ليكي دايمًا`)}">📨 فاكريها بالباقي</a>`:''}
+      </div>`).join(''):'<div class="empty"><span class="ic">🎉</span>كل العملا خلصانين</div>'}`;
 }
 
 /* ===== supplier ===== */
@@ -2325,24 +2340,24 @@ async function sellersScreen(){
   const hasNone=BAGS.some(b=>!b.seller_id&&bagOwed(b,ordersAll,PRICES)>0)||(rows||[]).some(r=>!r.seller_id&&!paidOutOfAccount(r,CPSET));
   setTimeout(()=>{document.querySelectorAll('[data-st]').forEach(x=>x.onclick=()=>{sellerTab=x.dataset.st;sellersScreen();});},0);
   document.querySelector('.wrap').innerHTML=`
-    <div class="sx-bar">
-      <div><span>الباقي للسيلرات</span><b class="${tO-tP>0.5?'r':'g'}">${money(Math.round(Math.max(0,tO-tP)))}</b></div>
-      <div><span>إجمالي المستحق</span><b>${money(Math.round(tO))}</b></div>
-      <div><span>اللي اتدفع</span><b class="g">${money(Math.round(tP))}</b></div>
+    <div class="stats">
+      <div class="stat"><b>${money(tO)}</b><span>إجمالي المستحق للسيلر</span></div>
+      <div class="stat"><b style="color:var(--green)">${money(tP)}</b><span>اللي دفعناه</span></div>
+      <div class="stat"><b style="color:${tO-tP>0?'var(--red)':'var(--green)'}">${money(tO-tP)}</b><span>الباقي للسيلر</span></div>
     </div>
-    <div class="sx-tabs">${[['الكل',SELLERS.length],['عليه فلوس',SELLERS.filter(x=>{const t=totFor(x.id);return t.owed-t.paid>0.5;}).length]].map(([t,n])=>`<button class="sx-tab ${sellerTab===t?'on':''}" data-st="${t}">${t} ${n}</button>`).join('')}</div>
-    <div class="sx-card">${SELLERS.filter(x=>{if(sellerTab==='الكل')return true;const t=totFor(x.id);return t.owed-t.paid>0.5;}).map(x=>{const t=totFor(x.id);const rem=t.owed-t.paid;return `
-      <a class="sx-row" href="#/sellers/${x.id}">
-        <div class="t"><b>${esc(x.name)}</b><span>مستحق ${money(Math.round(t.owed))} · اتدفع ${money(Math.round(t.paid))}</span></div>
-        ${rem>0.5?`<div class="v"><b>${money(Math.round(rem))}</b><span>الباقي</span></div>`:`<div class="v ok"><b>متسدد ✓</b></div>`}
-      </a>`;}).join('')||'<div class="empty"><span class="ic">💼</span>مفيش سيلرات لسه</div>'}</div>
-    ${hasNone?`<a class="sx-row" href="#/sellers/0" style="border:1px dashed var(--line);border-radius:14px;margin-bottom:12px">
-        <div class="t"><b>من غير سيلر محدد</b><span>باجات من غير سيلر</span></div>
-        <div class="v"><b>${money(Math.max(0,all0.owed-all0.paid))}</b><span>الباقي</span></div>
+    <div class="tabbar2">${[['الكل',SELLERS.length],['عليه فلوس',SELLERS.filter(x=>{const t=totFor(x.id);return t.owed-t.paid>0.5;}).length]].map(([t,n])=>`<button class="tbtn ${sellerTab===t?'on':''}" data-st="${t}">${t} ${n}</button>`).join('')}</div>
+    <div id="sellersList" class="grid2">${SELLERS.filter(x=>{if(sellerTab==='الكل')return true;const t=totFor(x.id);return t.owed-t.paid>0.5;}).map(x=>{const t=totFor(x.id);return `
+      <a class="card ocard ${t.owed-t.paid>0.5?'tint-red':'tint-green'}" href="#/sellers/${x.id}" style="text-decoration:none;color:inherit;display:block">
+        <div class="h"><b>💼 ${esc(x.name)}</b></div>
+        <div class="nums"><span>مستحق <b>${money(t.owed)}</b></span><span>مدفوع <b style="color:var(--green)">${money(t.paid)}</b></span><span>الباقي <b style="color:${t.owed-t.paid>0?'var(--red)':'var(--green)'}">${money(t.owed-t.paid)}</b></span></div>
+      </a>`;}).join('')}</div>
+    ${hasNone?`<a class="card ocard ${all0.owed-all0.paid>0.5?'tint-red':'tint-green'}" href="#/sellers/0" style="text-decoration:none;color:inherit;display:block;border-style:dashed">
+        <div class="h"><b>💼 من غير سيلر محدد</b></div>
+        <div class="nums"><span>مستحق <b>${money(all0.owed)}</b></span><span>مدفوع <b style="color:var(--green)">${money(all0.paid)}</b></span><span>الباقي <b style="color:${all0.owed-all0.paid>0?'var(--red)':'var(--green)'}">${money(all0.owed-all0.paid)}</b></span></div>
       </a>`:''}
     ${!SELLERS.length?'<div class="empty"><span class="ic">💼</span>مفيش سيلرز لسه — ضيفي أول سيلر تحت</div>':''}
-    <details class="card sx-det noprint">
-      <summary><b>➕ سيلر جديد</b><span class="sx-det-hint">الاسم وبس</span></summary>
+    <div class="card noprint">
+      <div class="mb"><b>➕ سيلر جديد</b></div>
       <div class="row">
         <div class="field" style="margin:0;flex:1"><input id="sName" placeholder="اسم السيلر (مثال: سيلر أ)"></div>
       </div>
@@ -2350,7 +2365,8 @@ async function sellersScreen(){
         <div class="field" style="margin:0;flex:1"><input id="sPhone" inputmode="tel" placeholder="رقم واتساب السيلر (اختياري)"></div>
         <button class="btn sm" id="sAdd" style="flex:none;width:auto">سجّلي</button>
       </div>
-    </details>`;
+    </div>
+    <a class="btn ghost" href="#/accounts" style="text-decoration:none;display:flex">رجوع للحسابات</a>`;
   document.getElementById('sAdd').onclick=async()=>{
     const name=document.getElementById('sName').value.trim();
     if(!name){toast('اكتبي اسم السيلر الأول');return;}
@@ -3779,7 +3795,7 @@ async function homeScreen(){
   const tasks=[];
   if(overdue)tasks.push({c:'r',t:`${overdue} عميلة متأخرة عن ${settings.dueDays||7} يوم`,s:'محتاجين تذكير بالباقي',a:'شوفي',h:'#/dues'});
   if(diffBags)tasks.push({c:'',t:`${diffBags} باج فيهم فرق بين السطور`,s:'محتاجين مراجعة',a:'راجعي',h:'#/bags'});
-  if(bagRows[0])tasks.push({c:'',t:`باج ${bagRows[0].b.name} لسه مفتوح`,s:'محتاج متابعة',a:'افتحي',h:'#/bags/'+bagRows[0].b.id});
+  if(bagRows[0])tasks.push({c:'',t:`${bagRows[0].b.name} لسه مفتوح`,s:'محتاج متابعة',a:'افتحي',h:'#/bags/'+bagRows[0].b.id});
   if(sellerRows[0])tasks.push({c:'',t:`${sellerRows[0].name} لسه لها فلوس`,s:money(sellerRows[0].rem)+' لسه',a:'سجّلي',h:'#/sellers/'+sellerRows[0].id});
   const shown=tasks.slice(0,3);
   document.querySelector('.wrap').innerHTML=`
@@ -4018,21 +4034,22 @@ async function duesScreen(){
   const list=Object.entries(byCust).map(([k,v])=>({k,...v})).sort((a,b)=>b.rem-a.rem);
   const total=list.reduce((a,x)=>a+x.rem,0);
   document.querySelector('.wrap').innerHTML=`
-    <div class="sx-bar">
-      <div><span>إجمالي المتأخرات</span><b class="r">${money(total)}</b></div>
-      <div><span>عميلة عليها باقي</span><b>${list.length}</b></div>
+    <div class="stats">
+      <div class="stat"><b>${list.length}</b><span>عميلة عليها باقي</span></div>
+      <div class="stat"><b style="color:var(--red)">${money(total)}</b><span>إجمالي المتأخرات</span></div>
     </div>
-    <div class="sx-card">
+    ${viewToggle('customers')}
+    <div id="duesList" class="${getView('customers')==='grid'?'grid2':''}">
     ${list.length?list.map(x=>`
-      <div class="sx-row">
-        <a class="t" href="#/customer/${encodeURIComponent(x.k)}" style="text-decoration:none;color:inherit;min-width:0">
-          <b>${esc(x.name)}</b>
-          <span>${x.phone?esc(x.phone)+' · ':''}${x.orders.length} أوردر${daysSince(x.oldest)>=(settings.dueDays||7)?' · ⏰ متأخر '+daysSince(x.oldest)+' يوم':''}</span>
-        </a>
-        <div class="v"><b>${money(x.rem)}</b><span>الباقي</span></div>
-        ${x.phone?`<a class="wa" target="_blank" rel="noopener noreferrer" title="فاكريها بالباقي" href="${waLink(x.phone,`أهلًا ${x.name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكرة طلباتك: الباقي عليكي ${money(x.rem)}\nلو تحبي تسددي دلوقتي أنا موجودة، وشكرًا ليكي 🌷`)}">💬</a>`:''}
+      <div class="card tint-red">
+        <div class="h"><a href="#/customer/${encodeURIComponent(x.k)}" style="flex:1;text-decoration:none;color:inherit"><b>${esc(x.name)}</b></a><b style="color:var(--red)">${money(x.rem)}</b></div>
+        <div class="muted">${x.phone?'<span style="white-space:nowrap">'+esc(x.phone)+waBtn(x.phone)+'</span> · ':''}${x.orders.length} أوردر · أقدم أوردر ${fmtD(x.oldest)}</div>
+        ${daysSince(x.oldest)>=(settings.dueDays||7)?`<div class="mt"><span style="background:var(--red-soft);color:var(--red);font-weight:800;font-size:12px;padding:3px 10px;border-radius:99px">⏰ متأخر ${daysSince(x.oldest)} يوم</span></div>`:''}
+        <div class="muted mt">${x.orders.map(o=>`#${o.id} (${money(orderTotals(o).rem)})`).join(' · ')}</div>
+        ${x.phone?`<a class="btn sm mt" style="text-decoration:none;color:#fff" target="_blank" rel="noopener noreferrer" href="${waLink(x.phone,`أهلًا ${x.name} يا قمر 🌸\nمعاكي شوجر ستور 💕\nفاكرة طلباتك: الباقي عليكي ${money(x.rem)}\nلو تحبي تسددي دلوقتي أنا موجودة، وشكرًا ليكي 🌷`)}">💬 فاكريها بالباقي على واتساب</a>`:''}
       </div>`).join(''):'<div class="empty"><span class="ic">✅</span>مفيش متأخرات — كله متحصل</div>'}
     </div>`;
+  bindViewToggle('customers',duesScreen);
 }
 
 /* ===== export / backup ===== */
@@ -4555,7 +4572,7 @@ async function route(){
   const cu=h.match(/^#\/customer\/(.+)$/);
   if(cu){await customerScreen(decodeURIComponent(cu[1]));await mountNotesForRoute();return;}
   if(h==='#/home2')return home2Screen();
-  if(h==='#/home'||h==='#/'||h==='')return DRAWER_NAV?home2Screen():homeScreen();
+  if(h==='#/home'||h==='#/'||h==='')return homeScreen();
   if(h==='#/alerts')return alertsScreen();
   if(h==='#/supplier'||h==='#/sellers')return sellersScreen();
   const slS=h.match(/^#\/sellers\/(\d+)\/statement$/);
@@ -4583,7 +4600,6 @@ async function route(){
   if(h==='#/reviews')return reviewsAdminScreen();
   if(h==='#/log')return changelogScreen();
   if(h==='#/accounts')return accountsScreen();
-  if(h==='#/more')return moreScreen();
   if(h==='#/summary')return summaryScreen();
   if(h==='#/dues')return duesScreen();
   if(h==='#/settings')return settingsScreen();
@@ -4673,24 +4689,3 @@ async function checkAppUpdate(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkAppUpdate();});
 setTimeout(checkAppUpdate,4000);
-
-/* ===== المزيد (v184): كل اللي مش في التابات الخمسة ===== */
-async function moreScreen(){
-  shell('المزيد','كل حاجة تانية في مكان واحد','<div class="center" style="padding:40px"><span class="spin"></span></div>','more');
-  const rows=[
-    ['#/traders','🏬','تجار الجملة','حسابات اللي بياخدوا مننا'],
-    ['#/dues','👥','العملاء والمتأخرات','مين عليها باقي'],
-    ['#/money','💰','الفلوس','فلوس لسه بره'],
-    ['#/summary','📊','الملخص','الشغل بالأرقام'],
-    ['#/assign','🧩','تعيين المنتجات','منتجات الأوردرات على الباجات'],
-    ['#/quick','🛍','منتجات فوري','بضاعة قديمة معروضة'],
-    ['#/log','🗂','سجل التغييرات','مين عدّل إيه وامتى'],
-    ['#/reviews','⭐','تقييمات العملاء','الموافقة على التقييمات'],
-    ['#/notes','📝','الملاحظات','حاجات محتاجة تتفكر'],
-    ['#/calc','🧮','حاسبة السعر','احسبي سعر القطعة'],
-    ['#/settings','⚙️','الإعدادات','الاسم والمظهر والنسخ الاحتياطي']
-  ];
-  document.querySelector('.wrap').innerHTML=`<div class="sx-card">${rows.map(([h,i,t,s])=>`
-    <a class="sx-row" href="${h}"><div class="t"><b>${i} ${esc(t)}</b><span>${esc(s)}</span></div><span style="color:var(--ink2)">‹</span></a>`).join('')}</div>
-    <div class="muted center" style="font-size:11.5px;padding:6px 0 10px">شوجر ستور · أوردرات وحسابات</div>`;
-}
