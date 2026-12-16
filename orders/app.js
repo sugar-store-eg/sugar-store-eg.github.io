@@ -2440,7 +2440,7 @@ async function sellerDetail(sid){
       <div class="mb"><b>👜 باجات السيلر ده</b></div>
       ${myBags.map(b=>{const bp=bagPaid(b.id);const pc=bagPricing(b.id,ordersAll,PRICES,bagTotals(b,ordersAll).value);return `<a class="led" href="#/bags/${b.id}/seller" style="text-decoration:none;color:inherit">
         <span style="flex:1">👜 ${esc(b.name)}${(pc.over&&isOwner()&&(bagOwed(b,ordersAll,PRICES)-bp>0.5))?' <span style="color:#8a6a1f;font-weight:700;font-size:12px">ℹ️ فرق في التسعير</span>':''}</span>
-        <span class="muted">مستحق ${money(bagOwed(b,ordersAll,PRICES))} · مدفوع ${money(bp)} · <b style="color:${bagOwed(b,ordersAll,PRICES)-bp>0?'var(--red)':'var(--green)'}">باقي ${money(bagOwed(b,ordersAll,PRICES)-bp)}</b></span>${pc.allPriced&&Math.abs(pc.due-bagOwed(b,ordersAll,PRICES))>0.5&&(bagOwed(b,ordersAll,PRICES)-bp>0.5)?`<span style="display:block;font-size:11px;color:#b3261e">⚠ القطع بتحسب ${money(pc.due)}</span>`:''}
+        <span class="muted">مستحق ${money(bagOwed(b,ordersAll,PRICES))} · مدفوع ${money(bp)} · <b style="color:${bagOwed(b,ordersAll,PRICES)-bp>0?'var(--red)':'var(--green)'}">باقي ${money(bagOwed(b,ordersAll,PRICES)-bp)}</b></span>
       </a>`;}).join('')}
     </div>`:''}
     ${sid?`<div class="card">
