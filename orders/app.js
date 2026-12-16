@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='166';
+const APP_VER='177';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -2336,6 +2336,15 @@ async function sellerDetail(sid){
   const owed=mine.filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0)+myBags.reduce((a,b)=>a+bagOwed(b,ordersAll,PRICES),0);
   const paid=mine.filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const bagName=id=>{const b=bagById(id);return b?b.name:'';};
+  /* v177: قايمة الباجات في شاشة تسجيل الدفعة — الدفعة تتسجل على الباج والسيلر بييجي منه */
+  const bagRemain=bid=>bagOwed(bagById(bid),ordersAll,PRICES)-bagPaid(bid);
+  const bagOptHtml=b=>{const bs=b.seller_id?sellerById(b.seller_id):null;return `<option value="${b.id}">${esc(b.name)}${b.confirm_date?' · '+fmtD(b.confirm_date):''} · ${bs?esc(bs.name):'من غير سيلر'} · باقي ${money(bagRemain(b.id))}</option>`;};
+  const liveBags=BAGS.filter(b=>b.status!=='ملغية');
+  const myBagOpts=liveBags.filter(b=>String(b.seller_id||'')===(sid?String(sid):''));
+  const otherBagOpts=liveBags.filter(b=>myBagOpts.indexOf(b)<0);
+  const bagSelOpts=`<option value="">بدون باج — توزيع أوتوماتيك على باجات السيلر</option>`
+    +(myBagOpts.length?`<optgroup label="باجات ${esc(seller?seller.name:'من غير سيلر')}">${myBagOpts.map(bagOptHtml).join('')}</optgroup>`:'')
+    +(otherBagOpts.length?`<optgroup label="باجات سيلرز تانية">${otherBagOpts.map(bagOptHtml).join('')}</optgroup>`:'');
   const myItems=[];
   if(sid)(ordersAll||[]).forEach(o=>(o.ss_order_items||[]).forEach(i=>{if(itemSellerOf(o,i)===+sid)myItems.push({o,i});}));
   const miSale=myItems.reduce((a,x)=>a+(+x.i.price_egp||0)*(+x.i.qty||1),0);
@@ -2382,14 +2391,29 @@ async function sellerDetail(sid){
         <div class="field" style="margin:0;flex:1" id="lMethodW"><select id="lMethod">${methodOpts('فودافون كاش')}</select></div>
         <div class="field" style="margin:0"><input id="lNote" placeholder="ملاحظة"></div>
       </div>
+      <div class="field mt" id="lBagW">
+        <label style="font-size:11.5px">👜 الدفعة على حساب أنهي باج؟</label>
+        <select id="lBag">${bagSelOpts}</select>
+        <div class="muted" id="lBagHint" style="font-size:11.5px;margin-top:4px">اختاري الباج — اسم السيلر بييجي منه أوتوماتيك.</div>
+      </div>
       <button class="btn sm mt" id="lAdd">${SED.plan?'↻ احسبي من جديد':'سجّلي'}</button>
     </div>
     ${SED.plan?`<div class="card" style="border:1.5px solid var(--pink)">
+      ${SED.plan.mode==='bag'?`
+      <div class="mb"><b>🔎 معاينة تسجيل دفعة ${money(SED.plan.amount)}</b></div>
+      <div class="led"><span style="flex:1">👜 ${esc(SED.plan.bagName)}</span><b style="color:var(--green)">${money(SED.plan.amount)}</b></div>
+      <div class="cl"><span>السيلر (من الباج)</span><b>${SED.plan.sellerName?esc(SED.plan.sellerName):'من غير سيلر'}</b></div>
+      <div class="cl"><span>باقي الباج قبل الدفعة</span><b>${money(SED.plan.remBefore)}</b></div>
+      <div class="cl"><span>باقي الباج بعد الدفعة</span><b style="color:${SED.plan.remAfter<-0.005?'var(--red)':'var(--green)'}">${money(SED.plan.remAfter)}</b></div>
+      ${SED.plan.remAfter<-0.005?`<div class="mt" style="color:#8a6a1f;font-weight:700;font-size:12.5px">الدفعة أكبر من باقي الباج بـ ${money(-SED.plan.remAfter)} — هتتسجل زي ما هي، راجعها.</div>`:''}
+      <div class="muted mt" style="font-size:12px">هتتسجل على الباج ده وعلى حساب السيلر اللي مسجل في الباج.</div>
+      `:`
       <div class="mb"><b>🔎 معاينة توزيع دفعة ${money(SED.plan.amount)}</b></div>
       <div class="muted" style="font-size:12px">التوزيع على باجات السيلر من الأقدم للأحدث. الأرصدة نفسها مش بتتغير — ده بيقول الدفعة غطّت كام من كل باج.</div>
       ${SED.plan.dist.length?SED.plan.dist.map(d=>`<div class="led"><span style="flex:1">👜 ${esc(d.name)}</span><span class="muted" style="font-size:11.5px">باقي قبل ${money(d.remBefore)}</span><b style="color:var(--green)">${money(d.take)}</b></div>`).join(''):'<div class="muted mt">مفيش باج محتاج دفع دلوقتي</div>'}
       ${SED.plan.leftover>0.005?`<div class="mt" style="color:var(--violet);font-weight:700;font-size:13px">${money(SED.plan.leftover)} هتفضل رصيد مقدم عند السيلر (مش هتتوزع على أي باج)</div>`:''}
       ${SED.plan.skipped.length?`<div class="muted mt" style="font-size:12px">مش داخل التوزيع — لسه من غير مستحق: ${SED.plan.skipped.map(esc).join(' · ')}</div>`:''}
+      `}
       <div class="row mt"><button class="btn green sm" id="planOk">✅ أكدي التسجيل</button><button class="btn ghost sm" id="planX" style="flex:none;width:auto">إلغاء</button></div>
     </div>`:''}
     <div class="card">
@@ -2455,11 +2479,34 @@ async function sellerDetail(sid){
   document.querySelectorAll('#kSeg button').forEach(b=>b.onclick=()=>{
     kind=b.dataset.k;document.querySelectorAll('#kSeg button').forEach(x=>x.classList.toggle('on',x===b));
     document.getElementById('lMethodW').style.display=kind==='paid'?'':'none';
+    const bw=document.getElementById('lBagW');if(bw)bw.style.display=kind==='paid'?'':'none';
   });
+  const lBagEl=document.getElementById('lBag');
+  if(lBagEl)lBagEl.onchange=()=>{
+    const v=+lBagEl.value||0;const bb=v?bagById(v):null;
+    const bs=bb&&bb.seller_id?sellerById(bb.seller_id):null;
+    const hint=document.getElementById('lBagHint');
+    if(hint)hint.innerHTML=bb?`💼 هتتسجل على حساب: <b>${bs?esc(bs.name):'من غير سيلر'}</b> · باقي الباج ${money(bagRemain(bb.id))}`:'اختاري الباج — اسم السيلر بييجي منه أوتوماتيك.';
+  };
   document.getElementById('lAdd').onclick=async()=>{
     const a=+document.getElementById('lAmt').value||0;
     if(a<=0){toast('اكتبي المبلغ الأول');return;}
     if(kind==='paid'){
+      const lBagSel=document.getElementById('lBag');
+      const chosenBagId=lBagSel?(+lBagSel.value||0):0;
+      if(chosenBagId){
+        /* v177: دفعة على باج محدد — السيلر بييجي من الباج */
+        const bb=bagById(chosenBagId);
+        if(!bb){toast('الباج مش موجود');return;}
+        const bs=bb.seller_id?sellerById(bb.seller_id):null;
+        const remBefore=bagRemain(bb.id);
+        SED.plan={mode:'bag',amount:a,note:document.getElementById('lNote').value.trim(),
+          method:document.getElementById('lMethod')?document.getElementById('lMethod').value:null,
+          bagId:bb.id,bagName:bb.name,sellerId:bb.seller_id||null,
+          sellerName:bs?bs.name:null,remBefore:remBefore,remAfter:remBefore-a};
+        sellerDetail(sid);
+        return;
+      }
       /* خطوة ١: معاينة التوزيع قبل أي حفظ */
       const bagsForAlloc=myBags.map(b=>({id:b.id,name:b.name,owed:bagOwed(b,ordersAll,PRICES),linked:bagLinked(b.id),confirm_date:b.confirm_date,status:b.status}));
       const plan=allocPlan(bagsForAlloc,a,ALLOCS);
@@ -2479,6 +2526,16 @@ async function sellerDetail(sid){
   document.getElementById('planOk')?.addEventListener('click',async()=>{
     const pl=SED.plan;if(!pl)return;
     const btn=document.getElementById('planOk');btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+    if(pl.mode==='bag'){
+      const {data:bi,error:be}=await sb.from('supplier_ledger').insert({kind:'paid',amount_egp:pl.amount,note:pl.note,method:pl.method,bag_id:pl.bagId,seller_id:pl.sellerId,entry_date:cairoDay(new Date())}).select().single();
+      if(be||!bi){toast('مش عارف أسجل، جربي تاني');btn.disabled=false;btn.textContent='✅ أكدي التسجيل';return;}
+      try{chWrite({action:'create',entity:'supplier_ledger',entity_id:String(bi.id),label:'دفعة على باج '+pl.bagName+' '+money(pl.amount),after:{amount_egp:pl.amount,method:pl.method,note:pl.note,bag_id:pl.bagId,seller_id:pl.sellerId}});}catch(e){}
+      SED.plan=null;dqBust();
+      toast('اتسجلت على باج '+pl.bagName+(pl.sellerName?' — حساب '+pl.sellerName:'')+' ✅');
+      if(String(pl.sellerId||'')!==String(sid||'')){location.hash='#/sellers/'+(pl.sellerId||0);return;}
+      sellerDetail(sid);
+      return;
+    }
     const {data:ins,error}=await sb.from('supplier_ledger').insert({kind:'paid',amount_egp:pl.amount,note:pl.note,method:pl.method,seller_id:sid||null,entry_date:cairoDay(new Date())}).select().single();
     if(error||!ins){toast('مش عارف أسجل، جربي تاني');btn.disabled=false;btn.textContent='✅ أكدي التسجيل';return;}
     if(pl.dist.length){
