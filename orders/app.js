@@ -2003,7 +2003,7 @@ async function bagDetail(id){
       <div class="field"><label>تاريخ الباج (اتركيه فاضي لو لسه)</label><input id="be-d" type="date" value="${b.confirm_date?esc(String(b.confirm_date).slice(0,10)):''}"></div>
       <div class="row"><button class="btn green sm" id="be-save">حفظ</button><button class="btn ghost sm" id="be-x" style="flex:none;width:auto">إلغاء</button></div>
     </div>`:''}
-    ${(pc.over&&isOwner())?`<div class="card" style="border:1.5px solid #f0a92b;background:#fff7e6">
+    ${(pc.over&&isOwner()&&((+b.supplier_total||0)-(supPaid+supAlloc)>0.5))?`<div class="card" style="border:1.5px solid #f0a92b;background:#fff7e6">
       <div style="font-weight:800;color:#a05d12;font-size:14px">⚠️ فيه فرق ${money(pc.due-pc.value)} بين سطور الباج والمتفق عليه — محتاج مراجعة</div>
       <div class="mt" style="font-size:12.5px;color:#8a6a1f">مجموع سطور الباج: <b>${money(pc.due)}</b> · المتفق عليه مع السيلر: <b>${money(pc.value)}</b> · الفرق: <b>${money(pc.due-pc.value)}</b></div>
     </div>`:''}
@@ -2048,7 +2048,7 @@ async function bagDetail(id){
       <div class="stats mt">
         <div class="stat"><b>${b.supplier_total!=null?money(b.supplier_total):'—'}</b><span>المستحق للسيلر</span></div>
         <div class="stat"><b style="color:var(--green)">${money(supPaid+supAlloc)}</b><span>دفعتي للسيلر</span></div>
-        <div class="stat"><b style="color:${(+b.supplier_total||0)-supPaid>0?'var(--red)':'var(--green)'}">${b.supplier_total!=null?money((+b.supplier_total||0)-supPaid):'—'}</b><span>الباقي عليا للسيلر</span></div>
+        <div class="stat"><b style="color:${(+b.supplier_total||0)-(supPaid+supAlloc)>0.5?'var(--red)':'var(--green)'}">${b.supplier_total!=null?money((+b.supplier_total||0)-(supPaid+supAlloc)):'—'}</b><span>الباقي عليا للسيلر</span></div>
       </div>
       ${isBagCancelled(b)?'':`<div class="row noprint">
         <div class="field" style="margin:0"><input id="supPayAmt" inputmode="decimal" placeholder="دفعة بالجنيه"></div>
@@ -2368,8 +2368,8 @@ async function sellerDetail(sid){
     ${myBags.length?`<div class="card">
       <div class="mb"><b>👜 باجات السيلر ده</b></div>
       ${myBags.map(b=>{const bp=bagPaid(b.id);const pc=bagPricing(b.id,ordersAll,PRICES,bagTotals(b,ordersAll).value);return `<a class="led" href="#/bags/${b.id}/seller" style="text-decoration:none;color:inherit">
-        <span style="flex:1">👜 ${esc(b.name)}${(pc.over&&isOwner())?' <span style="color:#8a6a1f;font-weight:700;font-size:12px">ℹ️ فرق في التسعير</span>':''}</span>
-        <span class="muted">مستحق ${money(bagOwed(b,ordersAll,PRICES))} · مدفوع ${money(bp)} · <b style="color:${bagOwed(b,ordersAll,PRICES)-bp>0?'var(--red)':'var(--green)'}">باقي ${money(bagOwed(b,ordersAll,PRICES)-bp)}</b></span>${pc.allPriced&&Math.abs(pc.due-bagOwed(b,ordersAll,PRICES))>0.5?`<span style="display:block;font-size:11px;color:#b3261e">⚠ القطع بتحسب ${money(pc.due)}</span>`:''}
+        <span style="flex:1">👜 ${esc(b.name)}${(pc.over&&isOwner()&&(bagOwed(b,ordersAll,PRICES)-bp>0.5))?' <span style="color:#8a6a1f;font-weight:700;font-size:12px">ℹ️ فرق في التسعير</span>':''}</span>
+        <span class="muted">مستحق ${money(bagOwed(b,ordersAll,PRICES))} · مدفوع ${money(bp)} · <b style="color:${bagOwed(b,ordersAll,PRICES)-bp>0?'var(--red)':'var(--green)'}">باقي ${money(bagOwed(b,ordersAll,PRICES)-bp)}</b></span>${pc.allPriced&&Math.abs(pc.due-bagOwed(b,ordersAll,PRICES))>0.5&&(bagOwed(b,ordersAll,PRICES)-bp>0.5)?`<span style="display:block;font-size:11px;color:#b3261e">⚠ القطع بتحسب ${money(pc.due)}</span>`:''}
       </a>`;}).join('')}
     </div>`:''}
     ${sid?`<div class="card">
@@ -2576,7 +2576,7 @@ async function sellerStatementScreen(sid){
       ${invPhoneRow('الموبايل',seller?seller.phone:'')}
       <table>
         <tr><th>الباج</th><th>التاريخ</th><th>المستحق</th><th>المدفوع</th><th>الباقي</th></tr>
-        ${myBags.map(b=>{const bp=bagPaid(b.id),od=bagOwed(b,ordersAll,PRICES),pcw=bagPricing(b.id,ordersAll,PRICES,bagTotals(b,ordersAll).value),dv=pcw.allPriced&&Math.abs(pcw.due-od)>0.5;return `<tr><td>${esc(b.name)}${b.supplier_total==null?' <span style="font-size:11px;color:#8a7a72">(من القطع)</span>':''}${dv?`<div style="font-size:11px;color:#b3261e">⚠ المستحق من القطع ${fmt(pcw.due)}</div>`:''}</td><td>${b.confirm_date?fmtD(b.confirm_date):'-'}</td><td>${fmt(od)}</td><td>${fmt(bp)}</td><td>${fmt(od-bp)}</td></tr>`;}).join('')||'<tr><td colspan="5">مفيش باجات</td></tr>'}
+        ${myBags.map(b=>{const bp=bagPaid(b.id),od=bagOwed(b,ordersAll,PRICES),pcw=bagPricing(b.id,ordersAll,PRICES,bagTotals(b,ordersAll).value),dv=pcw.allPriced&&Math.abs(pcw.due-od)>0.5&&(od-bp>0.5);return `<tr><td>${esc(b.name)}${b.supplier_total==null?' <span style="font-size:11px;color:#8a7a72">(من القطع)</span>':''}${dv?`<div style="font-size:11px;color:#b3261e">⚠ المستحق من القطع ${fmt(pcw.due)}</div>`:''}</td><td>${b.confirm_date?fmtD(b.confirm_date):'-'}</td><td>${fmt(od)}</td><td>${fmt(bp)}</td><td>${fmt(od-bp)}</td></tr>`;}).join('')||'<tr><td colspan="5">مفيش باجات</td></tr>'}
         ${manOwed?`<tr><td>حركات يدوية</td><td>-</td><td>${fmt(manOwed)}</td><td>0</td><td>${fmt(manOwed)}</td></tr>`:''}
       </table>
       ${(()=>{const pays=mine.filter(r=>r.kind==='paid').sort((a,b2)=>String(a.entry_date||a.created_at).localeCompare(String(b2.entry_date||b2.created_at)));

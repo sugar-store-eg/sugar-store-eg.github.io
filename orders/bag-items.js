@@ -341,7 +341,9 @@
     let pcDueV=null;
     try{const pr0=await loadBagPrices();const oo0=await getOrders();const pcv=bagPricing(+id,oo0,pr0,total);if(pcv&&pcv.due!=null)pcDueV=+pcv.due;}catch(e){}
     const dueSeller=(b.supplier_total!=null?+b.supplier_total:(pcDueV!=null?pcDueV:totalItems));
-    const paidSeller=ledPaid;
+    let allocSum=0;
+    try{const {data:al}=await sb.from('ss_supplier_allocations').select('amount_egp').eq('bag_id',+id);allocSum=(al||[]).reduce((a,r)=>a+(+r.amount_egp||0),0);}catch(e){}
+    const paidSeller=ledPaid+allocSum;
     const remSeller=dueSeller-paidSeller;
     const banner=(b.status&&b.status!=='مفتوح'&&b.status!=='اتأكد'&&b.status!=='وصل')
       ? `<div class="binote">${/استلام/.test(b.status)?'⏳ ':'📌 '}${esc(b.status)}</div>` : '';
