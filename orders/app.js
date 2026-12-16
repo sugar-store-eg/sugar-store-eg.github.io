@@ -1818,6 +1818,7 @@ async function bagsScreen(){
   shell('الباجات','علّمي على الأوردرات واعملي باج','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
   const [orders,supLedAll,,,PRICES,bagsAll]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),loadBagPrices(),loadBagsAll(),loadCancels()]);
   const supLed=supLedAll.filter(r=>r.kind==='paid'&&r.bag_id!=null);
+  const BALLOC_L=await getSupAlloc();
   const bagSupPaid={};
   (supLed||[]).forEach(r=>{bagSupPaid[r.bag_id]=(bagSupPaid[r.bag_id]||0)+(+r.amount_egp||0);});
   const all=orders||[];
@@ -1853,7 +1854,7 @@ async function bagsScreen(){
       </a>`;}
       const bo=ordered.filter(o=>inBag(o,b.id));
       const btt=bagTotals(b,ordered);
-      const sp=(bagSupPaid[b.id]||0), st=+b.supplier_total||0;
+      const sp=(bagSupPaid[b.id]||0)+bagAllocSum(b.id,BALLOC_L), st=+b.supplier_total||0;
       return `<a class="bagtile" href="#/bags/${b.id}">
         <span class="bt-ic">👜</span>
         <b>${esc(b.name)}</b>
@@ -1865,7 +1866,7 @@ async function bagsScreen(){
         <span class="muted">قيمة الباج: ${money(btt.value)}</span>
         <div class="prog"><i style="width:${btt.pct}%"></i></div>
         ${btt.state==='over'?`<span style="font-size:11.5px;color:var(--violet);font-weight:700">⬆️ زيادة تحصيل: ${money(btt.excess)}</span>`:btt.state==='done'?`<span style="font-size:11.5px;color:var(--green)">✅ اتحصل بالكامل</span>`:`<span style="font-size:11.5px;color:var(--red)">متبقي تحصيل: ${money(btt.rem)} (${btt.pct}%)</span>`}
-        ${st-sp<0?`<span style="font-size:11.5px;color:var(--green)">💸 دفعت للسيلر: ${money(sp)}</span>`:(st||sp)?`<span style="font-size:11.5px;color:${st-sp>0?'var(--red)':'var(--green)'}">💸 للسيلر: ${money(st-sp)}</span>`:''}
+        ${(st>0.5||sp>0.5)?(st-sp>0.5?`<span style="font-size:11.5px;color:var(--red)">💸 للسيلر: ${money(st-sp)}</span>`:`<span style="font-size:11.5px;color:var(--green)">✅ اتدفع للسيلر</span>`):''}
       </a>`;}).join('')}</div>`:(bagTab==='الأرشيف'?'<div class="empty"><span class="ic">📦</span>الأرشيف فاضي — الباجات اللي هتقفلها هتتخزن هنا</div>':'<div class="empty"><span class="ic">👜</span>مفيش باجات لسه — علّمي على أوردرات فوق واعملي أول باج</div>')}
     ${(()=>{const ub=ordered.filter(o=>!orderBagIds(o).length);
       if(!ub.length)return '';
