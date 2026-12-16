@@ -2300,12 +2300,14 @@ async function sellersScreen(){
   const totFor=sid=>{
     const owed=(rows||[]).filter(r=>r.kind==='owed'&&String(r.seller_id)===String(sid)).reduce((a,r)=>a+(+r.amount_egp||0),0)
       +BAGS.filter(b=>String(b.seller_id)===String(sid)).reduce((a,b)=>a+bagOwed(b,ordersAll,PRICES),0);
-    const paid=(rows||[]).filter(r=>r.kind==='paid'&&String(r.seller_id)===String(sid)).reduce((a,r)=>a+(+r.amount_egp||0),0);
+    const paid=(rows||[]).filter(r=>r.kind==='paid'&&String(r.seller_id)===String(sid)).reduce((a,r)=>a+(+r.amount_egp||0),0)-closedPaidOf(sid,rows);
     return {owed,paid};
   };
   const all0=totFor(null);let tO=0,tP=0;
   SELLERS.forEach(x=>{const t=totFor(x.id);tO+=t.owed;tP+=t.paid;});
   tO+=all0.owed;tP+=all0.paid;
+  const ALLOC_S=await getSupAlloc();
+  const closedPaidOf=(sid,rowsArr)=>(BAGS_ALL||[]).filter(b=>isBagClosed(b)&&String(b.seller_id||'')===String(sid||'')).reduce((a,b)=>a+bagAllocSum(b.id,ALLOC_S)+(rowsArr||[]).filter(r=>r.kind==='paid'&&+r.bag_id===+b.id).reduce((x,r)=>x+(+r.amount_egp||0),0),0);
   const hasNone=BAGS.some(b=>!b.seller_id&&(+b.supplier_total>0))||(rows||[]).some(r=>!r.seller_id);
   setTimeout(()=>{document.querySelectorAll('[data-st]').forEach(x=>x.onclick=()=>{sellerTab=x.dataset.st;sellersScreen();});},0);
   document.querySelector('.wrap').innerHTML=`
@@ -2373,7 +2375,9 @@ async function sellerDetail(sid){
   const bagLinked=bid=>mine.filter(r=>r.kind==='paid'&&+r.bag_id===+bid).reduce((a,r)=>a+(+r.amount_egp||0),0);
   const bagPaid=bid=>bagLinked(bid)+bagAllocSum(bid,ALLOCS);
   const owed=mine.filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0)+myBags.reduce((a,b)=>a+bagOwed(b,ordersAll,PRICES),0);
-  const paid=mine.filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const closedMine=(BAGS_ALL||[]).filter(b=>isBagClosed(b)&&(sid?String(b.seller_id)===String(sid):!b.seller_id));
+  const closedPaid=closedMine.reduce((a,b)=>a+bagAllocSum(b.id,ALLOCS)+mine.filter(r=>r.kind==='paid'&&+r.bag_id===+b.id).reduce((x,r)=>x+(+r.amount_egp||0),0),0);
+  const paid=mine.filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0)-closedPaid;
   const bagName=id=>{const b=bagById(id);return b?b.name:'';};
   /* v177: قايمة الباجات في شاشة تسجيل الدفعة — الدفعة تتسجل على الباج والسيلر بييجي منه */
   const bagRemain=bid=>bagOwed(bagById(bid),ordersAll,PRICES)-bagPaid(bid);
@@ -2601,7 +2605,9 @@ async function sellerStatementScreen(sid){
   const manOwed=mine.filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const manPaid=0; /* الدفعات العامة بتتحسب في توزيع الباجات وسطر «غير موزّع» — مش هنا عشان مايتحسبوش مرتين */
   const tOwed=manOwed+myBags.reduce((a,b)=>a+bagOwed(b,ordersAll,PRICES),0);
-  const tPaid=mine.filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const closedMineS=(BAGS_ALL||[]).filter(b=>isBagClosed(b)&&(sid?String(b.seller_id)===String(sid):!b.seller_id));
+  const closedPaidS=closedMineS.reduce((a,b)=>a+bagAllocSum(b.id,ALLOCS)+mine.filter(r=>r.kind==='paid'&&+r.bag_id===+b.id).reduce((x,r)=>x+(+r.amount_egp||0),0),0);
+  const tPaid=mine.filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0)-closedPaidS;
   const bagName=id=>{const bb=bagById(id);return bb?bb.name:'';};
   document.querySelector('.wrap').innerHTML=`
   <div class="invwrap">
@@ -3749,7 +3755,9 @@ async function homeScreen(){
   const astate=await getAlertState();
   const newAlerts=alerts.filter(a=>alertStateOf(astate,a.k)==='new');
   const supOwed=(bagsL||[]).reduce((a,b)=>a+bagOwed(b,all,PRICES),0);
-  const supPaid=(led||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const ALLOC_H=await getSupAlloc();
+  const closedPaidAll=(BAGS_ALL||[]).filter(isBagClosed).reduce((a,b)=>a+bagAllocSum(b.id,ALLOC_H)+(led||[]).filter(r=>r.kind==='paid'&&+r.bag_id===+b.id).reduce((x,r)=>x+(+r.amount_egp||0),0),0);
+  const supPaid=(led||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0)-closedPaidAll;
   const supRem=supOwed-supPaid;
   const trAgg={};(tled||[]).forEach(r=>{const k=r.trader_id;trAgg[k]=trAgg[k]||{took:0,paid:0};if(r.kind==='sale')trAgg[k].took+=+r.amount_egp||0;else trAgg[k].paid+=+r.amount_egp||0;});
   const trRem=Object.values(trAgg).reduce((a,x)=>a+x.took-x.paid,0);
@@ -3952,7 +3960,9 @@ async function summaryScreen(){
   const totRem=(orders||[]).reduce((a,o)=>a+Math.max(orderTotals(o).rem,0),0);
   const bagTotSum=(sbags||[]).reduce((a,b)=>a+(+b.supplier_total||0),0);
   const owedMan=(led||[]).filter(r=>r.kind==='owed').reduce((a,r)=>a+(+r.amount_egp||0),0);
-  const paidAll=(led||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  const ALLOC_M=await getSupAlloc();
+  const closedPaidM=(BAGS_ALL||[]).filter(isBagClosed).reduce((a,b)=>a+bagAllocSum(b.id,ALLOC_M)+(led||[]).filter(r=>r.kind==='paid'&&+r.bag_id===+b.id).reduce((x,r)=>x+(+r.amount_egp||0),0),0);
+  const paidAll=(led||[]).filter(r=>r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0)-closedPaidM;
   const toSup=owedMan+bagTotSum-paidAll;
   const trRem=(tled||[]).reduce((a,r)=>a+(r.kind==='sale'?1:-1)*(+r.amount_egp||0),0);
   const render=mode=>{
