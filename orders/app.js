@@ -266,6 +266,9 @@ const isBagCancelled=b=>!!b&&b.status==='ملغية';
 const BAG_CLOSED='مقفول';
 const isBagClosed=b=>!!b&&b.status===BAG_CLOSED;
 const bagOutOfBooks=b=>isBagCancelled(b)||isBagClosed(b);
+/* باج ١٩ نوفمبر (id=14) مستثنى صراحةً بقرار محمد: بيفضل على رقمه المحفوظ ومش بيتحسب من السطور */
+const BAG_FROZEN_IDS=[14];
+const bagFrozen=b=>!!b&&(isBagClosed(b)||BAG_FROZEN_IDS.indexOf(+b.id)>=0);
 /* دفعات الباجات المقفولة: مربوطة بالباج مباشرة، أو كل توزيعها رايح على باجات مقفولة */
 async function closedPaidSet(){
   let allocs=[];try{allocs=await getSupAlloc();}catch(e){}
@@ -1818,7 +1821,7 @@ function allocPlan(bags,amount,allocs){
    الباج المقفول بيتجمّد على رقمه المحفوظ. */
 function bagOwed(b,orders,prices){
   if(!b)return 0;
-  if(isBagClosed(b))return +b.supplier_total||0;
+  if(bagFrozen(b))return +b.supplier_total||0;
   const oo=orders||[],pp=prices||{};
   const pc=bagPricing(b.id,oo,pp,bagTotals(b,oo).value);
   if(pc.rows.length)return pc.due;
@@ -1856,7 +1859,7 @@ async function syncBagSellerTotal(bagId){
   const orders=await getOrders();
   const prices=await loadBagPrices();
   const b=bagById(bagId);if(!b)return false;
-  if(isBagClosed(b))return false;
+  if(bagFrozen(b))return false;
   const pc=bagPricing(bagId,orders,prices,bagTotals(b,orders).value);
   if(!pc.rows.length)return false;
   if(Math.abs((+b.supplier_total||0)-pc.due)<0.01)return true;
