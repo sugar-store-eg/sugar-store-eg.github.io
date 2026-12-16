@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='177';
+const APP_VER='178';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -2338,7 +2338,7 @@ async function sellerDetail(sid){
   const bagName=id=>{const b=bagById(id);return b?b.name:'';};
   /* v177: قايمة الباجات في شاشة تسجيل الدفعة — الدفعة تتسجل على الباج والسيلر بييجي منه */
   const bagRemain=bid=>bagOwed(bagById(bid),ordersAll,PRICES)-bagPaid(bid);
-  const bagOptHtml=b=>{const bs=b.seller_id?sellerById(b.seller_id):null;return `<option value="${b.id}">${esc(b.name)}${b.confirm_date?' · '+fmtD(b.confirm_date):''} · ${bs?esc(bs.name):'من غير سيلر'} · باقي ${money(bagRemain(b.id))}</option>`;};
+  const bagOptHtml=b=>{const bs=b.seller_id?sellerById(b.seller_id):null;return `<option value="${b.id}"${(SED.plan&&SED.plan.mode==='bag'&&+SED.plan.bagId===+b.id)?' selected':''}>${esc(b.name)}${b.confirm_date?' · '+fmtD(b.confirm_date):''} · ${bs?esc(bs.name):'من غير سيلر'} · باقي ${money(bagRemain(b.id))}</option>`;};
   const liveBags=BAGS.filter(b=>b.status!=='ملغية');
   const myBagOpts=liveBags.filter(b=>String(b.seller_id||'')===(sid?String(sid):''));
   const otherBagOpts=liveBags.filter(b=>myBagOpts.indexOf(b)<0);
