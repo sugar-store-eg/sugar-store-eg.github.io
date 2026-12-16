@@ -203,9 +203,10 @@ const BAGSTC={'مفتوح':'st-جديد','اتأكد':'st-وصل','وصل':'st-�
 const PAYMETHODS=['كاش','فودافون كاش','اتصالات كاش','إنستاباي'];
 const methodOpts=v=>PAYMETHODS.map(m=>`<option ${m===v?'selected':''}>${m}</option>`).join('');
 let BAGS=[];
-async function loadBagsAll(){return dq('bagsAll',async()=>{const {data}=await sb.from('ss_bags').select('*').order('created_at',{ascending:false});return data||[];});}
-async function loadBags(){BAGS=await dq('bags',async()=>{const all=await loadBagsAll();return (all||[]).filter(b=>!isBagCancelled(b));});return BAGS;}
-const bagById=id=>BAGS.find(b=>b.id===+id);
+let BAGS_ALL=[];
+async function loadBagsAll(){return dq('bagsAll',async()=>{const {data}=await sb.from('ss_bags').select('*').order('created_at',{ascending:false});BAGS_ALL=data||[];return BAGS_ALL;});}
+async function loadBags(){BAGS=await dq('bags',async()=>{const all=await loadBagsAll();return (all||[]).filter(b=>!bagOutOfBooks(b));});return BAGS;}
+const bagById=id=>BAGS.find(b=>b.id===+id)||BAGS_ALL.find(b=>b.id===+id)||null;
 function cairoOffsetMs(ts){
   const p=new Intl.DateTimeFormat('en-US',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(new Date(ts));
   const g=k=>+p.find(x=>x.type===k).value;
@@ -262,6 +263,9 @@ const isOwner=em=>OWNER_EMAILS.indexOf(String(em||(me&&me.email)||'').toLowerCas
 const CANCEL_TAG='⛔ملغية';
 const isCancelled=r=>!!r&&String(r.note||'').trim().indexOf(CANCEL_TAG)===0;
 const isBagCancelled=b=>!!b&&b.status==='ملغية';
+const BAG_CLOSED='مقفول';
+const isBagClosed=b=>!!b&&b.status===BAG_CLOSED;
+const bagOutOfBooks=b=>isBagCancelled(b)||isBagClosed(b);
 const isOrderCancelled=o=>!!o&&o.status==='ملغي';
 function cancelStamp(){
   const who=(me&&me.name)||'';
@@ -1831,8 +1835,15 @@ async function bagsScreen(){
   const photoMap={};
   for(const o of pending){const u=await signedPhotos((o.photos||[]).slice(0,1));photoMap[o.id]=u[0]||null;}
   document.querySelector('.wrap').innerHTML=`    <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
-    <div class="tabbar2">${[['الكل',bagsAll.length],['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['خلصت',BAGS.filter(b=>b.status==='وصل').length],['ملغية',bagsAll.filter(isBagCancelled).length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
-    ${bagsAll.length?`<div class="baggrid">${bagsAll.filter(b=>bagTab==='الكل'?true:bagTab==='ملغية'?isBagCancelled(b):bagTab==='خلصت'?b.status==='وصل':b.status!=='وصل'&&!isBagCancelled(b)).map(b=>{
+    <div class="tabbar2">${[['الكل',bagsAll.length],['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['وصل',BAGS.filter(b=>b.status==='وصل').length],['مقفولة',bagsAll.filter(isBagClosed).length],['ملغية',bagsAll.filter(isBagCancelled).length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
+    ${bagsAll.length?`<div class="baggrid">${bagsAll.filter(b=>bagTab==='الكل'?true:bagTab==='ملغية'?isBagCancelled(b):bagTab==='مقفولة'?isBagClosed(b):bagTab==='وصل'?b.status==='وصل':b.status!=='وصل'&&!bagOutOfBooks(b)).map(b=>{
+      if(isBagClosed(b)){return `<a class="bagtile closed" href="#/bags/${b.id}">
+        <span class="bt-ic">✅</span>
+        <b style="text-decoration:line-through">${esc(b.name)}</b>
+        ${b.confirm_date?`<span class="muted">${fmtD(b.confirm_date)}</span>`:''}
+        <span class="st">مقفول</span>
+        <span class="muted">مش محسوب في أي حساب</span>
+      </a>`;}
       if(isBagCancelled(b)){const ci=cancelBy('ss_bags',b.id);return `<a class="bagtile cancelled" href="#/bags/${b.id}">
         <span class="bt-ic">👜</span>
         <b>${esc(b.name)}</b>
@@ -1979,6 +1990,24 @@ async function bagDetail(id){
   const [,,ordersAll,supAll,PRICES,bagsAll]=await Promise.all([loadBags(),loadSellers(),getOrders(),getSupLedgerAll(),loadBagPrices(),loadBagsAll(),loadCancels()]);
   const b=(bagsAll||[]).find(x=>+x.id===+id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
+  if(isBagClosed(b)){
+    const cl=(ordersAll||[]).filter(o=>inBag(o,id));
+    document.querySelector('.wrap').innerHTML=`
+      <div class="card" style="border-color:var(--green)">
+        <div class="h"><b style="text-decoration:line-through">${esc(b.name)}</b><span class="st">مقفول</span></div>
+        <div class="muted">✅ الباج ده مقفول — مش محسوب في حساب السيلر ولا في أي إجمالي، ومفيش عليه أي تحذير.</div>
+        <div class="muted">${cl.length} ${cl.length===1?'أوردر':'أوردرات'}${b.confirm_date?' · تأكيد '+fmtD(b.confirm_date):''}</div>
+      </div>
+      <button class="btn ghost" id="bagReopen">↩️ رجّع الباج للشغل</button>
+      <a class="btn ghost" href="#/bags" style="text-decoration:none;display:flex">رجوع للباجات</a>`;
+    document.getElementById('bagReopen').onclick=async()=>{
+      if(!confirm('هترجّع الباج «'+b.name+'» للشغل تاني؟ هيرجع يتحسب في حساب السيلر والإجماليات.'))return;
+      const {error}=await sb.from('ss_bags').update({status:'مفتوح'}).eq('id',id);
+      if(error){toast('مش عارف أرجّع الباج');return;}
+      dqBust();toast('الباج رجع للشغل');bagDetail(id);
+    };
+    return;
+  }
   const list=ordersAll.filter(o=>inBag(o,id)).sort((a,c)=>String(a.created_at).localeCompare(String(c.created_at)));
   let tTotal=0,tPaid=0,supSuggest=0;
   list.forEach(o=>{const t=orderTotals(o);supSuggest+=t.cost;});
@@ -2070,7 +2099,9 @@ async function bagDetail(id){
       <div class="mb"><b>حالة الباج</b></div>
       ${isBagCancelled(b)?'<div class="muted">الباج ملغي — حالته مش بتتغير. لو رجع للشغل اعمل باج جديد.</div>':`<div class="seg" id="bSeg">
         ${BAGST.map(st=>`<button data-s="${st}" class="${b.status===st?'on':''}">${st==='مفتوح'?'📝 مفتوح':st==='اتأكد'?'✅ اتأكد':'📦 وصل'}</button>`).join('')}
-      </div>`}
+      </div>
+      <button class="btn green mt" id="bagClose">✅ خلصت — إقفال الباج</button>
+      <div class="muted" style="font-size:12px">لما تقفل الباج بيتشطب من الشغل، ومش بيتحسب في حساب السيلر ولا أي إجمالي، وبيفضل محفوظ في «مقفولة» وترجّعه وقت ما تحب.</div>`}
     </div>
     ${list.length?list.map(o=>{const t=orderTotals(o);const ph=photoMap[o.id]||[];return `
       <div class="card">
@@ -2150,6 +2181,13 @@ async function bagDetail(id){
     await chCancel('supplier_ledger',row.id,'إلغاء دفعة سيلر '+money(+row.amount_egp||0)+(row.bag_id?' — باج #'+row.bag_id:''),row);
     dqBust();BED.pay=null;toast('الدفعة اتلغت');bagDetail(id);
   });
+  const bcEl=document.getElementById('bagClose');
+  if(bcEl)bcEl.onclick=async()=>{
+    if(!confirm('تقفل الباج «'+b.name+'»؟\nهيتشطب من قائمة الشغل ومش هيتحسب في حساب السيلر ولا أي إجمالي، وبيفضل محفوظ في «مقفولة» وتقدر ترجّعه في أي وقت.'))return;
+    const {error}=await sb.from('ss_bags').update({status:BAG_CLOSED}).eq('id',id);
+    if(error){toast('مش عارف أقفل الباج');return;}
+    dqBust();toast('✅ الباج اتقفل');location.hash='#/bags';
+  };
   document.querySelectorAll('#bSeg button').forEach(x=>x.onclick=async()=>{
     await sb.from('ss_bags').update({status:x.dataset.s}).eq('id',id);
     dqBust();
