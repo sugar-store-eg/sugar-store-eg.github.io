@@ -340,7 +340,7 @@
     /* v155: «المتبقي للسيلر» من إجمالي المستحق للسيلر (نفس رقم قسم «حسابي مع السيلر») */
     let pcDueV=null;
     try{const pr0=await loadBagPrices();const oo0=await getOrders();const pcv=bagPricing(+id,oo0,pr0,total);if(pcv&&pcv.due!=null)pcDueV=+pcv.due;}catch(e){}
-    const dueSeller=(pcDueV!=null?pcDueV:totalItems);
+    const dueSeller=(b.supplier_total!=null?+b.supplier_total:(pcDueV!=null?pcDueV:totalItems));
     const paidSeller=ledPaid;
     const remSeller=dueSeller-paidSeller;
     const banner=(b.status&&b.status!=='مفتوح'&&b.status!=='اتأكد'&&b.status!=='وصل')
@@ -382,7 +382,7 @@
       cur[idx].qty=q;
       const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
       if(error){toast('مش عارف أحفظ العدد');return;}
-      b.items=cur;dqBust();if(typeof syncBagSellerTotal==='function'){try{syncBagSellerTotal(+id).catch(function(){});}catch(e){}}EDQ=-1;toast('اتحفظ العدد');bagDetail(+id);
+      b.items=cur;dqBust();EDQ=-1;toast('اتحفظ العدد');bagDetail(+id);
     };
     wrap.querySelectorAll('[data-beditq]').forEach(bn=>{
       bn.onclick=()=>{EDQ=+bn.dataset.beditq;bagDetail(+id);};
@@ -396,9 +396,9 @@
       cur[idx].price=v;
       const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
       if(error){toast('مش عارف أحفظ السعر');bagDetail(+id);return;}
-      b.items=cur;dqBust();if(typeof syncBagSellerTotal==='function'){try{syncBagSellerTotal(+id).catch(function(){});}catch(e){}}
+      b.items=cur;dqBust();
       const tot=cur.reduce((a,x)=>a+((+x.price||0)*(+x.qty||1)),0);
-      const agreed=(b.value_override!=null?+b.value_override:0);
+      const agreed=(b.value_override!=null?+b.value_override:(+b.supplier_total||0));
       toast(agreed>0&&Math.abs(tot-agreed)>0.5?('السعر اتحفظ ✅ مجموع السطور '+money(tot)+' — فرق '+money(tot-agreed)+' عن المتفق عليه'):('السعر اتحفظ ✅ مجموع السطور '+money(tot)));
       bagDetail(+id);
     };
@@ -531,9 +531,7 @@
               const {error:e3}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
               if(!e3)b.items=cur;
             }
-            dqBust();
-            try{await syncBagSellerTotal(+id);}catch(e){}
-            ASG=-1;toast('اتسجل على '+name+' ✅'+(ordId?' — أوردر #'+ordId:''));
+            dqBust();ASG=-1;toast('اتسجل على '+name+' ✅'+(ordId?' — أوردر #'+ordId:''));
             bagDetail(+id);
           }catch(err){saveBtn.disabled=false;toast('مش عارف أسجل، جربي تاني');}
         };
@@ -683,7 +681,7 @@
         cur[idx]=Object.assign({},cur[idx],{st:now});
         const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
         if(error){toast('مش عارف أحفظ الحالة');return;}
-        b.items=cur;dqBust();if(typeof syncBagSellerTotal==='function'){try{syncBagSellerTotal(+id).catch(function(){});}catch(e){}}
+        b.items=cur;dqBust();
         toast(now==='ok'?'اتعلم «وصل» ✅':'اتعلم «لسه ما وصلش» ⏳');
         bagDetail(+id);
       };
@@ -774,7 +772,7 @@
         cur[idx]=Object.assign({},cur[idx],{price:p,qty:q,sell:sl,st:stNew,stNote:ntNew||null,stEta:etNew||null});
         const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
         if(error){btn.disabled=false;btn.innerHTML='\ud83d\udcbe \u062d\u0641\u0638';toast('مش عارف أحفظ، جربي تاني');return;}
-        b.items=cur;dqBust();if(typeof syncBagSellerTotal==='function'){try{syncBagSellerTotal(+id).catch(function(){});}catch(e){}}BSHEET=null;toast('اتحفظ \u2705');bagDetail(+id);
+        b.items=cur;dqBust();BSHEET=null;toast('اتحفظ \u2705');bagDetail(+id);
       };
     });
 
@@ -809,39 +807,17 @@
       seg.appendChild(sb2);
     }
 
-    // حذف منتج — بيشيل سطره من الباج، ولو متسجل على عملاء بيتشال من أوردراتهم كمان (بعد تأكيد)
+    // حذف منتج
     wrap.querySelectorAll('[data-bidel]').forEach(btn=>{
       btn.onclick=async()=>{
         const idx=+btn.dataset.bidel;
         const cur=itemsOf(b).slice();
         if(!cur[idx])return;
-        const it=cur[idx];
-        const mine=(assigned[idx]||[]);
-        const trs=(assignedT[idx]||[]);
-        const lineVal=(it.price!=null?+it.price:0)*Math.max(1,+it.qty||1);
-        let msg='أحذف «'+(it.label||'المنتج')+'» من الباج؟';
-        if(mine.length)msg+='\n\nالمنتج ده متسجل على: '+mine.map(x=>x.name).join('، ')+'\nهيتشال من الباج ومن أوردر العميل كمان، وفاتورته هتتعدل.';
-        if(trs.length)msg+='\n\nوفيه فاتورة تاجر جملة ('+trs.map(x=>x.name).join('، ')+') — مش هتتغير، الغيها من حساب التاجر لو محتاجة.';
-        msg+='\n\nمستحق السيلر: '+money(dueSeller)+' ← '+money(Math.max(0,Math.round((dueSeller-lineVal)*100)/100));
-        if(!confirm(msg))return;
-        for(const x of mine){
-          const {error:ue}=await sb.from('ss_order_items').delete().eq('id',x.itemId);
-          if(ue){toast('مش عارف أشيل القطعة من أوردر العميل، جربي تاني');return;}
-          try{chWrite({action:'delete',entity:'ss_order_items',entity_id:String(x.itemId),label:'حذف قطعة «'+String(it.label||'').slice(0,30)+'» من أوردر #'+x.orderId+' — اتحذفت من باج '+String(b.name||'').slice(0,30),before:{description:it.label,qty:x.qty}});}catch(e){}
-          try{
-            const {data:rest}=await sb.from('ss_order_items').select('id').eq('order_id',x.orderId);
-            if(!rest||!rest.length){
-              const {data:ord}=await sb.from('ss_orders').select('paid_egp').eq('id',x.orderId).single();
-              if(ord&&(+ord.paid_egp||0)===0)await sb.from('ss_orders').delete().eq('id',x.orderId);
-            }
-          }catch(e){}
-        }
+        if(!confirm('أحذف «'+(cur[idx].label||'المنتج')+'» من الباج؟'))return;
         cur.splice(idx,1);
         const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
         if(error){toast('مش عارف أحذف');return;}
-        b.items=cur;dqBust();
-        try{await syncBagSellerTotal(+id);}catch(e){}
-        toast('اتحذف'+(mine.length?' واتشال من أوردر العميل':''));
+        b.items=cur;dqBust();toast('اتحذف');
         bagDetail(+id);
       };
     });
@@ -858,7 +834,7 @@
         cur[idx]=Object.assign({},cur[idx],{photo:path});
         const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
         if(error)throw error;
-        b.items=cur;dqBust();if(typeof syncBagSellerTotal==='function'){try{syncBagSellerTotal(+id).catch(function(){});}catch(e){}}toast('الصورة اتحفظت ✅');bagDetail(+id);
+        b.items=cur;dqBust();toast('الصورة اتحفظت ✅');bagDetail(+id);
       }catch(e){console.warn(e);toast('مش عارف أرفع الصورة، جربي تاني');}
     };
     wrap.querySelectorAll('input[data-bup]').forEach(inp=>{
@@ -876,7 +852,7 @@
         cur[idx]=Object.assign({},cur[idx],{photo:null});
         const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
         if(error){toast('مش عارف أشيل الصورة');return;}
-        b.items=cur;dqBust();if(typeof syncBagSellerTotal==='function'){try{syncBagSellerTotal(+id).catch(function(){});}catch(e){}}toast('الصورة اتشالت — المنتج وسعره زي ما هما ✅');bagDetail(+id);
+        b.items=cur;dqBust();toast('الصورة اتشالت — المنتج وسعره زي ما هما ✅');bagDetail(+id);
       };
     });
 
@@ -911,7 +887,7 @@
         }
         const {error}=await sb.from('ss_bags').update({items:cur}).eq('id',+id);
         if(error)throw error;
-        b.items=cur;dqBust();if(typeof syncBagSellerTotal==='function'){try{syncBagSellerTotal(+id).catch(function(){});}catch(e){}}toast('اتحفظ '+rows.length+' منتج');
+        b.items=cur;dqBust();toast('اتحفظ '+rows.length+' منتج');
         bagDetail(+id);
       }catch(e){console.warn(e);toast('حصلت مشكلة في الحفظ');saveBtn.disabled=false;saveBtn.textContent=old;}
     };
