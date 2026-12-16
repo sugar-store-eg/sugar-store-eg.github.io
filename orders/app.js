@@ -3822,7 +3822,8 @@ async function home2Screen(){
   /* سيلرات */
   const sellerRows=(sellersL||[]).map(x=>{
     const owed=(bagsL||[]).filter(b=>+b.seller_id===+x.id).reduce((a,b)=>a+bagOwed(b,all,PRICES),0);
-    const paid=(led||[]).filter(r=>r.kind==='paid'&&ledgerMine([r],x.id).length).reduce((a,r)=>a+(+r.amount_egp||0),0);
+    const paid=(led||[]).filter(r=>r.kind==='paid'&&ledgerMine([r],x.id).length).reduce((a,r)=>a+(+r.amount_egp||0),0)
+      -(BAGS_ALL||[]).filter(b=>isBagClosed(b)&&String(b.seller_id||'')===String(x.id)).reduce((a,b)=>a+bagAllocSum(b.id,ALLOC_H)+(led||[]).filter(r=>r.kind==='paid'&&+r.bag_id===+b.id).reduce((y,r)=>y+(+r.amount_egp||0),0),0);
     return {id:x.id,name:x.name,owed,paid,rem:owed-paid};
   }).sort((a,b)=>b.rem-a.rem);
   const sellerOwe=sellerRows.filter(x=>x.rem>0.5);
