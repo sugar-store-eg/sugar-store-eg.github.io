@@ -662,3 +662,7 @@ body.drnav .wrap{padding-bottom:26px}
 .sx-det>*:not(summary):last-child{margin-bottom:14px}
 .sx-det>*:not(summary):first-of-type{margin-top:12px}
 .bagtile .bt-line{font-size:11.5px;color:var(--ink2);line-height:1.5}
+
+.trdpick{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none;cursor:pointer;user-select:none}
+.trdpick input{width:20px;height:20px;accent-color:var(--pink);margin:0}
+.trdpick span{font-size:10px;color:var(--ink2);line-height:1}

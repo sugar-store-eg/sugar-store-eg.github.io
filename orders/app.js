@@ -2760,10 +2760,10 @@ async function traderDetail(id){
     </div>
     <a class="btn" href="#/traders/${id}/statement" style="text-decoration:none;color:#fff">🧾 كشف حساب التاجر (منتجات وصور)</a>
     <div class="card">
-      <div class="mb"><b>📦 حالة وصول البضاعة</b> <span class="muted" style="font-size:12px">(علّمي اللي وصل — الفاتورة بتطلع باللي وصل بس)</span></div>
+      <div class="mb"><b>📦 حالة وصول البضاعة</b> <span class="muted" style="font-size:12px">(✓ وصل = البضاعة وصلت · ☑ الفاتورة = الصنف يدخل الفاتورة — الاختيارين مستقلين عن بعض)</span></div>
       ${trdStatusRows(rows,trdPhByKey,trdUrlOf)}
       <div class="row mt">
-        <button class="btn sm" id="trdInv" ${trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it)).length?'':'disabled'}>🧾 اعمل فاتورة باللي وصل${(()=>{const q=trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it));return q.length?` (${q.length} صنف · ${money(q.reduce((a,x)=>a+trdLine(x.it),0))})`:'';})()}</button>
+        <button class="btn sm" id="trdInv" ${trdFlatItems(rows).filter(x=>trdPicked(x.it)&&!TRD_BATCH_KEY(x.it)).length?'':'disabled'}>🧾 اعمل فاتورة بالمختار${(()=>{const q=trdFlatItems(rows).filter(x=>trdPicked(x.it)&&!TRD_BATCH_KEY(x.it));return q.length?` (${q.length} صنف · ${money(q.reduce((a,x)=>a+trdLine(x.it),0))})`:'';})()}</button>
         <button class="btn ghost sm" id="trdAll" style="flex:none;width:auto">علّمي الكل وصل</button>
       </div>
     </div>
@@ -2823,10 +2823,27 @@ async function traderDetail(id){
   };
   const trdRefreshBtn=()=>{
     const btn=document.getElementById('trdInv');if(!btn)return;
-    const q=trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it));
+    const q=trdFlatItems(rows).filter(x=>trdPicked(x.it)&&!TRD_BATCH_KEY(x.it));
     btn.disabled=!q.length;
-    btn.textContent=q.length?('🧾 اعمل فاتورة باللي وصل ('+q.length+' صنف · '+money(q.reduce((a,x)=>a+trdLine(x.it),0))+')'):'🧾 اعمل فاتورة باللي وصل';
+    btn.textContent=q.length?('🧾 اعمل فاتورة بالمختار ('+q.length+' صنف · '+money(q.reduce((a,x)=>a+trdLine(x.it),0))+')'):'🧾 اعمل فاتورة بالمختار';
   };
+  const trdPick=async(key,el)=>{
+    const parts=String(key).split(':');const rid=+parts[0],ix=+parts[1];
+    const row=rows.find(r=>+r.id===rid);
+    if(!row||!Array.isArray(row.items)||!row.items[ix])return;
+    const was=trdPicked(row.items[ix]);
+    row.items[ix]=Object.assign({},row.items[ix],{pick:!was});
+    trdRefreshBtn();
+    const {error}=await sb.from('ss_trader_ledger').update({items:row.items}).eq('id',rid);
+    if(error){
+      row.items[ix]=Object.assign({},row.items[ix],{pick:was});
+      if(el)el.checked=was;
+      trdRefreshBtn();toast('مش عارف أحفظ: '+error.message);return;
+    }
+    chWrite({action:'update',entity:'ss_trader_ledger',entity_id:String(rid),label:'اختيار الفاتورة «'+String(row.items[ix].desc||'قطعة')+'»: '+(was?'اتشال':'اتحط'),before:{pick:was},after:{pick:!was}});
+    dqBust();
+  };
+  document.querySelectorAll('[data-trdp]').forEach(b=>b.onchange=()=>trdPick(b.dataset.trdp,b));
   const trdToggle=async(key)=>{
     const parts=String(key).split(':');const rid=+parts[0],ix=+parts[1];
     const row=rows.find(r=>+r.id===rid);
@@ -2869,8 +2886,8 @@ async function traderDetail(id){
   };
   const trdInvBtn=document.getElementById('trdInv');
   if(trdInvBtn)trdInvBtn.onclick=async()=>{
-    const q=trdFlatItems(rows).filter(x=>trdItemDelivered(x.it)&&!TRD_BATCH_KEY(x.it));
-    if(!q.length){toast('مفيش بضاعة وصلت ولسه محصلتش فاتورة');return;}
+    const q=trdFlatItems(rows).filter(x=>trdPicked(x.it)&&!TRD_BATCH_KEY(x.it));
+    if(!q.length){toast('مفيش أصناف مختارة للفاتورة');return;}
     const batch=new Date().toISOString();
     const byRow={};
     q.forEach(x=>{(byRow[x.row.id]=byRow[x.row.id]||[]).push(x.ix);});
@@ -3050,6 +3067,8 @@ function invShare(invId,fileBase,phone,txt,opts){
 /* ===== v167: حالة وصول بضاعة التاجر + فواتير الدفعات ===== */
 const TRD_BATCH_KEY=it=>String((it&&it.inv)||'');
 const trdItemDelivered=it=>!!it&&it.delivered!==false;
+/* اختيار الفاتورة — مستقل تمامًا عن علامة الوصول */
+const trdPicked=it=>!!it&&it.pick===true;
 function trdBatches(rows){
   const set=new Set();
   (rows||[]).forEach(r=>{if(r.kind!=='sale'||!Array.isArray(r.items))return;r.items.forEach(it=>{const b=TRD_BATCH_KEY(it);if(b)set.add(b);});});
@@ -3072,6 +3091,10 @@ function trdStatusRows(rows,phByKey,urlOf){
     const ph=phByKey?phByKey[x.row.id+':'+x.ix]:null;
     const u=(ph&&urlOf)?urlOf(ph):'';
     out.push(`<div class="led" style="align-items:center;gap:8px">
+      <label class="trdpick" title="اختاريها تدخل الفاتورة (مستقل عن علامة الوصول)">
+        <input type="checkbox" data-trdp="${x.row.id}:${x.ix}" ${trdPicked(it)?'checked':''}>
+        <span>الفاتورة</span>
+      </label>
       ${u?`<img src="${u}" crossorigin="anonymous" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">`:'<div class="invph" style="width:44px;height:44px;flex:none" title="مفيش صورة">👜</div>'}
       <span style="flex:1;min-width:0"><b style="font-size:13.5px">${esc(it.desc||'قطعة')}</b>${+it.qty>1?` ×${it.qty}`:''} <span class="muted">· ${money(trdLine(it))}</span>
         <br><span class="muted" style="font-size:11.5px">${b?`🧾 اتحسبت في فاتورة #${no}`:'لسه متحسبتش في أي فاتورة'}</span></span>
