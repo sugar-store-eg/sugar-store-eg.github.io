@@ -2149,6 +2149,7 @@ async function bagDetail(id){
           <div class="row"><div class="field" style="flex:1"><label>المبلغ</label><input id="bp-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
           <div class="field" style="flex:1"><label>الطريقة</label><select id="bp-m">${methodOpts(r.method)}${PAYMETHODS.includes(r.method)||!r.method?'':`<option selected>${esc(r.method)}</option>`}</select></div></div>
           <div class="field"><label>ملاحظة</label><input id="bp-n" value="${esc(r.note||'')}"></div>
+          <div class="field"><label>تاريخ الدفعة</label><input id="bp-d" type="date" value="${esc(String(r.entry_date||r.created_at||'').slice(0,10))}"></div>
           <div class="row"><button class="btn green sm" data-bpsave="${r.id}">حفظ</button><button class="btn ghost sm" id="bp-x" style="flex:none;width:auto">رجوع</button><button class="btn line sm" data-bpdel="${r.id}" style="flex:none;width:auto">⛔ إلغاء الدفعة</button></div>
         </div>`:isCancelled(r)?`<div class="led cancelled"><span class="a">${money(r.amount_egp)}</span><span style="flex:1">${cancelBadge(r)}${(cancelInfo(r)||{}).note?' <span class="muted" style="font-size:12px">· '+esc((cancelInfo(r)||{}).note)+'</span>':''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span></div>`:`<div class="led"><span class="a in">+${money(r.amount_egp)}</span><span style="flex:1">دفعتي للسيلر${r.method?' · '+esc(r.method):''}${r.note?' · '+esc(r.note):''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span><button class="chip noprint" data-bpedit="${r.id}">✏️ تعديل</button></div>`).join(''):'<div class="muted">مفيش دفعات للسيلر لسه</div>'}
       </div>
@@ -2224,7 +2225,10 @@ async function bagDetail(id){
   document.querySelectorAll('[data-bpsave]').forEach(x=>x.onclick=async()=>{
     const a=numIn(document.getElementById('bp-a').value);
     if(!(a>0)){toast('اكتبي المبلغ');return;}
-    const {error}=await sb.from('supplier_ledger').update({amount_egp:a,method:document.getElementById('bp-m').value,note:document.getElementById('bp-n').value.trim()}).eq('id',+x.dataset.bpsave);
+    const bpD=document.getElementById('bp-d');
+    const bpRow={amount_egp:a,method:document.getElementById('bp-m').value,note:document.getElementById('bp-n').value.trim()};
+    if(bpD&&bpD.value)bpRow.entry_date=bpD.value;
+    const {error}=await sb.from('supplier_ledger').update(bpRow).eq('id',+x.dataset.bpsave);
     if(error){toast('مش عارف أحفظ: '+error.message);return;}
     dqBust();BED.pay=null;toast('الدفعة اتعدلت ✅');bagDetail(id);
   });
@@ -2494,6 +2498,7 @@ async function sellerDetail(sid){
           <div class="row"><div class="field" style="flex:1"><label>المبلغ</label><input id="sl-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
           ${r.kind==='paid'?`<div class="field" style="flex:1"><label>الطريقة</label><select id="sl-m">${methodOpts(r.method)}${PAYMETHODS.includes(r.method)||!r.method?'':`<option selected>${esc(r.method)}</option>`}</select></div>`:''}</div>
           <div class="field"><label>ملاحظة</label><input id="sl-n" value="${esc(r.note||'')}"></div>
+          <div class="field"><label>التاريخ</label><input id="sl-d" type="date" value="${esc(String(r.entry_date||r.created_at||'').slice(0,10))}"></div>
           <div class="row"><button class="btn green sm" data-slsave="${r.id}">حفظ</button><button class="btn ghost sm" id="sl-x" style="flex:none;width:auto">رجوع</button><button class="btn line sm" data-sldel="${r.id}" style="flex:none;width:auto">⛔ إلغاء الحركة</button></div>
         </div>`:isCancelled(r)?`<div class="led cancelled">
           <span class="a">${money(r.amount_egp)}</span>
@@ -2523,6 +2528,7 @@ async function sellerDetail(sid){
     if(!(a>0)){toast('اكتبي المبلغ');return;}
     const row={amount_egp:a,note:document.getElementById('sl-n').value.trim()};
     const m=document.getElementById('sl-m');if(m)row.method=m.value;
+    const slD=document.getElementById('sl-d');if(slD&&slD.value)row.entry_date=slD.value;
     const {error}=await sb.from('supplier_ledger').update(row).eq('id',+x.dataset.slsave);
     if(!error){try{await trimAllocs(+x.dataset.slsave,a);}catch(e){}}
     if(error){toast('مش عارف أحفظ: '+error.message);return;}
