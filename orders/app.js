@@ -4624,7 +4624,7 @@ async function traderInvoicesScreen(tid){
   }).reverse().join('');
   document.querySelector('.wrap').innerHTML=`
     <div class="card"><div class="h"><b class="big">${esc(p.name)}</b><a class="chip" href="#/traders/${tid}" style="text-decoration:none">رجوع للتاجر</a></div>
-      <div class="muted" style="font-size:12px">${batches.length} فاتورة · ${flat.length} صنف</div></div>
+      <div class="muted" style="font-size:12px">${batches.length===1?'فاتورة واحدة':batches.length===2?'فاتورتين':batches.length+' فواتير'} · ${flat.length} صنف</div></div>
     <div class="stats">
       <div class="stat"><b>${money(took)}</b><span>بضاعة اتاخدت</span></div>
       <div class="stat"><b style="color:var(--green)">${money(paidAll)}</b><span>اللي دفعه</span></div>
@@ -4701,7 +4701,7 @@ async function customerInvoicesScreen(key){
   document.querySelector('.wrap').innerHTML=`
     <div class="card"><div class="h"><b class="big">${esc(name)}</b><a class="chip" href="#/customer/${encodeURIComponent(key)}" style="text-decoration:none">رجوع للسجل</a></div>
       ${phone?`<div class="muted" style="direction:ltr;text-align:right">${esc(phone)}</div>`:''}
-      <div class="muted" style="font-size:12px">${mine.length} فاتورة · ${tot.items} منتج</div></div>
+      <div class="muted" style="font-size:12px">${mine.length===1?'فاتورة واحدة':mine.length===2?'فاتورتين':mine.length+' فواتير'} · ${tot.items} منتج</div></div>
     <div class="stats">
       <div class="stat"><b>${money(tot.total)}</b><span>إجمالي مشترياتها</span></div>
       <div class="stat"><b style="color:var(--green)">${money(tot.paid)}</b><span>اتحصل</span></div>
