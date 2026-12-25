@@ -1,4 +1,4 @@
-const CACHE='ss-v191';
+const CACHE='ss-v192';
 const CORE=['./','index.html','styles.css?v=166','app.js?v=186','bag-items.js?v=186','manifest.webmanifest'];
 const EXTRA=['fa-tajawal.css','logo.jpg','icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js',

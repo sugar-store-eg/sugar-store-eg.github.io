@@ -4632,7 +4632,7 @@ async function traderInvoicesScreen(tid){
     </div>
     ${pend.length?`<div class="card" style="border:1.5px solid #f0a92b;background:#fff7e6">
       <div class="mb"><b>⏳ ${pend.length} صنف وصل ومش في أي فاتورة</b></div>
-      <div class="muted" style="font-size:12.5px">إجماليهم ${money(pendSum)} ج.م — لو عايزهم يتجمّعوا في فاتورة جديدة اضغط الزرار.</div>
+      <div class="muted" style="font-size:12.5px">إجماليهم ${money(pendSum)} — لو عايزهم يتجمّعوا في فاتورة جديدة اضغط الزرار.</div>
       <button class="btn green sm mt" id="mkInv">🧾 اعمل فاتورة بكل اللي وصل</button>
     </div>`:''}
     ${cards||'<div class="empty"><span class="ic">🧾</span>مفيش فواتير لسه</div>'}`;
