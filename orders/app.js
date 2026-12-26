@@ -2866,6 +2866,8 @@ async function traderDetail(id){
     }
     chWrite({action:'update',entity:'ss_trader_ledger',entity_id:String(rid),label:'حالة وصول «'+String(row.items[ix].desc||'قطعة')+'»: '+(was?'موصلش':'وصل'),before:{delivered:was},after:{delivered:!was}});
     dqBust();
+    const bkey=!!TRD_BATCH_KEY(row.items[ix]);
+    if((was&&bkey)!==(!was&&bkey)){traderDetail(id);return;}
   };
   document.querySelectorAll('[data-trdl]').forEach(b=>b.onclick=()=>trdToggle(b.dataset.trdl));
   const trdAllBtn=document.getElementById('trdAll');
@@ -3092,12 +3094,12 @@ function trdFlatItems(rows){
 }
 const trdLine=it=>(+it.price||0)*(+it.qty||1);
 function trdStatusRows(rows,phByKey,urlOf){
-  const out=[];
+  const out=[],arch=[];
   trdFlatItems(rows).sort((a,c)=>String(c.row.entry_date||c.row.created_at).localeCompare(String(a.row.entry_date||a.row.created_at))||(+c.row.id-+a.row.id)).forEach(x=>{
     const it=x.it,dl=trdItemDelivered(it),b=TRD_BATCH_KEY(it),no=b?trdBatchNo(rows,b):null;
     const ph=phByKey?phByKey[x.row.id+':'+x.ix]:null;
     const u=(ph&&urlOf)?urlOf(ph):'';
-    out.push(`<div class="led" style="align-items:center;gap:8px">
+    (b&&dl?arch:out).push(`<div class="led" style="align-items:center;gap:8px">
       <label class="trdpick" title="اختاريها تدخل الفاتورة (مستقل عن علامة الوصول)">
         <input type="checkbox" data-trdp="${x.row.id}:${x.ix}" ${trdPicked(it)?'checked':''}>
         <span>الفاتورة</span>
@@ -3108,7 +3110,9 @@ function trdStatusRows(rows,phByKey,urlOf){
       <button class="chip ${dl?'on':''}" data-trdl="${x.row.id}:${x.ix}" style="flex:none">${dl?'✓ وصل':'⏳ موصلش'}</button>
     </div>`);
   });
-  return out.join('')||'<div class="muted">مفيش بضاعة مسجلة لسه</div>';
+  const live=out.join('')||'<div class="muted">مفيش بضاعة مسجلة لسه</div>';
+  if(!arch.length)return live;
+  return live+`<details class="trdarch mt"><summary style="cursor:pointer;font-size:12.5px;color:#8a6d3b;padding:6px 2px">🧾 ${arch.length} سطر متأرشف جوه الفواتير — اضغطي تشوفيهم أو ترجّعيهم</summary><div style="margin-top:6px">${arch.join('')}</div></details>`;
 }
 
 async function traderBatchInvoiceScreen(tid,batch){
@@ -3620,6 +3624,9 @@ async function customerScreen(key){
   const name=mine[0].customer_name||'بدون اسم', phone=mine[0].customer_phone||'';
   const tot=mine.reduce((a,o)=>{const t=orderTotals(o);a.total+=t.total;a.paid+=t.paid;a.rem+=Math.max(0,t.rem);a.items+=(o.ss_order_items||[]).length;return a;},{total:0,paid:0,rem:0,items:0});
   const last=mine[0].created_at;
+  const isDone=o=>{const sp=orderSplit(o);return sp.q>0&&sp.rem===0;};
+  const pend=mine.filter(o=>!isDone(o));
+  const archN=mine.length-pend.length;
   document.querySelector('.wrap').innerHTML=`
     <div class="card ${tot.rem>0?'tint-red':'tint-green'}">
       <div class="h"><b class="big">${esc(name)}</b></div>
@@ -3638,8 +3645,9 @@ async function customerScreen(key){
     ${splitStrip(mine.reduce((a,o)=>{const sp=orderSplit(o);a.q+=sp.q;a.arr+=sp.arr;a.rem+=sp.rem;return a;},{q:0,arr:0,rem:0}),'منتجاتها')}
     <a class="btn" href="#/customer/${encodeURIComponent(key)}/invoices" style="text-decoration:none;color:#fff">🧾 الفواتير (${mine.length})</a>
     <div class="card">
-      <div class="mb"><b>📦 أوردراتها (${mine.length})</b></div>
-      ${mine.map(o=>{const t=orderTotals(o);const its=(o.ss_order_items||[]).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join('، ');return `
+      <div class="mb"><b>📦 أوردراتها (${pend.length})</b>${archN?` <span class="muted" style="font-size:12px">· ${archN} أوردر متأرشف جوه «الفواتير»</span>`:''}</div>
+      ${pend.length?'':`<div class="muted" style="font-size:12.5px">كل أوردراتها خلصت واتأرشفت جوه «الفواتير» — افتحيها من الزرار اللي فوق</div>`}
+      ${pend.map(o=>{const t=orderTotals(o);const its=(o.ss_order_items||[]).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join('، ');return `
         <a href="#/order/${o.id}" style="text-decoration:none;color:inherit"><div class="led" style="align-items:flex-start">
           <span style="flex:1"><b>#${o.id}</b> <span class="muted">${fmtD(o.created_at)}</span><br><span class="muted" style="font-size:12.5px">${esc(its||'')}</span></span>
           <span class="st ${STC[o.status]||''}">${esc(o.status)}</span>
