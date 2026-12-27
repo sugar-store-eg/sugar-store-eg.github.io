@@ -53,6 +53,7 @@
   .btn:active{transform:scale(.985)}
   .btn.primary{background:var(--brand)}
   .btn.ghost{background:#eef2f5;color:#7b8794}
+  .btn.danger{background:var(--ded);color:#fff}
   main{margin-top:12px}
   .banner{
     background:#fff4e5;border:1px solid #f3d9b0;color:#8a5a00;
@@ -298,8 +299,17 @@
     $("saveBtn").textContent = (k === "add" ? "سجّل إضافة" : "سجّل خصم");
   }
 
+  var delArmed = false, delTimer = null;
+  function resetDelete(){
+    delArmed = false;
+    clearTimeout(delTimer);
+    var b = $("deleteBtn");
+    if(b){ b.textContent = "حذف الحركة"; b.classList.remove("danger"); }
+  }
+
   function openSheet(entry){
     editing = entry || null;
+    resetDelete();
     $("sheetTitle").textContent = entry ? "تعديل الحركة" : "حركة جديدة";
     $("deleteBtn").className = "btn ghost" + (entry ? "" : " hidden");
     $("sheetHint").textContent = "";
@@ -322,6 +332,7 @@
   function closeSheet(){
     $("sheet").classList.add("hidden");
     editing = null;
+    resetDelete();
   }
 
   function hint(msg, isErr){
@@ -364,7 +375,19 @@
 
   function removeEntry(){
     if(!editing || busy) return;
-    if(!confirm("أمسح الحركة دي؟")) return;
+    if(!delArmed){
+      delArmed = true;
+      $("deleteBtn").textContent = "متأكد؟ دوس تاني";
+      $("deleteBtn").classList.add("danger");
+      delTimer = setTimeout(resetDelete, 4000);
+      return;
+    }
+    clearTimeout(delTimer);
+    doDelete();
+  }
+
+  function doDelete(){
+    if(!editing || busy) return;
     busy = true;
     hint("بيمسح…");
     fetch(SUPA + "/rest/v1/" + TABLE + "?id=eq." + editing.id, {method:"DELETE", headers:H})
