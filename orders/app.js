@@ -3133,7 +3133,8 @@ async function traderBatchInvoiceScreen(tid,batch){
   batch=decodeURIComponent(batch);
   const flat=trdFlatItems(all);
   /* v195: الفاتورة بتحسب اللي وصل بس */
-  const inB=flat.filter(x=>TRD_BATCH_KEY(x.it)===batch&&trdItemDelivered(x.it));
+  const batchAll=flat.filter(x=>TRD_BATCH_KEY(x.it)===batch);
+  const inB=batchAll.filter(x=>trdItemDelivered(x.it));
   if(!inB.length){document.querySelector('.wrap').innerHTML='<div class="empty">الفاتورة دي مش موجودة</div>';return;}
   const older=flat.filter(x=>{const b=TRD_BATCH_KEY(x.it);return b&&b<batch&&trdItemDelivered(x.it);});
   const pending=flat.filter(x=>!trdItemDelivered(x.it));
@@ -3185,7 +3186,7 @@ async function traderBatchInvoiceScreen(tid,batch){
     <div class="card noprint" style="border:1.5px solid #f3d9e2">
       <div class="mb"><b>✂️ استبعاد صنف من الفاتورة</b></div>
       <div class="muted" style="font-size:12px;margin-bottom:6px">لو صنف اتحسب هنا وهو لسه موصلش، شيله من الفاتورة — مش هيتحذف من سجل التاجر، هيرجع قسم «موصلش» أو «وصل ومش في فاتورة».</div>
-      ${inB.map(x=>`<div class="led"><span style="flex:1"><b style="font-size:13px">${esc(x.it.desc||'قطعة')}</b>${+x.it.qty>1?' ×'+x.it.qty:''} <span class="muted">· ${money(trdLine(x.it))}</span></span><button class="chip" data-uninv="${x.row.id}:${x.ix}">استبعاد</button></div>`).join('')}
+      ${batchAll.map(x=>`<div class="led"><span style="flex:1"><b style="font-size:13px">${esc(x.it.desc||'قطعة')}</b>${+x.it.qty>1?' ×'+x.it.qty:''} <span class="muted">· ${money(trdLine(x.it))}</span>${trdItemDelivered(x.it)?'':' <span class="muted" style="font-size:11px">· موصلش</span>'}</span><button class="chip" data-uninv="${x.row.id}:${x.ix}">استبعاد</button></div>`).join('')}
     </div>
     <div class="invbtns">
       <button class="btn" id="wa">📤 ابعت الملف PDF واتساب</button>
