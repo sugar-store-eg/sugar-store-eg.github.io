@@ -3179,7 +3179,7 @@ async function traderBatchInvoiceScreen(tid,batch){
         <div class="cl"><span>دفع مع الفاتورة دي</span><b style="color:#2e7d32">${money(paidThis)}</b></div>
         <div class="cl rem"><span>الباقي الخاص بالفاتورة دي</span><b>${money(due)}</b></div>
         ${paidAfter>0?`<div class="cl"><span class="muted" style="font-size:10.5px">دفعات بعد الفاتورة دي (تظهر في الفاتورة الجاية)</span><b class="muted" style="font-size:10.5px">${money(paidAfter)}</b></div>`:''}
-        ${pendSum>0?`<div class="cl"><span class="muted" style="font-size:10.5px">منها لسه موصلش — مش داخل في المطلوب</span><b class="muted" style="font-size:10.5px">${money(pendSum)}</b></div>`:''}
+        ${pendSum>0?`<div class="cl"><span class="muted" style="font-size:10.5px">بضاعة لسه موصلش (خارج كل الفواتير) — مش داخلة في المطلوب</span><b class="muted" style="font-size:10.5px">${money(pendSum)}</b></div>`:''}
       </div>
       <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕<br>الدفع: فودافون كاش · اتصالات كاش · انستاباي</div>
     </div>
