@@ -2768,7 +2768,7 @@ async function traderDetail(id){
       <div class="stat"><b style="color:var(--green)">${money(paid)}</b><span>اللي دفعه</span></div>
       <div class="stat"><b style="color:${took-paid>0?'var(--red)':'var(--green)'}">${money(took-paid)}</b><span>الباقي عليه</span></div>
     </div>
-    ${undSum>0?`<div class="muted" style="font-size:12px;margin:6px 2px 0">⏳ فيه ${money(undSum)} ج.م بضاعة لسه موصلتش (${_trdUnd.length} صنف) — مش داخلة في الأرقام اللي فوق ولا في أي فاتورة، وليها قسم لوحدها تحت.</div>`:''}
+    ${undSum>0?`<div class="muted" style="font-size:12px;margin:6px 2px 0">⏳ فيه ${money(undSum)} بضاعة لسه موصلتش (${_trdUnd.length} صنف) — مش داخلة في الأرقام اللي فوق ولا في أي فاتورة، وليها قسم لوحدها تحت.</div>`:''}
     <a class="btn" href="#/traders/${id}/invoices" style="text-decoration:none;color:#fff;margin-bottom:8px">🧾 الفواتير (${trdBatches(rows).length})</a>
     <a class="btn line" href="#/traders/${id}/statement" style="text-decoration:none;display:flex">📄 كشف حساب التاجر (منتجات وصور)</a>
     <div class="card">
