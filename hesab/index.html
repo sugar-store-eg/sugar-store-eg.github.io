@@ -99,6 +99,24 @@
   .seg[data-on="deduct"]{background:var(--ded);color:#fff}
   .sheet-actions{display:flex;gap:10px}
   .sheet-actions .btn{padding:14px}
+  .who-line{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);margin:-4px 0 10px}
+  .who-line b{color:var(--ink);font-size:14px}
+  .who-line button{border:0;background:#e6ecf1;color:#41586b;font-family:inherit;font-size:12px;padding:4px 11px;border-radius:999px;cursor:pointer}
+  .who-opts{display:flex;gap:10px}
+  .who-opt{flex:1;border:0;border-radius:14px;padding:20px 10px;font-size:20px;font-weight:800;font-family:inherit;color:#fff;cursor:pointer}
+  .who-opt.mohamed{background:#1c5fa8}
+  .who-opt.zeinab{background:#b0326b}
+  .who-hint{font-size:13px;color:var(--muted);margin:0 0 16px;line-height:1.6}
+  .by-block{margin:0 0 14px}
+  .by-label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  .by-toggle{display:flex;gap:8px;background:#eef2f5;border-radius:12px;padding:4px}
+  .seg2{flex:1;border:0;background:transparent;padding:10px;border-radius:9px;font-size:14px;font-weight:700;font-family:inherit;color:#7b8794;cursor:pointer}
+  .seg2[data-on="mohamed"]{background:#1c5fa8;color:#fff}
+  .seg2[data-on="zeinab"]{background:#b0326b;color:#fff}
+  .seg2[data-on="none"]{background:#8a99a6;color:#fff}
+  .by-chip{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;vertical-align:middle}
+  .by-chip.mohamed{background:#e6f0fb;color:#1c5fa8}
+  .by-chip.zeinab{background:#fde9f1;color:#b0326b}
   .hint{font-size:12px;color:var(--muted);margin:10px 0 0;min-height:16px;text-align:center}
   .hint.err{color:#b3261e}
   .spin{display:inline-block;animation:sp 1s linear infinite}
@@ -112,6 +130,10 @@
     <div class="title-row">
       <h1>حساب محمد وزينب</h1>
       <button class="icon-btn" id="refreshBtn" aria-label="تحديث">⟳</button>
+    </div>
+    <div class="who-line" id="whoLine">
+      <span>بتسجل باسم</span> <b id="whoName">—</b>
+      <button type="button" id="whoBtn">تغيير</button>
     </div>
     <div class="balance-card">
       <div class="lbl">الرصيد الحالي</div>
@@ -135,6 +157,18 @@
   </main>
 </div>
 
+<div class="sheet hidden" id="whoSheet">
+  <div class="sheet-bg"></div>
+  <div class="sheet-card">
+    <div class="sheet-head"><b>مين اللي بيسجل؟</b></div>
+    <p class="who-hint">اختار اسمك مرة واحدة وهيفضل محفوظ على الجهاز ده. كل حركة تسجلها هتتكتب باسمك، والاسم هيبان على سطر الحركة.</p>
+    <div class="who-opts">
+      <button type="button" class="who-opt mohamed" data-who="mohamed">محمد</button>
+      <button type="button" class="who-opt zeinab" data-who="zeinab">زينب</button>
+    </div>
+  </div>
+</div>
+
 <div class="sheet hidden" id="sheet">
   <div class="sheet-bg" id="sheetBg"></div>
   <form class="sheet-card" id="form" novalidate>
@@ -145,6 +179,14 @@
     <div class="type-toggle" id="typeToggle">
       <button type="button" class="seg" data-kind="add">إضافة</button>
       <button type="button" class="seg" data-kind="deduct">خصم</button>
+    </div>
+    <div class="by-block">
+      <span class="by-label">مين سجلها؟</span>
+      <div class="by-toggle" id="byToggle">
+        <button type="button" class="seg2" data-by="mohamed">محمد</button>
+        <button type="button" class="seg2" data-by="zeinab">زينب</button>
+        <button type="button" class="seg2" data-by="none">بدون اسم</button>
+      </div>
     </div>
     <label>المبلغ (ج.م)
       <input id="fAmount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0">
@@ -183,6 +225,11 @@
   var mode = "add";          // add | deduct
   var editing = null;        // entry being edited, or null
   var busy = false;
+  var byValue = null;        // mohamed | zeinab | null
+  var WHO_KEY = "hesab.who.v1";
+  var who = null;
+  try{ who = localStorage.getItem(WHO_KEY); }catch(e){}
+  if(who !== "mohamed" && who !== "zeinab") who = null;
 
   var $ = function(id){ return document.getElementById(id); };
   var fmt = function(n){
@@ -216,7 +263,8 @@
       amount: Number(r.amount),
       kind: r.kind,
       note: r.note || "",
-      entry_date: r.entry_date || null
+      entry_date: r.entry_date || null,
+      by_name: r.by_name || null
     };
   }
 
@@ -253,6 +301,13 @@
       var dt = document.createElement("div");
       dt.className = "r-date";
       dt.textContent = dateLabel(e.entry_date);
+      if(e.by_name){
+        var chip = document.createElement("span");
+        chip.className = "by-chip " + e.by_name;
+        chip.textContent = e.by_name === "zeinab" ? "زينب" : "محمد";
+        dt.appendChild(document.createTextNode(" · "));
+        dt.appendChild(chip);
+      }
       var main = document.createElement("div");
       main.className = "r-main";
       main.appendChild(note); main.appendChild(dt);
@@ -299,6 +354,31 @@
     $("saveBtn").textContent = (k === "add" ? "سجّل إضافة" : "سجّل خصم");
   }
 
+  function setBy(v){
+    byValue = (v === "mohamed" || v === "zeinab") ? v : null;
+    var segs = document.querySelectorAll(".seg2");
+    for(var i=0;i<segs.length;i++){
+      var s = segs[i];
+      var k = s.getAttribute("data-by");
+      if((k === "none" && !byValue) || k === byValue) s.setAttribute("data-on", k);
+      else s.removeAttribute("data-on");
+    }
+  }
+
+  function whoLabel(w){ return w === "zeinab" ? "زينب" : (w === "mohamed" ? "محمد" : "—"); }
+  function applyWho(){
+    $("whoName").textContent = whoLabel(who);
+    $("whoLine").style.visibility = who ? "visible" : "hidden";
+  }
+  function pickWho(w){
+    who = (w === "mohamed" || w === "zeinab") ? w : null;
+    try{ localStorage.setItem(WHO_KEY, who || ""); }catch(e){}
+    $("whoSheet").classList.add("hidden");
+    applyWho();
+    setBy(who || "none");
+  }
+  function askWho(){ $("whoSheet").classList.remove("hidden"); }
+
   var delArmed = false, delTimer = null;
   function resetDelete(){
     delArmed = false;
@@ -319,11 +399,13 @@
       $("fNote").value = entry.note || "";
       $("fDate").value = entry.entry_date || "";
       setMode(entry.kind);
+      setBy(entry.by_name || "none");
     }else{
       $("fAmount").value = "";
       $("fNote").value = "";
       $("fDate").value = today();
       setMode(mode);
+      setBy(who || "none");
     }
     $("sheet").classList.remove("hidden");
     setTimeout(function(){ $("fAmount").focus(); }, 120);
@@ -347,7 +429,7 @@
     if(!amount || amount <= 0){ hint("اكتب مبلغ أكبر من صفر", true); return; }
     var note = $("fNote").value.trim();
     var date = $("fDate").value || null;
-    var payload = { amount: Math.round(amount*100)/100, kind: mode, note: note, entry_date: date };
+    var payload = { amount: Math.round(amount*100)/100, kind: mode, note: note, entry_date: date, by_name: byValue };
     busy = true;
     $("saveBtn").disabled = true;
     hint("بيتحفظ…");
@@ -401,8 +483,8 @@
   }
 
   // wire up
-  $("btnAdd").addEventListener("click", function(){ setMode("add"); openSheet(null); });
-  $("btnDed").addEventListener("click", function(){ setMode("deduct"); openSheet(null); });
+  $("btnAdd").addEventListener("click", function(){ if(!who){ askWho(); return; } setMode("add"); openSheet(null); });
+  $("btnDed").addEventListener("click", function(){ if(!who){ askWho(); return; } setMode("deduct"); openSheet(null); });
   $("closeBtn").addEventListener("click", closeSheet);
   $("sheetBg").addEventListener("click", closeSheet);
   $("form").addEventListener("submit", save);
@@ -412,7 +494,20 @@
   for(var i=0;i<segs.length;i++){
     segs[i].addEventListener("click", function(){ setMode(this.getAttribute("data-kind")); });
   }
+  var bsegs = document.querySelectorAll(".seg2");
+  for(var j=0;j<bsegs.length;j++){
+    bsegs[j].addEventListener("click", function(){ setBy(this.getAttribute("data-by")); });
+  }
+  var wopts = document.querySelectorAll(".who-opt");
+  for(var k=0;k<wopts.length;k++){
+    wopts[k].addEventListener("click", function(){ pickWho(this.getAttribute("data-who")); });
+  }
+  $("whoBtn").addEventListener("click", askWho);
   document.addEventListener("visibilitychange", function(){ if(!document.hidden) load(); });
+
+  applyWho();
+  setBy(who || "none");
+  if(!who) askWho();
 
   load();
 })();
