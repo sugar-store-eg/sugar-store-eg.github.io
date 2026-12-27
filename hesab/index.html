@@ -9,8 +9,8 @@
 <style>
   :root{
     --bg:#f2f5f7; --card:#ffffff; --ink:#14202b; --muted:#6b7a89; --line:#e4e9ee;
-    --add:#0f7b5f; --add-soft:#e6f4ee; --ded:#c0392b; --ded-soft:#fbeceb;
-    --brand:#0f766e; --brand-2:#0b5c56;
+    --add:#0f7b5f; --ded:#c0392b;
+    --brand:#0f766e;
     --radius:16px;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -23,13 +23,16 @@
   }
   .wrap{max-width:560px;margin:0 auto;padding:0 14px}
   header.top{padding:16px 0 6px}
-  .title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
-  h1{font-size:19px;margin:0;font-weight:700;letter-spacing:0}
+  .title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+  h1{font-size:19px;margin:0;font-weight:700}
   .icon-btn{
     border:0;background:rgba(255,255,255,.7);color:var(--muted);
     width:36px;height:36px;border-radius:50%;font-size:17px;cursor:pointer;
   }
   .icon-btn:active{transform:scale(.94)}
+  .who-line{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);margin:0 0 10px}
+  .who-line b{color:var(--ink);font-size:14px}
+  .who-line button{border:0;background:#e6ecf1;color:#41586b;font-family:inherit;font-size:12px;padding:4px 11px;border-radius:999px;cursor:pointer}
   .balance-card{
     background:linear-gradient(160deg,#0f766e 0%,#0b5c56 100%);
     color:#fff;border-radius:20px;padding:18px 18px 14px;
@@ -52,8 +55,6 @@
   .btn.ded{background:var(--ded);box-shadow:0 6px 14px rgba(192,57,43,.18)}
   .btn:active{transform:scale(.985)}
   .btn.primary{background:var(--brand)}
-  .btn.ghost{background:#eef2f5;color:#7b8794}
-  .btn.danger{background:var(--ded);color:#fff}
   main{margin-top:12px}
   .banner{
     background:#fff4e5;border:1px solid #f3d9b0;color:#8a5a00;
@@ -62,9 +63,8 @@
   .banner.err{background:#fdecea;border-color:#f5c2bd;color:#8e2b20}
   .hidden{display:none!important}
   .list{list-style:none;margin:0;padding:0;background:var(--card);border-radius:var(--radius);overflow:hidden;box-shadow:0 2px 10px rgba(20,32,43,.05)}
-  .row{display:flex;align-items:center;gap:12px;padding:13px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+  .row{display:flex;align-items:center;gap:12px;padding:13px 14px;border-bottom:1px solid var(--line)}
   .row:last-child{border-bottom:0}
-  .row:active{background:#f7fafb}
   .r-main{flex:1;min-width:0}
   .r-note{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .r-note.muted{color:#9aa7b2;font-weight:500}
@@ -73,7 +73,10 @@
   .r-amt.add{color:var(--add)}
   .r-amt.ded{color:var(--ded)}
   .empty{text-align:center;color:var(--muted);padding:34px 0;font-size:15px}
-  .foot{color:#93a1ad;font-size:12px;text-align:center;margin-top:18px;line-height:1.6}
+  .foot{color:#93a1ad;font-size:12px;text-align:center;margin-top:18px;line-height:1.7}
+  .by-chip{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;vertical-align:middle}
+  .by-chip.mohamed{background:#e6f0fb;color:#1c5fa8}
+  .by-chip.zeinab{background:#fde9f1;color:#b0326b}
   /* sheet */
   .sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center}
   .sheet-bg{position:absolute;inset:0;background:rgba(10,20,28,.45)}
@@ -93,34 +96,23 @@
   }
   input:focus{outline:none;border-color:var(--brand);background:#fff}
   #fAmount{font-size:22px;font-weight:800;letter-spacing:.5px}
-  .type-toggle{display:flex;gap:8px;margin:2px 0 14px;background:#eef2f5;border-radius:12px;padding:4px}
+  .type-toggle{display:flex;gap:8px;margin:2px 0 12px;background:#eef2f5;border-radius:12px;padding:4px}
   .seg{flex:1;border:0;background:transparent;padding:11px;border-radius:9px;font-size:15px;font-weight:700;font-family:inherit;color:#7b8794;cursor:pointer}
   .seg[data-on="add"]{background:var(--add);color:#fff}
   .seg[data-on="deduct"]{background:var(--ded);color:#fff}
+  .as-who{font-size:13px;color:var(--muted);margin:0 0 14px}
+  .as-who b{color:var(--ink)}
   .sheet-actions{display:flex;gap:10px}
   .sheet-actions .btn{padding:14px}
-  .who-line{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);margin:-4px 0 10px}
-  .who-line b{color:var(--ink);font-size:14px}
-  .who-line button{border:0;background:#e6ecf1;color:#41586b;font-family:inherit;font-size:12px;padding:4px 11px;border-radius:999px;cursor:pointer}
+  .hint{font-size:12px;color:var(--muted);margin:10px 0 0;min-height:16px;text-align:center}
+  .hint.err{color:#b3261e}
+  .spin{display:inline-block;animation:sp 1s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
   .who-opts{display:flex;gap:10px}
   .who-opt{flex:1;border:0;border-radius:14px;padding:20px 10px;font-size:20px;font-weight:800;font-family:inherit;color:#fff;cursor:pointer}
   .who-opt.mohamed{background:#1c5fa8}
   .who-opt.zeinab{background:#b0326b}
   .who-hint{font-size:13px;color:var(--muted);margin:0 0 16px;line-height:1.6}
-  .by-block{margin:0 0 14px}
-  .by-label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
-  .by-toggle{display:flex;gap:8px;background:#eef2f5;border-radius:12px;padding:4px}
-  .seg2{flex:1;border:0;background:transparent;padding:10px;border-radius:9px;font-size:14px;font-weight:700;font-family:inherit;color:#7b8794;cursor:pointer}
-  .seg2[data-on="mohamed"]{background:#1c5fa8;color:#fff}
-  .seg2[data-on="zeinab"]{background:#b0326b;color:#fff}
-  .seg2[data-on="none"]{background:#8a99a6;color:#fff}
-  .by-chip{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;vertical-align:middle}
-  .by-chip.mohamed{background:#e6f0fb;color:#1c5fa8}
-  .by-chip.zeinab{background:#fde9f1;color:#b0326b}
-  .hint{font-size:12px;color:var(--muted);margin:10px 0 0;min-height:16px;text-align:center}
-  .hint.err{color:#b3261e}
-  .spin{display:inline-block;animation:sp 1s linear infinite}
-  @keyframes sp{to{transform:rotate(360deg)}}
   @media(min-width:600px){ h1{font-size:21px} .bal{font-size:42px} }
 </style>
 </head>
@@ -153,7 +145,7 @@
     <div id="banner" class="banner hidden"></div>
     <ul class="list" id="list"></ul>
     <div class="empty hidden" id="empty">مفيش حركات لسه. دوس «إضافة» أو «خصم».</div>
-    <p class="foot">دوس على أي حركة تعدّل مبلغها أو ملاحظتها أو تاريخها، أو تمسحها.<br>كل حركة بتتحفظ في نفس المكان، فهي بتظهر على موبايلك وموبايل زينب.</p>
+    <p class="foot">الحركة اللي تتسجل بتتقفل: مفيش تعديل ولا مسح من الصفحة.<br>لو فيه غلط في حركة، قول لمحمد وهو يظبطها.<br>كل حركة بتظهر على موبايلك وموبايل التاني.</p>
   </main>
 </div>
 
@@ -161,7 +153,7 @@
   <div class="sheet-bg"></div>
   <div class="sheet-card">
     <div class="sheet-head"><b>مين اللي بيسجل؟</b></div>
-    <p class="who-hint">اختار اسمك مرة واحدة وهيفضل محفوظ على الجهاز ده. كل حركة تسجلها هتتكتب باسمك، والاسم هيبان على سطر الحركة.</p>
+    <p class="who-hint">اختار اسمك مرة واحدة وهيفضل محفوظ على الجهاز ده. كل حركة تسجلها هتتكتب باسمك، والاسم بيبان على سطر الحركة.</p>
     <div class="who-opts">
       <button type="button" class="who-opt mohamed" data-who="mohamed">محمد</button>
       <button type="button" class="who-opt zeinab" data-who="zeinab">زينب</button>
@@ -180,14 +172,7 @@
       <button type="button" class="seg" data-kind="add">إضافة</button>
       <button type="button" class="seg" data-kind="deduct">خصم</button>
     </div>
-    <div class="by-block">
-      <span class="by-label">مين سجلها؟</span>
-      <div class="by-toggle" id="byToggle">
-        <button type="button" class="seg2" data-by="mohamed">محمد</button>
-        <button type="button" class="seg2" data-by="zeinab">زينب</button>
-        <button type="button" class="seg2" data-by="none">بدون اسم</button>
-      </div>
-    </div>
+    <p class="as-who">هتتسجل باسم <b id="asWho">—</b></p>
     <label>المبلغ (ج.م)
       <input id="fAmount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0">
     </label>
@@ -199,7 +184,6 @@
     </label>
     <div class="sheet-actions">
       <button type="submit" class="btn primary" id="saveBtn">حفظ</button>
-      <button type="button" class="btn ghost hidden" id="deleteBtn">حذف الحركة</button>
     </div>
     <p class="hint" id="sheetHint"></p>
   </form>
@@ -212,7 +196,8 @@
   var PUB  = "sb_publishable_k7Z5ugAwF0YVybO9xYjkTQ_JnlfWLf2";
   var PAGE = "mz-8ffc81f0e2617d548e9cc3f1b3c2503e";
   var TABLE = "hisab_entries";
-  var CACHE = "hisab.mz.v1";
+  var CACHE = "hisab.mz.v2";
+  var WHO_KEY = "hesab.who.v1";
 
   var H = {
     "apikey": PUB,
@@ -222,11 +207,8 @@
   };
 
   var entries = [];
-  var mode = "add";          // add | deduct
-  var editing = null;        // entry being edited, or null
+  var mode = "add";
   var busy = false;
-  var byValue = null;        // mohamed | zeinab | null
-  var WHO_KEY = "hesab.who.v1";
   var who = null;
   try{ who = localStorage.getItem(WHO_KEY); }catch(e){}
   if(who !== "mohamed" && who !== "zeinab") who = null;
@@ -248,6 +230,7 @@
       return d.toLocaleDateString("ar-EG-u-nu-latn", {day:"numeric", month:"long", year:"numeric"});
     }catch(e){ return iso; }
   };
+  var whoLabel = function(w){ return w === "zeinab" ? "زينب" : (w === "mohamed" ? "محمد" : "—"); };
 
   function setBanner(msg, isErr){
     var b = $("banner");
@@ -294,7 +277,6 @@
     rows.forEach(function(e){
       var li = document.createElement("li");
       li.className = "row";
-      li.setAttribute("data-id", e.id);
       var note = document.createElement("div");
       note.className = "r-note" + (e.note ? "" : " muted");
       note.textContent = e.note || "بدون ملاحظة";
@@ -304,7 +286,7 @@
       if(e.by_name){
         var chip = document.createElement("span");
         chip.className = "by-chip " + e.by_name;
-        chip.textContent = e.by_name === "zeinab" ? "زينب" : "محمد";
+        chip.textContent = whoLabel(e.by_name);
         dt.appendChild(document.createTextNode(" · "));
         dt.appendChild(chip);
       }
@@ -315,7 +297,6 @@
       amt.className = "r-amt " + e.kind;
       amt.textContent = (e.kind === "add" ? "+ " : "− ") + fmt(e.amount);
       li.appendChild(main); li.appendChild(amt);
-      li.addEventListener("click", function(){ openSheet(e); });
       list.appendChild(li);
     });
   }
@@ -354,67 +335,34 @@
     $("saveBtn").textContent = (k === "add" ? "سجّل إضافة" : "سجّل خصم");
   }
 
-  function setBy(v){
-    byValue = (v === "mohamed" || v === "zeinab") ? v : null;
-    var segs = document.querySelectorAll(".seg2");
-    for(var i=0;i<segs.length;i++){
-      var s = segs[i];
-      var k = s.getAttribute("data-by");
-      if((k === "none" && !byValue) || k === byValue) s.setAttribute("data-on", k);
-      else s.removeAttribute("data-on");
-    }
-  }
-
-  function whoLabel(w){ return w === "zeinab" ? "زينب" : (w === "mohamed" ? "محمد" : "—"); }
   function applyWho(){
     $("whoName").textContent = whoLabel(who);
     $("whoLine").style.visibility = who ? "visible" : "hidden";
+    $("asWho").textContent = whoLabel(who);
   }
   function pickWho(w){
     who = (w === "mohamed" || w === "zeinab") ? w : null;
     try{ localStorage.setItem(WHO_KEY, who || ""); }catch(e){}
     $("whoSheet").classList.add("hidden");
     applyWho();
-    setBy(who || "none");
   }
   function askWho(){ $("whoSheet").classList.remove("hidden"); }
 
-  var delArmed = false, delTimer = null;
-  function resetDelete(){
-    delArmed = false;
-    clearTimeout(delTimer);
-    var b = $("deleteBtn");
-    if(b){ b.textContent = "حذف الحركة"; b.classList.remove("danger"); }
-  }
-
-  function openSheet(entry){
-    editing = entry || null;
-    resetDelete();
-    $("sheetTitle").textContent = entry ? "تعديل الحركة" : "حركة جديدة";
-    $("deleteBtn").className = "btn ghost" + (entry ? "" : " hidden");
+  function openSheet(){
+    if(!who){ askWho(); return; }
+    $("fAmount").value = "";
+    $("fNote").value = "";
+    $("fDate").value = today();
+    setMode(mode);
+    applyWho();
     $("sheetHint").textContent = "";
     $("sheetHint").className = "hint";
-    if(entry){
-      $("fAmount").value = entry.amount;
-      $("fNote").value = entry.note || "";
-      $("fDate").value = entry.entry_date || "";
-      setMode(entry.kind);
-      setBy(entry.by_name || "none");
-    }else{
-      $("fAmount").value = "";
-      $("fNote").value = "";
-      $("fDate").value = today();
-      setMode(mode);
-      setBy(who || "none");
-    }
     $("sheet").classList.remove("hidden");
     setTimeout(function(){ $("fAmount").focus(); }, 120);
   }
 
   function closeSheet(){
     $("sheet").classList.add("hidden");
-    editing = null;
-    resetDelete();
   }
 
   function hint(msg, isErr){
@@ -425,21 +373,24 @@
   function save(ev){
     ev.preventDefault();
     if(busy) return;
+    if(!who){ askWho(); return; }
     var amount = Number($("fAmount").value);
     if(!amount || amount <= 0){ hint("اكتب مبلغ أكبر من صفر", true); return; }
-    var note = $("fNote").value.trim();
-    var date = $("fDate").value || null;
-    var payload = { amount: Math.round(amount*100)/100, kind: mode, note: note, entry_date: date, by_name: byValue };
+    var payload = {
+      amount: Math.round(amount*100)/100,
+      kind: mode,
+      note: $("fNote").value.trim(),
+      entry_date: $("fDate").value || null,
+      by_name: who
+    };
     busy = true;
     $("saveBtn").disabled = true;
     hint("بيتحفظ…");
-    var url = SUPA + "/rest/v1/" + TABLE + (editing ? ("?id=eq." + editing.id) : "");
-    var opts = {
-      method: editing ? "PATCH" : "POST",
+    fetch(SUPA + "/rest/v1/" + TABLE, {
+      method: "POST",
       headers: Object.assign({}, H, { "Prefer": "return=representation" }),
-      body: JSON.stringify(editing ? payload : [payload])
-    };
-    fetch(url, opts)
+      body: JSON.stringify([payload])
+    })
       .then(function(r){
         if(!r.ok) return r.text().then(function(t){ throw new Error("HTTP " + r.status + " " + t.slice(0,120)); });
         return r.json();
@@ -455,60 +406,26 @@
       .then(function(){ busy = false; $("saveBtn").disabled = false; });
   }
 
-  function removeEntry(){
-    if(!editing || busy) return;
-    if(!delArmed){
-      delArmed = true;
-      $("deleteBtn").textContent = "متأكد؟ دوس تاني";
-      $("deleteBtn").classList.add("danger");
-      delTimer = setTimeout(resetDelete, 4000);
-      return;
-    }
-    clearTimeout(delTimer);
-    doDelete();
-  }
-
-  function doDelete(){
-    if(!editing || busy) return;
-    busy = true;
-    hint("بيمسح…");
-    fetch(SUPA + "/rest/v1/" + TABLE + "?id=eq." + editing.id, {method:"DELETE", headers:H})
-      .then(function(r){
-        if(!r.ok) throw new Error("HTTP " + r.status);
-        closeSheet();
-        load();
-      })
-      .catch(function(){ hint("ماعرفتش أمسحها. جرّب تاني.", true); })
-      .then(function(){ busy = false; });
-  }
-
   // wire up
-  $("btnAdd").addEventListener("click", function(){ if(!who){ askWho(); return; } setMode("add"); openSheet(null); });
-  $("btnDed").addEventListener("click", function(){ if(!who){ askWho(); return; } setMode("deduct"); openSheet(null); });
+  $("btnAdd").addEventListener("click", function(){ setMode("add"); openSheet(); });
+  $("btnDed").addEventListener("click", function(){ setMode("deduct"); openSheet(); });
   $("closeBtn").addEventListener("click", closeSheet);
   $("sheetBg").addEventListener("click", closeSheet);
   $("form").addEventListener("submit", save);
-  $("deleteBtn").addEventListener("click", removeEntry);
   $("refreshBtn").addEventListener("click", load);
+  $("whoBtn").addEventListener("click", askWho);
   var segs = document.querySelectorAll(".seg");
   for(var i=0;i<segs.length;i++){
     segs[i].addEventListener("click", function(){ setMode(this.getAttribute("data-kind")); });
-  }
-  var bsegs = document.querySelectorAll(".seg2");
-  for(var j=0;j<bsegs.length;j++){
-    bsegs[j].addEventListener("click", function(){ setBy(this.getAttribute("data-by")); });
   }
   var wopts = document.querySelectorAll(".who-opt");
   for(var k=0;k<wopts.length;k++){
     wopts[k].addEventListener("click", function(){ pickWho(this.getAttribute("data-who")); });
   }
-  $("whoBtn").addEventListener("click", askWho);
   document.addEventListener("visibilitychange", function(){ if(!document.hidden) load(); });
 
   applyWho();
-  setBy(who || "none");
   if(!who) askWho();
-
   load();
 })();
 </script>
