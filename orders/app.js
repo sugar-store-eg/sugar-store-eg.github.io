@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='206';
+const APP_VER='207';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -2793,14 +2793,23 @@ async function traderDetail(id){
         <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:14px"><span class="muted">إجمالي البضاعة</span><b id="itTot">0 ج.م</b></div>
       </div>
       <div id="phWrap" class="mt">
-        <div class="field" style="margin:0"><label style="font-size:11.5px">صور البضاعة (اختياري — بتظهر في فاتورته)</label><input type="file" id="tPhotos" accept="image/*" multiple></div>
+        <div class="field" style="margin:0"><label style="font-size:11.5px">صور البضاعة (اختياري — بتظهر في فاتورته)</label>
+          <button type="button" class="btn sm line" id="tPick" style="width:auto">📷 اختار صور</button>
+          <input type="file" id="tPhotos" accept="image/*" multiple style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+          <div id="tPhotosList" class="muted" style="font-size:11.5px;margin-top:6px">مفيش صور مختارة</div>
+        </div>
       </div>
       <div class="row mt">
         <div class="field" style="margin:0"><input id="lAmt" inputmode="decimal" placeholder="المبلغ بالجنيه"></div>
         <div class="field" style="margin:0"><input id="lNote" placeholder="ملاحظة"></div>
       </div>
       <div class="row mt">
-        <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">التاريخ</label><input id="tDate" type="date" value="${cairoDay(new Date())}"></div>
+        <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">التاريخ</label>
+          <div style="position:relative;border:1.5px solid #e7d8dd;border-radius:12px;background:#fff;padding:11px 12px;font-size:14px;text-align:center">
+            <span id="tDateTxt">${fmtD(cairoDay(new Date()))}</span>
+            <input id="tDate" type="date" value="${cairoDay(new Date())}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;margin:0;padding:0">
+          </div>
+        </div>
       </div>
       <button class="btn sm mt" id="lAdd">سجّلي</button>
     </div>
@@ -2812,7 +2821,12 @@ async function traderDetail(id){
           <button class="btn sm line mt" id="te-add" type="button">＋ قطعة</button>`:''}
           <div class="field mt"><label>${r.kind==='sale'?'المبلغ (لو مفيش قطع)':'المبلغ'}</label><input id="te-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
           <div class="field"><label>ملاحظة</label><input id="te-n" value="${esc(r.note||'')}"></div>
-          <div class="field"><label>التاريخ</label><input id="te-d" type="date" value="${esc(String(r.entry_date||r.created_at||'').slice(0,10))}"></div>
+          <div class="field"><label>التاريخ</label>
+            <div style="position:relative;border:1.5px solid #e7d8dd;border-radius:12px;background:#fff;padding:11px 12px;font-size:14px;text-align:center">
+              <span id="te-dTxt">${fmtD(String(r.entry_date||r.created_at||'').slice(0,10))}</span>
+              <input id="te-d" type="date" value="${esc(String(r.entry_date||r.created_at||'').slice(0,10))}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;margin:0;padding:0">
+            </div>
+          </div>
           <div class="row"><button class="btn green sm" data-tesave="${r.id}">حفظ</button><button class="btn ghost sm" id="te-x" style="flex:none;width:auto">رجوع</button><button class="btn line sm" data-tedel="${r.id}" style="flex:none;width:auto">⛔ إلغاء الحركة</button></div>
         </div>`:isCancelled(r)?`<div class="led cancelled">
           <span class="a">${money(r.amount_egp)}</span>
@@ -2982,16 +2996,16 @@ async function traderDetail(id){
     dqBust();toast('التاجر اتمسح');location.hash='#/traders';
   });
   const readTIts=()=>{document.querySelectorAll('[data-tix]').forEach(inp=>{const i=TED.items[+inp.dataset.tix];if(!i)return;const f=inp.dataset.f;i[f]=f==='desc'?inp.value:inp.value;});};
-  document.querySelectorAll('[data-teedit]').forEach(x=>x.onclick=()=>{const r=rows.find(y=>y.id===+x.dataset.teedit);TED.row=r.id;TED.items=Array.isArray(r.items)?r.items.map(i=>({desc:i.desc||'',qty:i.qty||1,price:i.price??''})):[];tHeadReload();});
+  document.querySelectorAll('[data-teedit]').forEach(x=>x.onclick=()=>{const r=rows.find(y=>y.id===+x.dataset.teedit);TED.row=r.id;TED.items=Array.isArray(r.items)?r.items.map(i=>({desc:i.desc||'',qty:i.qty||1,price:i.price??'',delivered:i.delivered!==false})):[];tHeadReload();});
   document.getElementById('te-x')?.addEventListener('click',()=>{TED.row=null;tHeadReload();});
-  document.getElementById('te-add')?.addEventListener('click',()=>{readTIts();TED.items.push({desc:'',qty:1,price:''});tHeadReload();});
+  document.getElementById('te-add')?.addEventListener('click',()=>{readTIts();TED.items.push({desc:'',qty:1,price:'',delivered:false});tHeadReload();});
   document.querySelectorAll('[data-tidel]').forEach(x=>x.onclick=()=>{readTIts();TED.items.splice(+x.dataset.tidel,1);tHeadReload();});
   document.querySelectorAll('[data-tesave]').forEach(x=>x.onclick=async()=>{
     const r=rows.find(y=>y.id===+x.dataset.tesave);if(!r)return;
     readTIts();
     const row={note:document.getElementById('te-n').value.trim(),entry_date:document.getElementById('te-d').value||r.entry_date};
     if(r.kind==='sale'){
-      const its=TED.items.map(i=>({desc:String(i.desc||'').trim(),qty:Math.max(1,Math.round(numIn(i.qty))||1),price:numIn(i.price)||0})).filter(i=>i.desc||i.price>0);
+      const its=TED.items.map(i=>({desc:String(i.desc||'').trim(),qty:Math.max(1,Math.round(numIn(i.qty))||1),price:numIn(i.price)||0,delivered:i.delivered!==false})).filter(i=>i.desc||i.price>0);
       if(its.length){row.items=its;row.amount_egp=its.reduce((t,i)=>t+i.qty*i.price,0);}
       else{const a=numIn(document.getElementById('te-a').value);if(!(a>0)){toast('دخّلي القطع أو المبلغ');return;}row.items=null;row.amount_egp=a;}
     }else{
@@ -3024,6 +3038,27 @@ async function traderDetail(id){
   };
   addItRow();
   document.getElementById('itAdd').onclick=addItRow;
+  /* v207: زرار صور بالعربي + عدّاد + حذف صورة قبل الحفظ */
+  const tPhInput=document.getElementById('tPhotos');
+  const tPhList=document.getElementById('tPhotosList');
+  const tPhPaint=()=>{
+    const fs=[...(tPhInput.files||[])];
+    if(!fs.length){tPhList.innerHTML='مفيش صور مختارة';return;}
+    tPhList.innerHTML=fs.map((f,i)=>`<span style="display:inline-flex;align-items:center;gap:6px;background:#fbeef3;border-radius:10px;padding:3px 8px;margin:3px 3px 0 0">🖼 صورة ${i+1}<button type="button" data-phx="${i}" style="border:0;background:none;font-size:14px;color:#b02a37;cursor:pointer">✕</button></span>`).join('')
+      +`<div style="margin-top:4px">${fs.length} صورة مختارة (${fs.length>8?'هيترفع أول ٨ بس':'كلهم هيرفعوا'})</div>`;
+    tPhList.querySelectorAll('[data-phx]').forEach(b=>b.onclick=()=>{
+      const dt=new DataTransfer();
+      fs.forEach((f,i)=>{if(i!==+b.dataset.phx)dt.items.add(f);});
+      tPhInput.files=dt.files;tPhPaint();
+    });
+  };
+  const tPick=document.getElementById('tPick');
+  if(tPick)tPick.onclick=()=>tPhInput.click();
+  if(tPhInput)tPhInput.onchange=tPhPaint;
+  const tDateIn=document.getElementById('tDate'),tDateTxt=document.getElementById('tDateTxt');
+  if(tDateIn)tDateIn.onchange=()=>{if(tDateTxt&&tDateIn.value)tDateTxt.textContent=fmtD(tDateIn.value);};
+  const teDateIn=document.getElementById('te-d'),teDateTxt=document.getElementById('te-dTxt');
+  if(teDateIn)teDateIn.onchange=()=>{if(teDateTxt&&teDateIn.value)teDateTxt.textContent=fmtD(teDateIn.value);};
   const syncKind=()=>{document.getElementById('itBox').style.display=kind==='sale'?'':'none';document.getElementById('phWrap').style.display=kind==='sale'?'':'none';};
   document.querySelectorAll('#kSeg button').forEach(b=>b.onclick=()=>{
     kind=b.dataset.k;document.querySelectorAll('#kSeg button').forEach(x=>x.classList.toggle('on',x===b));syncKind();
@@ -3032,7 +3067,7 @@ async function traderDetail(id){
     const btn=document.getElementById('lAdd');
     let a=+document.getElementById('lAmt').value||0,items=null,photos=[];
     if(kind==='sale'){
-      items=[...itRows.querySelectorAll('.itr')].map(r=>{const ins=r.querySelectorAll('input');return {desc:ins[0].value.trim(),qty:+ins[1].value||1,price:+ins[2].value||0};}).filter(i=>i.desc||i.price>0);
+      items=[...itRows.querySelectorAll('.itr')].map(r=>{const ins=r.querySelectorAll('input');return {desc:ins[0].value.trim(),qty:+ins[1].value||1,price:+ins[2].value||0,delivered:false};}).filter(i=>i.desc||i.price>0);
       if(items.length){a=items.reduce((t,i)=>t+i.qty*i.price,0);}else items=null;
     }
     if(a<=0){toast(kind==='sale'?'دخّلي القطع أو المبلغ الأول':'اكتبي المبلغ الأول');return;}
