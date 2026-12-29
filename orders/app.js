@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='199';
+const APP_VER='200';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -4699,7 +4699,7 @@ async function traderInvoicesScreen(tid){
     const thumbs=inThis.map(phOf).filter(Boolean).slice(0,5);
     return `<a href="#/traders/${tid}/inv/${r.id}" style="text-decoration:none;color:inherit">
       <div class="card">
-        <div class="h"><b>🧾 فاتورة #${idx+1}</b><span class="muted">${fmtD(r.entry_date||r.created_at)}</span></div>
+        <div class="h" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><b>🧾 فاتورة #${idx+1}</b><span class="muted">${fmtD(r.entry_date||r.created_at)}</span></div>
         <div class="muted" style="font-size:12px">${inThis.length} صنف · ${inThis.reduce((a,x)=>a+(+x.it.qty||1),0)} قطعة${pend.length?` · ${pend.length} صنف لسه موصلش (بره الفاتورة)`:''}</div>
         ${thumbs.length?`<div class="photos mt">${thumbs.map(pp=>{const u=urlOf(pp);return u?`<img src="${u}" crossorigin="anonymous">`:'';}).join('')}</div>`:''}
         <div class="stats" style="margin-top:8px">
@@ -4711,7 +4711,7 @@ async function traderInvoicesScreen(tid){
   }).reverse().join('');
   document.querySelector('.wrap').innerHTML=`
     <div class="card"><div class="h"><b class="big">${esc(p.name)}</b><a class="chip" href="#/traders/${tid}" style="text-decoration:none">رجوع للتاجر</a></div>
-      <div class="muted" style="font-size:12px">${invOrders.length===1?'فاتورة واحدة':invOrders.length===2?'فاتورتين':invOrders.length+' فواتير'} — كل حركة بضاعة اتعلّمت «وصل» بقت فاتورة لوحدها</div></div>
+      <div class="muted" style="font-size:12px">${invOrders.length===1?'فاتورة واحدة':invOrders.length===2?'فاتورتين':invOrders.length+' فاتورة'} — كل حركة بضاعة اتعلّمت «وصل» بقت فاتورة لوحدها</div></div>
     <div class="stats">
       <div class="stat"><b>${money(took)}</b><span>إجمالي الفواتير</span></div>
       <div class="stat"><b style="color:var(--green)">${money(paidAll)}</b><span>المدفوع</span></div>
