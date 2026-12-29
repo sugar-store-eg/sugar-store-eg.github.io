@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='202';
+const APP_VER='203';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -2689,11 +2689,13 @@ async function sellerStatementScreen(sid){
 async function tradersScreen(){
   shell('تجار الجملة','حسابات التجار اللي بياخدوا مننا','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
   const [trs,rows]=await Promise.all([getTraders(),getTraderLedger()]);
+  /* v203: الباقي على البضاعة اللي وصلت بس — نفس رقم صفحة حساب التاجر والفواتير */
   const agg={};
   (rows||[]).forEach(r=>{
     agg[r.trader_id]=agg[r.trader_id]||{took:0,paid:0};
-    if(r.kind==='sale')agg[r.trader_id].took+=+r.amount_egp||0;else agg[r.trader_id].paid+=+r.amount_egp||0;
+    if(r.kind!=='sale')agg[r.trader_id].paid+=+r.amount_egp||0;
   });
+  trdFlatItems(rows||[]).forEach(x=>{if(trdItemDelivered(x.it))agg[x.row.trader_id].took+=trdLine(x.it);});
   document.querySelector('.wrap').innerHTML=`
     ${viewToggle('traders')}
     <div id="tradersList" class="${getView('traders')==='grid'?'grid2':''}">
@@ -2701,9 +2703,10 @@ async function tradersScreen(){
       const a=agg[p.id]||{took:0,paid:0};
       return `<a class="card ocard ${a.took-a.paid>0.5?'tint-red':'tint-green'}" href="#/traders/${p.id}" style="text-decoration:none;color:inherit;display:block">
         <div class="h"><b>${esc(p.name)}</b>${p.phone?`<span class="muted" style="direction:ltr">${esc(p.phone)}</span>${waBtn(p.phone)}`:''}</div>
-        <div class="nums"><span>اتاخد <b>${money(a.took)}</b></span><span>اتدفع <b style="color:var(--green)">${money(a.paid)}</b></span><span>الباقي عليه <b style="color:${a.took-a.paid>0?'var(--red)':'var(--green)'}">${money(a.took-a.paid)}</b></span></div>
+        <div class="nums"><span>وصل <b>${money(a.took)}</b></span><span>اتدفع <b style="color:var(--green)">${money(a.paid)}</b></span><span>الباقي عليه <b style="color:${a.took-a.paid>0?'var(--red)':'var(--green)'}">${money(a.took-a.paid)}</b></span></div>
       </a>`;}).join('')||'<div class="empty"><span class="ic">🧑‍🤝‍🧑</span>مفيش تجار لسه — ضيفي أول تاجر تحت</div>'}
     </div>
+    <div class="muted" style="font-size:11.5px;margin:2px 2px 8px">الأرقام على البضاعة اللي اتعلّمت «وصل» بس. أي بضاعة لسه موصلش بتظهر في قسمها جوه حساب التاجر ومش مدموجة في الباقي.</div>
     <div class="card noprint">
       <div class="mb"><b>➕ تاجر جديد</b></div>
       <div class="row">
@@ -3318,7 +3321,10 @@ async function traderStatementScreen(tid){
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
   const byDate=(a,c)=>String(a.entry_date||a.created_at).localeCompare(String(c.entry_date||c.created_at))||((+a.id)-(+c.id));
   const rows=(await getTraderLedger()).filter(r=>+r.trader_id===+tid).sort(byDate);
-  const took=(rows||[]).filter(r=>r.kind==='sale').reduce((a,r)=>a+(+r.amount_egp||0),0);
+  /* v203: الكشف على البضاعة اللي وصلت بس */
+  const _flat=trdFlatItems(rows||[]);
+  const took=_flat.filter(x=>trdItemDelivered(x.it)).reduce((a,x)=>a+trdLine(x.it),0);
+  const undSum=_flat.filter(x=>!trdItemDelivered(x.it)).reduce((a,x)=>a+trdLine(x.it),0);
   const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
   let bal=0;
   const sales=rows.filter(r=>r.kind==='sale');
@@ -3328,6 +3334,7 @@ async function traderStatementScreen(tid){
   sales.forEach(r=>{
     const its=(Array.isArray(r.items)&&r.items.length)?r.items:[{desc:r.note||'بضاعة',qty:1,price:+r.amount_egp||0}];
     its.forEach((it,j)=>{
+      if(!trdItemDelivered(it))return;
       let ph=null;
       try{if(it.bag&&typeof window.bagItemMatch==='function'){const m=window.bagItemMatch(it.bag,it.desc);if(m&&m.item&&m.item.photo)ph=m.item.photo;}}catch(e){}
       if(!ph&&Array.isArray(r.photos)&&r.photos[j])ph=r.photos[j];
@@ -3354,6 +3361,7 @@ async function traderStatementScreen(tid){
         <div class="cl"><span>إجمالي البضاعة اللي اتاخدت</span><b>${money(took)}</b></div>
         <div class="cl"><span>اللي دفعه</span><b style="color:#2e7d32">${money(paid)}</b></div>
         <div class="cl rem"><span>الباقي عليه</span><b>${money(took-paid)}</b></div>
+        ${undSum>0?`<div class="cl"><span class="muted" style="font-size:10.5px">بضاعة لسه موصلش (مش داخلة في الكشف)</span><b class="muted" style="font-size:10.5px">${money(undSum)}</b></div>`:''}
       </div>
       <div class="foot">شكراً لتعاملكم مع شوجر ستور 💕</div>
     </div>
@@ -3971,7 +3979,8 @@ async function home2Screen(){
   const sellerOwe=sellerRows.filter(x=>x.rem>0.5);
   const sellerRem=sellerRows.reduce((a,x)=>a+Math.max(0,x.rem),0);
   /* تجار الجملة */
-  const trAgg={};(tled||[]).forEach(r=>{const k=r.trader_id;trAgg[k]=trAgg[k]||{took:0,paid:0};if(r.kind==='sale')trAgg[k].took+=+r.amount_egp||0;else trAgg[k].paid+=+r.amount_egp||0;});
+  const trAgg={};(tled||[]).forEach(r=>{const k=r.trader_id;trAgg[k]=trAgg[k]||{took:0,paid:0};if(r.kind!=='sale')trAgg[k].paid+=+r.amount_egp||0;});
+  trdFlatItems(tled||[]).forEach(x=>{if(trdItemDelivered(x.it))trAgg[x.row.trader_id].took+=trdLine(x.it);});
   const traderRows=(trs||[]).map(t=>{const a=trAgg[t.id]||{took:0,paid:0};return {id:t.id,name:t.name,took:a.took,paid:a.paid,rem:a.took-a.paid};}).sort((a,b)=>b.rem-a.rem);
   const traderRem=traderRows.reduce((a,x)=>a+Math.max(0,x.rem),0);
   const traderOwe=traderRows.filter(x=>x.rem>0.5);
@@ -4026,11 +4035,11 @@ async function home2Screen(){
       <a class="more" href="#/sellers">كل السيلرات ‹</a>`,false)}
     ${acc('🏬','v','تجار الجملة',traderOwe.length?`${traderOwe.length} تاجر عليه باقي`:'مفيش باقي عند التجار',traderRows.length||null,
       `<div class="mini">
-        <div class="m"><span>اتاخد</span><b>${money(traderRows.reduce((a,x)=>a+x.took,0))}</b></div>
+        <div class="m"><span>وصل</span><b>${money(traderRows.reduce((a,x)=>a+x.took,0))}</b></div>
         <div class="m g"><span>اتدفع</span><b>${money(traderRows.reduce((a,x)=>a+x.paid,0))}</b></div>
         <div class="m r"><span>الباقي عندهم</span><b>${money(traderRem)}</b></div>
       </div>
-      ${(traderOwe.length?traderOwe:traderRows).slice(0,4).map(x=>row('#/traders/'+x.id,x.name,'اتاخد '+money(x.took)+' · اتدفع '+money(x.paid),money(x.rem),x.rem>0.5?'r':'g')).join('')||'<div class="muted" style="padding:8px 2px;font-size:12px">مفيش تجار لسه</div>'}
+      ${(traderOwe.length?traderOwe:traderRows).slice(0,4).map(x=>row('#/traders/'+x.id,x.name,'وصل '+money(x.took)+' · اتدفع '+money(x.paid),money(x.rem),x.rem>0.5?'r':'g')).join('')||'<div class="muted" style="padding:8px 2px;font-size:12px">مفيش تجار لسه</div>'}
       <a class="more" href="#/traders">كل التجار ‹</a>`,false)}
     ${acc('🛍','v','منتجات فوري',qkRows.length?(qkAvail+' متاح · '+qkHold+' محجوز · '+qkSold+' اتباع'):'بضاعة قديمة معروضة على الجروب',qkRows.length||null,
       `<div class="mini">
