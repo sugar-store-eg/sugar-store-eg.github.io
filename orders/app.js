@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='203';
+const APP_VER='204';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -2775,7 +2775,7 @@ async function traderDetail(id){
     <a class="btn" href="#/traders/${id}/invoices" style="text-decoration:none;color:#fff;margin-bottom:8px">🧾 الفواتير (${trdInvOrders(rows).length})</a>
     <a class="btn line" href="#/traders/${id}/statement" style="text-decoration:none;display:flex">📄 كشف حساب التاجر (منتجات وصور)</a>
     <div class="card">
-      <div class="mb"><b>📦 حالة وصول البضاعة</b> <span class="muted" style="font-size:12px">(✓ وصل = البضاعة وصلت وبتاخد فاتورتها لوحدها على طول)</span></div>
+      <div class="mb"><b>📦 حالة وصول البضاعة</b> <span class="muted" style="font-size:12px">(اللي وصل انتقل لأرشيف «الفواتير» فوق)</span></div>
       ${trdStatusRows(rows,trdPhByKey,trdUrlOf)}
       <div class="row mt">
         <button class="btn ghost sm" id="trdAll" style="flex:none;width:auto">علّمي الكل وصل</button>
@@ -2841,6 +2841,13 @@ async function traderDetail(id){
     btn.disabled=!q.length;
     btn.textContent=q.length?('🧾 اعمل فاتورة بالمختار ('+q.length+' صنف · '+money(q.reduce((a,x)=>a+trdLine(x.it),0))+')'):'🧾 اعمل فاتورة بالمختار';
   };
+  const trdMeta=()=>{
+    const left=trdFlatItems(rows).filter(x=>!trdItemDelivered(x.it));
+    const t=document.getElementById('trdUndTitle');
+    if(t)t.innerHTML='<b>⏳ لسه موصلش ('+left.length+' صنف · '+money(left.reduce((a,x)=>a+trdLine(x.it),0))+')</b>';
+    const l=document.getElementById('trdList');
+    if(l&&!left.length)l.innerHTML='<div class="empty" style="padding:18px 8px"><span class="ic">✅</span>كل البضاعة وصلت — مفيش حاجة مستنية</div>';
+  };
   const trdPick=async(key,el)=>{
     const parts=String(key).split(':');const rid=+parts[0],ix=+parts[1];
     const row=rows.find(r=>+r.id===rid);
@@ -2873,8 +2880,12 @@ async function traderDetail(id){
     }
     chWrite({action:'update',entity:'ss_trader_ledger',entity_id:String(rid),label:'حالة وصول «'+String(row.items[ix].desc||'قطعة')+'»: '+(was?'موصلش':'وصل'),before:{delivered:was},after:{delivered:!was}});
     dqBust();
-    const bkey=!!TRD_BATCH_KEY(row.items[ix]);
-    if((was&&bkey)!==(!was&&bkey)){traderDetail(id);return;}
+    if(!was){
+      const el=document.querySelector('[data-trdl="'+key+'"]');
+      const rowEl=el?el.closest('.led'):null;
+      if(rowEl)rowEl.remove();
+      trdMeta();
+    }else{traderDetail(id);return;}
   };
   document.querySelectorAll('[data-trdl]').forEach(b=>b.onclick=()=>trdToggle(b.dataset.trdl));
   const trdAllBtn=document.getElementById('trdAll');
@@ -2898,7 +2909,7 @@ async function traderDetail(id){
     }
     if(!touched.length){toast('مش عارف أحفظ التعديل — جربي تاني');return;}
     chWrite({action:'update',entity:'ss_trader_ledger',entity_id:String(touched[0]),label:'تعليم كل بضاعة التاجر كوصل ('+touched.length+' حركة)'});
-    dqBust();toast('كل البضاعة اتعلّمت وصل ✅');
+    dqBust();toast('كل البضاعة اتعلّمت وصل ✅');traderDetail(id);
   };
   const trdInvBtn=document.getElementById('trdInv');
   if(trdInvBtn)trdInvBtn.onclick=async()=>{
@@ -3128,25 +3139,24 @@ function trdFlatItems(rows){
 }
 const trdLine=it=>(+it.price||0)*(+it.qty||1);
 function trdStatusRows(rows,phByKey,urlOf){
-  const out=[],und=[];
+  /* v204: القايمة هنا للبضاعة اللي لسه موصلش بس — اللي وصل انتقل لأرشيف «الفواتير» */
+  const und=[];let undSum=0;
   trdFlatItems(rows).sort((a,c)=>String(c.row.entry_date||c.row.created_at).localeCompare(String(a.row.entry_date||a.row.created_at))||(+c.row.id-+a.row.id)).forEach(x=>{
-    const it=x.it,dl=trdItemDelivered(it),no=dl?trdInvNo(rows,x.row.id):null;
+    const it=x.it;
+    if(trdItemDelivered(it))return;
+    undSum+=trdLine(it);
     const ph=phByKey?phByKey[x.row.id+':'+x.ix]:null;
     const u=(ph&&urlOf)?urlOf(ph):'';
-    (!dl?und:out).push(`<div class="led" style="align-items:center;gap:8px">
+    und.push(`<div class="led" style="align-items:center;gap:8px">
       ${u?`<img src="${u}" crossorigin="anonymous" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">`:'<div class="invph" style="width:44px;height:44px;flex:none" title="مفيش صورة">👜</div>'}
       <span style="flex:1;min-width:0"><b style="font-size:13.5px">${esc(it.desc||'قطعة')}</b>${+it.qty>1?` ×${it.qty}`:''} <span class="muted">· ${money(trdLine(it))}</span>
-        <br><span class="muted" style="font-size:11.5px">${dl?`🧾 جوه فاتورة #${no}`:'لسه موصلش — مش في أي فاتورة'}</span></span>
-      <button class="chip ${dl?'on':''}" data-trdl="${x.row.id}:${x.ix}" style="flex:none">${dl?'✓ وصل':'⏳ موصلش'}</button>
+        <br><span class="muted" style="font-size:11.5px">لسه موصلش — مش في أي فاتورة</span></span>
+      <button class="chip" data-trdl="${x.row.id}:${x.ix}" style="flex:none">⏳ موصلش</button>
     </div>`);
   });
-  const live=out.join('')||'<div class="muted">مفيش بضاعة متعلّمة «وصل» لسه</div>';
-  const undBlock=und.length?`<div class="card mt" style="border:1.5px solid #f0c36d;background:#fffdf5">
-      <div class="mb"><b>⏳ بضاعة موصلش (${und.length} صنف)</b></div>
-      <div class="muted" style="font-size:12px;margin-bottom:6px">دي مش داخلة في أي فاتورة ولا في إجماليات الحساب. أول ما تعلّميها «وصل» بتاخد فاتورتها لوحدها على طول.</div>
-      ${und.join('')}
-    </div>`:'';
-  return `<div class="card"><div class="mb"><b>✓ وصل (${out.length} صنف — كل واحد في فاتورته)</b></div>${live}</div>${undBlock}`;
+  return `<div class="mb" id="trdUndTitle"><b>⏳ لسه موصلش (${und.length} صنف · ${money(undSum)})</b></div>
+    <div class="muted" style="font-size:12px;margin-bottom:6px">البضاعة اللي وصلت بقت في أرشيف «الفواتير» فوق. هنا بس اللي لسه موصلش — علّمي «وصل» وهيختفي من القايمة دي ويدخل فاتورته.</div>
+    <div id="trdList">${und.join('')||'<div class="empty" style="padding:18px 8px"><span class="ic">✅</span>كل البضاعة وصلت — مفيش حاجة مستنية</div>'}</div>`;
 }
 
 async function traderBatchInvoiceScreen(tid,batch){
