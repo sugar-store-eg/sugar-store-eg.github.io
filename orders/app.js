@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='200';
+const APP_VER='201';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -2820,7 +2820,7 @@ async function traderDetail(id){
           <button class="chip noprint" data-teedit="${r.id}">✏️ تعديل</button>
           <span class="a ${r.kind==='payment'?'in':'out'}">${r.kind==='payment'?'+':'−'}${money(r.amount_egp)}</span>
           ${(PHU[r.id]&&PHU[r.id].length)?`<a class="lph" href="${PHU[r.id][0]}" data-lph="${r.id}" title="صورة الحركة"><img class="lthumb" src="${PHU[r.id][0]}" alt="صورة">${PHU[r.id].length>1?`<span class="n">+${PHU[r.id].length-1}</span>`:''}</a>`:''}
-          <span style="flex:1">${r.kind==='payment'?'دفعة':'بضاعة'}${r.kind==='sale'&&Array.isArray(r.items)&&r.items.length?` (${r.items.length} صنف)`:''}${r.note?' · '+esc(r.note):''}${r.kind==='sale'?` · <a href="#/traders/${id}/inv/${r.id}" style="color:var(--pink,#d6336c)">🧾 فاتورة</a>`:''}</span>
+          <span style="flex:1">${r.kind==='payment'?'دفعة':'بضاعة'}${r.kind==='sale'&&Array.isArray(r.items)&&r.items.length?` (${r.items.length} صنف)`:''}${r.note?' · '+esc(r.note):''}${r.kind==='sale'?(trdRowItems(r).some(it=>trdItemDelivered(it))?` · <a href="#/traders/${id}/inv/${r.id}" style="color:var(--pink,#d6336c)">🧾 فاتورة</a>`:' · <span class="muted" style="font-size:11.5px">⏳ موصلش</span>'):''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
     </div>
@@ -3228,6 +3228,21 @@ async function traderInvoiceScreen(tid,lid){
   const inThis=items.map((it,ix)=>({it,ix})).filter(x=>trdItemDelivered(x.it));
   const pend=items.map((it,ix)=>({it,ix})).filter(x=>!trdItemDelivered(x.it));
   const sum=arr=>arr.reduce((a,x)=>a+trdLine(x.it),0);
+  if(!inThis.length){
+    document.querySelector('.wrap').innerHTML=`<div class="invwrap">
+      <div class="card" style="border:1.5px solid #f0c36d;background:#fffdf5">
+        <div class="mb"><b>⏳ الأوردر ده لسه موصلش</b></div>
+        <div class="muted" style="font-size:12.5px;margin-bottom:6px">مفيش فاتورة للأوردر ده لحد ما تعلّمي بضاعته «وصل». إجمالي البضاعة ${money(sum(pend))}.</div>
+        ${pend.map(x=>`<div class="led"><span style="flex:1"><b style="font-size:13px">${esc(x.it.desc||'قطعة')}</b>${+x.it.qty>1?' ×'+x.it.qty:''} <span class="muted">· ${money(trdLine(x.it))}</span></span></div>`).join('')}
+        <div class="muted" style="font-size:11.5px;margin-top:6px">تاريخ الأوردر: ${fmtD(r.entry_date||r.created_at)}</div>
+      </div>
+      <div class="invbtns">
+        <a class="btn" href="#/traders/${tid}" style="text-decoration:none;display:flex">رجوع لحساب التاجر وعلّمي «وصل»</a>
+        <a class="btn ghost" href="#/traders/${tid}/invoices" style="text-decoration:none;display:flex">رجوع لكل الفواتير</a>
+      </div>
+    </div>`;
+    return;
+  }
   const ts=v=>{const t=new Date(v||0).getTime();return isNaN(t)?0:t;};
   const no=trdInvNo(all,r.id);
   const pays=all.filter(x=>x.kind==='payment').map(x=>({a:+x.amount_egp||0,t:ts(x.created_at||x.entry_date)}));
