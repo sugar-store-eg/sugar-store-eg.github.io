@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='207';
+const APP_VER='208';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -73,6 +73,8 @@ const CH_ENT={ss_orders:'أوردر',ss_order_items:'قطعة',ss_payments:'دف
 const CH_ACT={insert:'إضافة',update:'تعديل',delete:'حذف',cancel:'إلغاء',adjust:'تسوية'};
 const CH_LBL={customer_name:'اسم العميلة',customer_phone:'الموبايل',address:'العنوان',status:'الحالة',delivery:'الاستلام',delivery_fee:'الشحن',paid_egp:'المدفوع',paid_override:'المدفوع من العميل (يدوي)',notes:'ملاحظات',link:'لينك المنتج',bag_id:'الباج',description:'وصف القطعة',size:'المقاس',qty:'العدد',price_egp:'السعر',cost_egp:'التكلفة',amount:'المبلغ',method:'الطريقة',note:'ملاحظة',name:'الاسم',confirm_date:'تاريخ التأكيد',supplier_total:'إجمالي السيلر',seller_id:'السيلر',value_override:'قيمة مخصصة',phone:'الموبايل',kind:'النوع',entry_date:'التاريخ',amount_egp:'المبلغ',items:'القطع',item_key:'القطعة',seller_price:'سعر السيلر',label:'الاسم',trader_id:'التاجر',order_id:'الأوردر',entered_by:'سجّله'};
 const CH_MONEY=/price|amount|fee|total|paid|cost/;
+const dtBox=(id,val,ph)=>`<div style="position:relative;border:1.5px solid #e7d8dd;border-radius:12px;background:#fff;padding:11px 12px;font-size:14px;text-align:center"><span data-dtxt="${id}"${val?'':' class="muted"'}>${val?fmtD(String(val).slice(0,10)):(ph||'اختاري التاريخ')}</span><input id="${id}" type="date" value="${esc(String(val||'').slice(0,10))}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;margin:0;padding:0"></div>`;
+document.addEventListener('change',e=>{const t=e.target;if(!t||t.type!=='date'||!t.id)return;const s=document.querySelector('[data-dtxt="'+t.id+'"]');if(!s||!t.value)return;s.textContent=fmtD(t.value);s.classList.remove('muted');},true);
 const fmtDT=iso=>{try{return new Intl.DateTimeFormat('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}).format(new Date(iso));}catch(e){return String(iso||'');}};
 function chWho(){try{return {actor_email:(me&&me.email)||'',actor_name:(me&&me.name)||''};}catch(e){return {actor_email:'',actor_name:''};}}
 function chLabel(t,r){r=r||{};try{
@@ -1939,7 +1941,7 @@ async function bagsScreen(){
       <div class="mb"><b>✅ اعملي باج بالمختار</b></div>
       <div class="row">
         <div class="field" style="margin:0"><input id="bName" placeholder="اسم الباج (مثال: باج ٧ أكتوبر)"></div>
-        <div class="field" style="margin:0"><label style="font-size:11.5px">تاريخ التأكيد</label><input id="bDate" type="date"></div>
+        <div class="field" style="margin:0"><label style="font-size:11.5px">تاريخ التأكيد</label>${dtBox('bDate','','اختاري التاريخ')}</div>
       </div>
       <div class="field mt" style="margin-bottom:0"><label style="font-size:11.5px">السيلر اللي جبتي منه الباج</label><select id="bSeller"><option value="">اختاري السيلر...</option>${SELLERS.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
       <button class="btn sm mt" id="bMake">📦 انقلي المختار للباج (<span id="bCount">0</span>)</button>
@@ -2089,7 +2091,7 @@ async function bagDetail(id){
     <div class="noprint" style="margin:-4px 0 10px;display:flex;gap:8px"><button class="chip" id="bag-edit">✏️ تعديل اسم الباج وتاريخه</button>${isBagCancelled(b)?'':`<button class="chip" id="bag-del">⛔ إلغاء الباج</button>`}</div>
     ${BED.head?`<div class="edcard">
       <div class="field"><label>اسم الباج</label><input id="be-n" value="${esc(b.name||'')}"></div>
-      <div class="field"><label>تاريخ الباج (اتركيه فاضي لو لسه)</label><input id="be-d" type="date" value="${b.confirm_date?esc(String(b.confirm_date).slice(0,10)):''}"></div>
+      <div class="field"><label>تاريخ الباج (اتركيه فاضي لو لسه)</label>${dtBox('be-d',b.confirm_date?String(b.confirm_date).slice(0,10):'','من غير تاريخ')}</div>
       <div class="row"><button class="btn green sm" id="be-save">حفظ</button><button class="btn ghost sm" id="be-x" style="flex:none;width:auto">إلغاء</button></div>
     </div>`:''}
     ${(pc.over&&isOwner()&&((+b.supplier_total||0)-(supPaid+supAlloc)>0.5))?`<div class="card" style="border:1.5px solid #f0a92b;background:#fff7e6">
@@ -2149,7 +2151,7 @@ async function bagDetail(id){
           <div class="row"><div class="field" style="flex:1"><label>المبلغ</label><input id="bp-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
           <div class="field" style="flex:1"><label>الطريقة</label><select id="bp-m">${methodOpts(r.method)}${PAYMETHODS.includes(r.method)||!r.method?'':`<option selected>${esc(r.method)}</option>`}</select></div></div>
           <div class="field"><label>ملاحظة</label><input id="bp-n" value="${esc(r.note||'')}"></div>
-          <div class="field"><label>تاريخ الدفعة</label><input id="bp-d" type="date" value="${esc(String(r.entry_date||r.created_at||'').slice(0,10))}"></div>
+          <div class="field"><label>تاريخ الدفعة</label>${dtBox('bp-d',String(r.entry_date||r.created_at||'').slice(0,10))}</div>
           <div class="row"><button class="btn green sm" data-bpsave="${r.id}">حفظ</button><button class="btn ghost sm" id="bp-x" style="flex:none;width:auto">رجوع</button><button class="btn line sm" data-bpdel="${r.id}" style="flex:none;width:auto">⛔ إلغاء الدفعة</button></div>
         </div>`:isCancelled(r)?`<div class="led cancelled"><span class="a">${money(r.amount_egp)}</span><span style="flex:1">${cancelBadge(r)}${(cancelInfo(r)||{}).note?' <span class="muted" style="font-size:12px">· '+esc((cancelInfo(r)||{}).note)+'</span>':''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span></div>`:`<div class="led"><span class="a in">+${money(r.amount_egp)}</span><span style="flex:1">دفعتي للسيلر${r.method?' · '+esc(r.method):''}${r.note?' · '+esc(r.note):''}</span><span class="muted">${fmtD(r.entry_date||r.created_at)}</span><button class="chip noprint" data-bpedit="${r.id}">✏️ تعديل</button></div>`).join(''):'<div class="muted">مفيش دفعات للسيلر لسه</div>'}
       </div>
@@ -2498,7 +2500,7 @@ async function sellerDetail(sid){
           <div class="row"><div class="field" style="flex:1"><label>المبلغ</label><input id="sl-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
           ${r.kind==='paid'?`<div class="field" style="flex:1"><label>الطريقة</label><select id="sl-m">${methodOpts(r.method)}${PAYMETHODS.includes(r.method)||!r.method?'':`<option selected>${esc(r.method)}</option>`}</select></div>`:''}</div>
           <div class="field"><label>ملاحظة</label><input id="sl-n" value="${esc(r.note||'')}"></div>
-          <div class="field"><label>التاريخ</label><input id="sl-d" type="date" value="${esc(String(r.entry_date||r.created_at||'').slice(0,10))}"></div>
+          <div class="field"><label>التاريخ</label>${dtBox('sl-d',String(r.entry_date||r.created_at||'').slice(0,10))}</div>
           <div class="row"><button class="btn green sm" data-slsave="${r.id}">حفظ</button><button class="btn ghost sm" id="sl-x" style="flex:none;width:auto">رجوع</button><button class="btn line sm" data-sldel="${r.id}" style="flex:none;width:auto">⛔ إلغاء الحركة</button></div>
         </div>`:isCancelled(r)?`<div class="led cancelled">
           <span class="a">${money(r.amount_egp)}</span>
@@ -4306,7 +4308,7 @@ function notesCardMarkup(kind,key,label,notes){
     <div class="mb"><b>📝 ملاحظات${label?' عن '+esc(label):''}</b></div>
     <div class="field"><textarea id="ntBody" rows="2" placeholder="اكتب ملاحظة..."></textarea></div>
     <div class="row">
-      <div class="field" style="margin:0"><label style="font-size:11.5px">تذكير في يوم</label><input type="date" id="ntDate"></div>
+      <div class="field" style="margin:0"><label style="font-size:11.5px">تذكير في يوم</label>${dtBox('ntDate','','من غير تذكير')}</div>
       <div class="field" style="margin:0"><label style="font-size:11.5px">الساعة</label><input type="time" id="ntTime"></div>
     </div>
     <button class="btn mt" id="ntAdd">➕ احفظي الملاحظة</button>
@@ -4383,7 +4385,7 @@ async function notesScreen(){
       <div class="mb"><b>📝 ملاحظة جديدة</b></div>
       <div class="field"><textarea id="nBody" rows="2" placeholder="اكتب أي حاجة عايز تفكرني بيها..."></textarea></div>
       <div class="row">
-        <div class="field" style="margin:0"><label style="font-size:11.5px">تذكير في يوم</label><input type="date" id="nDate"></div>
+        <div class="field" style="margin:0"><label style="font-size:11.5px">تذكير في يوم</label>${dtBox('nDate','','من غير تذكير')}</div>
         <div class="field" style="margin:0"><label style="font-size:11.5px">الساعة</label><input type="time" id="nTime" value=""></div>
       </div>
       <div class="muted" style="font-size:12px;margin-top:6px">سيب التاريخ فاضي لو مش عايز تذكير بوقت.</div>
