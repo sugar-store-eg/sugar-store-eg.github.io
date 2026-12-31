@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='215';
+const APP_VER='216';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -3589,6 +3589,13 @@ async function sellerBagScreen(bagId){
   const pc=bagPricing(bagId,ordersAll,PRICES,btt.value);
   const paid=(ledAll||[]).filter(r=>+r.bag_id===+bagId&&r.kind==='paid').reduce((a,r)=>a+(+r.amount_egp||0),0);
   const rem=pc.due-paid;
+  /* v216: صور منتجات الباج في شاشة التسعير */
+  let bagPhotoUrls={};
+  try{
+    const paths=[...new Set([...(b.items||[]).map(x=>x.photo),...(pc.rows||[]).map(x=>x.photo)].filter(Boolean))];
+    const us=await signedPhotos(paths);
+    paths.forEach((ph,i)=>{bagPhotoUrls[ph]=us[i]||'';});
+  }catch(e){}
   document.querySelector('.wrap').innerHTML=`
     <div class="card" style="border-color:var(--pink)">
       <div class="h"><b>💼 ${seller?esc(seller.name):'من غير سيلر محدد'}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
@@ -3604,7 +3611,11 @@ async function sellerBagScreen(bagId){
       <div class="mb"><b>🧾 منتجات الباج</b> <span class="muted" style="font-size:12px">سعر الشراء = اللي بتدفعيه للسيلر للقطعة (من منتجات الباج)</span></div>
       ${pc.rows.length?pc.rows.map(r=>`
         <div class="pcard" data-key="${esc(r.key)}" style="border:1.5px solid ${r.bad?'var(--red)':'var(--line)'};border-radius:14px;padding:10px;margin-bottom:10px">
-          <div class="h"><b>${esc(r.label)}</b><span class="muted">${r.size?esc(r.size)+' · ':''}${r.qty} قطعة</span></div>
+          <div class="h" style="display:flex;align-items:center;gap:9px">
+            ${r.photo&&bagPhotoUrls[r.photo]?`<img src="${bagPhotoUrls[r.photo]}" alt="" loading="lazy" style="width:46px;height:46px;object-fit:cover;border-radius:10px;border:1px solid var(--line);flex:none;display:block">`:`<div style="width:46px;height:46px;border-radius:10px;border:1px dashed var(--line);flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;color:#c9b7bf">🖼</div>`}
+            <b style="flex:1;min-width:0;line-height:1.5">${esc(r.label)}</b>
+            <span class="muted" style="flex:none;font-size:12px">${r.size?esc(r.size)+' · ':''}${r.qty} قطعة</span>
+          </div>
           <div class="muted" style="font-size:12px">سعر البيع للقطعة: ${r.minSale!=null?money(r.minSale):'—'}${r.ordQty?` · العدد جاي من الأوردر — تعديله من الأوردرات`:''}</div>
           <div class="row mt">
             <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">سعر الشراء للقطعة</label><div class="pinro">${r.unit!=null?money(r.unit):'مش مسجّل'}</div></div>
