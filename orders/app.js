@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='214';
+const APP_VER='215';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -2736,6 +2736,12 @@ async function traderDetail(id){
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
   const rowsAll=(await getTraderLedgerAll()).filter(r=>+r.trader_id===+id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
   const rows=rowsAll.filter(r=>!isCancelled(r));
+  /* v215: أصناف الفواتير المقفولة مقفولة على التعديل والإلغاء */
+  const trdLockRecs=await trdInvRecs(id);
+  const trdLockMap={};
+  trdLockRecs.filter(v=>!v.unlocked_at).forEach(v=>(v.keys||[]).forEach(k=>{trdLockMap[String(k)]={no:+v.no,at:v.at};}));
+  const trdLockedKey=k=>!!trdLockMap[String(k)];
+  const trdLockNotice=m=>ssAlert('🔒 الفاتورة مقفولة','<div style="font-size:12.5px;color:#9a7f88;line-height:1.8">فاتورة #'+((m&&m.no)||'')+' مقفولة بتاريخ '+fmtD((m&&m.at)||'')+'.<br>أرقامها متثبتة، وتعديل أو إلغاء الأصناف اللي جواها متوقف مؤقتًا لحد ما نتفق على طريقة التصحيح.</div>');
   const paid=(rows||[]).filter(r=>r.kind==='payment').reduce((a,r)=>a+(+r.amount_egp||0),0);
   /* v195: الأرقام فوق للبضاعة اللي وصلت بس — «موصلش» ليها قسم لوحدها ومش داخلة في أي إجمالي */
   const _trdFlat=trdFlatItems(rows);
@@ -2819,7 +2825,7 @@ async function traderDetail(id){
       <div class="mb"><b>الحركات</b></div>
       ${(rowsAll||[]).map(r=>TED.row===r.id?`<div class="edcard">
           <div class="mb"><b>تعديل ${r.kind==='payment'?'الدفعة':'البضاعة'}</b></div>
-          ${r.kind==='sale'?`<div id="te-its">${TED.items.map((i,ix)=>`<div class="row mt"><div class="field" style="margin:0;flex:2"><input data-tix="${ix}" data-f="desc" placeholder="وصف القطعة" value="${esc(i.desc||'')}"></div><div class="field" style="margin:0;width:60px;flex:none"><input data-tix="${ix}" data-f="qty" inputmode="numeric" value="${i.qty||1}"></div><div class="field" style="margin:0;width:90px;flex:none"><input data-tix="${ix}" data-f="price" inputmode="decimal" value="${i.price??''}"></div><button class="chip" data-tidel="${ix}">🗑</button></div>`).join('')}</div>
+          ${r.kind==='sale'?`<div id="te-its">${TED.items.map((i,ix)=>i.locked?`<div class="row mt" style="background:#fffaf0;border:1px solid #f3ddb8;border-radius:10px;padding:7px 9px"><span style="flex:1;font-size:13px">🔒 <b>${esc(i.desc||'قطعة')}</b> · ${i.qty||1} × ${fmt(+i.price||0)}</span><span class="muted" style="font-size:11px">في فاتورة مقفولة</span></div>`:`<div class="row mt"><div class="field" style="margin:0;flex:2"><input data-tix="${ix}" data-f="desc" placeholder="وصف القطعة" value="${esc(i.desc||'')}"></div><div class="field" style="margin:0;width:60px;flex:none"><input data-tix="${ix}" data-f="qty" inputmode="numeric" value="${i.qty||1}"></div><div class="field" style="margin:0;width:90px;flex:none"><input data-tix="${ix}" data-f="price" inputmode="decimal" value="${i.price??''}"></div><button class="chip" data-tidel="${ix}">🗑</button></div>`).join('')}</div>
           <button class="btn sm line mt" id="te-add" type="button">＋ قطعة</button>`:''}
           <div class="field mt"><label>${r.kind==='sale'?'المبلغ (لو مفيش قطع)':'المبلغ'}</label><input id="te-a" inputmode="decimal" value="${+r.amount_egp||0}"></div>
           <div class="field"><label>ملاحظة</label><input id="te-n" value="${esc(r.note||'')}"></div>
@@ -2998,7 +3004,16 @@ async function traderDetail(id){
     dqBust();toast('التاجر اتمسح');location.hash='#/traders';
   });
   const readTIts=()=>{document.querySelectorAll('[data-tix]').forEach(inp=>{const i=TED.items[+inp.dataset.tix];if(!i)return;const f=inp.dataset.f;i[f]=f==='desc'?inp.value:inp.value;});};
-  document.querySelectorAll('[data-teedit]').forEach(x=>x.onclick=()=>{const r=rows.find(y=>y.id===+x.dataset.teedit);TED.row=r.id;TED.items=Array.isArray(r.items)?r.items.map(i=>({desc:i.desc||'',qty:i.qty||1,price:i.price??'',delivered:i.delivered!==false})):[];tHeadReload();});
+  document.querySelectorAll('[data-teedit]').forEach(x=>x.onclick=()=>{
+    const r=rows.find(y=>y.id===+x.dataset.teedit);
+    if(!r)return;
+    const its=Array.isArray(r.items)?r.items:[];
+    const lk=its.map((i,ix)=>trdLockedKey(r.id+':'+ix));
+    if(its.length&&lk.every(Boolean)){trdLockNotice(trdLockMap[r.id+':0']);return;}
+    TED.row=r.id;
+    TED.items=its.map((i,ix)=>({desc:i.desc||'',qty:i.qty||1,price:i.price??'',delivered:i.delivered!==false,k:r.id+':'+ix,locked:lk[ix]}));
+    tHeadReload();
+  });
   document.getElementById('te-x')?.addEventListener('click',()=>{TED.row=null;tHeadReload();});
   document.getElementById('te-add')?.addEventListener('click',()=>{readTIts();TED.items.push({desc:'',qty:1,price:'',delivered:false});tHeadReload();});
   document.querySelectorAll('[data-tidel]').forEach(x=>x.onclick=()=>{readTIts();TED.items.splice(+x.dataset.tidel,1);tHeadReload();});
@@ -3007,7 +3022,11 @@ async function traderDetail(id){
     readTIts();
     const row={note:document.getElementById('te-n').value.trim(),entry_date:document.getElementById('te-d').value||r.entry_date};
     if(r.kind==='sale'){
-      const its=TED.items.map(i=>({desc:String(i.desc||'').trim(),qty:Math.max(1,Math.round(numIn(i.qty))||1),price:numIn(i.price)||0,delivered:i.delivered!==false})).filter(i=>i.desc||i.price>0);
+      const _origIts=Array.isArray(r.items)?r.items:[];
+      const its=TED.items.map(i=>{
+        if(i.locked){const oi=_origIts[+(String(i.k||'').split(':')[1])];return oi?Object.assign({},oi):null;}
+        return {desc:String(i.desc||'').trim(),qty:Math.max(1,Math.round(numIn(i.qty))||1),price:numIn(i.price)||0,delivered:i.delivered!==false};
+      }).filter(i=>i&&(i.desc||i.price>0));
       if(its.length){row.items=its;row.amount_egp=its.reduce((t,i)=>t+i.qty*i.price,0);}
       else{const a=numIn(document.getElementById('te-a').value);if(!(a>0)){toast('دخّلي القطع أو المبلغ');return;}row.items=null;row.amount_egp=a;}
     }else{
@@ -3021,6 +3040,8 @@ async function traderDetail(id){
     const row=rowsAll.find(r=>r.id===+x.dataset.tedel);
     if(!row)return;
     if(isCancelled(row)){toast('الحركة دي ملغية أصلاً');return;}
+    const _lkIdx=(Array.isArray(row.items)?row.items:[]).findIndex((i,ix)=>trdLockedKey(row.id+':'+ix));
+    if(_lkIdx>=0){trdLockNotice(trdLockMap[row.id+':'+_lkIdx]);return;}
     if(!confirm('هتلغي الحركة دي ('+money(row.amount_egp)+')؟ الصف هيفضل بشارة «ملغية» ومش هيتحسب في الحساب.'))return;
     const {error}=await sb.from('ss_trader_ledger').update({note:cancelStamp()+(row.note?' · '+row.note:'')}).eq('id',row.id);
     if(error){toast('مش عارف ألغي: '+error.message);return;}
@@ -4777,12 +4798,12 @@ function ssDialog(o){
       +'<div style="margin:0 0 8px;font-size:15px;font-weight:700">'+esc(o.title||'')+'</div>'
       +(o.bodyHTML||'')
       +'<button id="ssDlgOk" style="display:block;width:100%;border:0;border-radius:14px;background:#3b2a31;color:#fff;font-size:15px;font-weight:700;padding:13px;margin:12px 0 8px;font-family:inherit">'+esc(o.okText||'أيوه')+'</button>'
-      +'<button id="ssDlgNo" style="display:block;width:100%;border:1.5px solid #f0c8d6;border-radius:14px;background:#fff;color:#d6336c;font-size:15px;font-weight:700;padding:13px;font-family:inherit">'+esc(o.cancelText||'لسه، رجوع')+'</button>'
+      +(o.single?'':'<button id="ssDlgNo" style="display:block;width:100%;border:1.5px solid #f0c8d6;border-radius:14px;background:#fff;color:#d6336c;font-size:15px;font-weight:700;padding:13px;font-family:inherit">'+esc(o.cancelText||'لسه، رجوع')+'</button>')
       +'</div>';
     document.body.appendChild(ov);
     const done=v=>{try{ov.remove();}catch(e){}res(v);};
     ov.querySelector('#ssDlgOk').onclick=()=>done(true);
-    ov.querySelector('#ssDlgNo').onclick=()=>done(false);
+    const nb=ov.querySelector('#ssDlgNo');if(nb)nb.onclick=()=>done(false);
     ov.onclick=e=>{if(e.target===ov)done(false);};
   });
 }
@@ -4812,6 +4833,7 @@ async function trdUnlockInvoice(tid,no){
   const {error}=await chFrom('ss_changelog').insert(Object.assign({at:new Date().toISOString()},chWho(),{action:'update',entity:'ss_trader_invoices',entity_id:String(tid),label:'فتح قفل فاتورة #'+no,before:{no:+no,locked:true},after:{no:+no,trader_id:+tid,unlocked_at:new Date().toISOString(),unlocked_by:(me&&me.name)||''}}));
   return error||null;
 }
+function ssAlert(title,bodyHTML,okText){return ssDialog({title:title,bodyHTML:bodyHTML,okText:okText||'تمام',single:true});}
 async function traderInvoicesScreen(tid){
   shell('فواتير التاجر','كل اللي وصل — فاتورة مفتوحة وفواتير مقفولة','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
   const p=(await getTraders()).find(x=>+x.id===+tid);
