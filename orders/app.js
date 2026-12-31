@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='212';
+const APP_VER='213';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -3379,7 +3379,7 @@ async function traderStatementScreen(tid){
   const byDate=(a,c)=>String(a.entry_date||a.created_at).localeCompare(String(c.entry_date||c.created_at))||((+a.id)-(+c.id));
   const rows=(await getTraderLedger()).filter(r=>+r.trader_id===+tid).sort(byDate);
   /* v211: الفواتير المقفولة كأقسام في الكشف (الموك أب الرابع) */
-  const recsSt=await trdInvRecs(tid);
+  const recsSt=SS_F_STMT_INV?await trdInvRecs(tid):[];
   const locksSt=recsSt.filter(v=>!v.unlocked_at).sort((a,c)=>a.no-c.no);
   /* v203: الكشف على البضاعة اللي وصلت بس */
   const _flat=trdFlatItems(rows||[]);
@@ -3417,7 +3417,7 @@ async function traderStatementScreen(tid){
       ${prodRows.length?`<div class="cl" style="margin-top:6px"><span><b>المنتجات</b></span></div>
       <table class="ptable"><tr><th>الصورة</th><th>المنتج</th><th>العدد</th><th>السعر</th></tr>
       ${prodRows.map(x=>{const u=urlOf(x.photo);return `<tr><td style="width:52px">${u?`<img src="${u}" crossorigin="anonymous" style="width:44px;height:44px;object-fit:cover;border-radius:8px;display:block">`:`<div class="invph" title="مفيش صورة">👜</div>`}</td><td>${esc(x.desc)}</td><td>${x.qty}</td><td>${fmt(x.price)}</td></tr>`;}).join('')}</table>`:''}
-      ${locksSt.length?`<div class="cl" style="margin-top:8px"><span><b>الفواتير</b></span></div>
+      ${(SS_F_STMT_INV&&locksSt.length)?`<div class="cl" style="margin-top:8px"><span><b>الفواتير</b></span></div>
       ${locksSt.map(v=>`<div style="border:1px solid #f3ddb8;border-radius:12px;padding:8px 10px;margin:6px 0;background:#fffdf7">
         <div style="display:flex;justify-content:space-between;align-items:center"><b>فاتورة #${v.no}</b><span style="font-size:10.5px;color:#a05a00;font-weight:700">🔒 مقفولة · ${fmtD(v.at)}</span></div>
         <table style="width:100%;margin-top:4px;border-collapse:collapse"><tr><th style="text-align:right;font-size:10.5px;padding:2px 4px">القطعة</th><th style="text-align:center;font-size:10.5px;padding:2px 4px">العدد</th><th style="text-align:center;font-size:10.5px;padding:2px 4px">السعر</th><th style="text-align:left;font-size:10.5px;padding:2px 4px">الإجمالي</th></tr>
@@ -4760,6 +4760,12 @@ async function assignScreen(){
 /* ===== v206: فاتورة واحدة لكل تاجر — كل اللي وصل كسطور، ومعه المدفوع والباقي ===== */
 /* ===== v209: قفل الفواتير (المرحلة ١) — سجل القفل محفوظ في ss_changelog تحت entity «ss_trader_invoices» ===== */
 const trdInvKey=x=>String(x.row.id)+':'+x.ix;
+/* v213: مفاتيح تشغيل — التسويات التلقائية وأقسام الفواتير في الكشف متوقفة لحد موافقة محمد.
+   الكود كله موجود، وأول ما المفتاح يتحول true بيرجع يشتغل زي ما هو. */
+const SS_F_SETTLE=false;      /* تسوية تلقائية لتعديل/إلغاء صنف في فاتورة مقفولة */
+const SS_F_STMT_INV=false;    /* الفواتير المقفولة كأقسام جوه كشف الحساب */
+/* فك القفل: للتجربة بس — مسموح على تاجر اسمه فيه «تجربة» ومش على أي تاجر حقيقي */
+const trdIsTestTrader=p=>/تجربة|test/i.test(String((p&&p.name)||''));
 const trdIsOwner=()=>!!(me&&me.name==='محمد');
 function ssDialog(o){
   return new Promise(res=>{
@@ -4841,6 +4847,7 @@ async function traderInvoicesScreen(tid){
     const rem=delta-(settledAlready[+v.no]||0);
     if(rem!==0)settles.push({no:+v.no,rem:rem,lines:lines});
   });
+  if(!SS_F_SETTLE)settles.length=0;
   const settleSum=settles.reduce((a,x)=>a+x.rem,0);
   const invTotal=invThis+settleSum;
   /* v212: الدفعة بتتحسب على الفاتورة المفتوحة لحد إجماليها، والزيادة «دفعة على الحساب» */
@@ -4874,7 +4881,7 @@ async function traderInvoicesScreen(tid){
           <b>فاتورة #${v.no}</b><span class="badge" style="background:#fff4e6;color:#a05a00;border:1px solid #f3ddb8;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700">🔒 مقفولة · ${fmtDT(v.at)}</span></div>
         <div class="muted" style="font-size:12.5px">إجمالي ${money(v.took)} · مدفوع ${money(v.paid)} · باقي ${money(v.due)}</div>
       </a>
-      ${trdIsOwner()?`<div style="margin-top:8px"><button class="chip" data-unlock="${v.no}">🔓 افتح القفل</button></div>`:''}
+      ${(trdIsOwner()&&trdIsTestTrader(p))?`<div style="margin-top:8px"><button class="chip" data-unlock="${v.no}">🔓 افتح القفل (تجربة)</button></div>`:''}
     </div>`).join('');
   document.querySelector('.wrap').innerHTML=`
   <div class="card noprint" style="background:#fdf3f6;border-color:#f5cede">
@@ -4952,6 +4959,7 @@ async function traderInvoicesScreen(tid){
     dqBust();toast('الفاتورة #'+openNo+' اتقفلت ✅');traderInvoicesScreen(tid);
   };
   document.querySelectorAll('[data-unlock]').forEach(b=>b.onclick=async()=>{
+    if(!(trdIsOwner()&&trdIsTestTrader(p))){toast('فك القفل للتجربة بس — مش على تاجر حقيقي');return;}
     const no=+b.dataset.unlock;
     const merged=invThis+lockedSum;
     const body='<div style="font-size:12.5px;color:#9a7f88;line-height:1.7">لو فتحت القفل: بضاعة فاتورة #'+no+' هترجع تتحسب مع البضاعة المفتوحة، وكل حاجة هتتجمع في فاتورة واحدة مفتوحة بإجمالي <b>'+money(merged)+'</b>. يعني اللي متقفل دلوقتي ('+money(lockedSum)+') واللي مفتوح ('+money(invThis)+') هيبقوا رقم واحد، وأرقام الفاتورة المقفولة تفضل محفوظة في سجل التغييرات بس.</div><div style="font-size:11.5px;color:#a05a00;background:#fff4e6;border:1px solid #f3ddb8;border-radius:10px;padding:8px;margin-top:8px">⚠️ فك القفل لسه مش متعتمد — للاستخدام في التجربة بس.</div>';
@@ -5029,13 +5037,14 @@ async function traderLockedInvoiceScreen(tid,no){
         <button class="btn line" id="img">🖼 حفظ صورة</button>
         <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
       </div>
-      ${trdIsOwner()?`<button class="btn line" id="unlockInv" style="margin-top:10px">🔓 افتح القفل</button>`:`<div class="muted noprint" style="font-size:11.5px;text-align:center;margin-top:8px">فتح القفل لمحمد بس</div>`}
+      ${(trdIsOwner()&&trdIsTestTrader(p))?`<button class="btn line" id="unlockInv" style="margin-top:10px">🔓 افتح القفل (تجربة)</button>`:`<div class="muted noprint" style="font-size:11.5px;text-align:center;margin-top:8px">فتح القفل للتجربة بس — مش على تاجر حقيقي</div>`}
       <a class="btn ghost" href="#/traders/${tid}/invoices" style="text-decoration:none;display:flex">رجوع لكل الفواتير</a>
     </div>
   </div>`;
   invShare('inv',`فاتورة-جملة-${p.id}-${rec.no}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم الفاتورة: #${rec.no}\nإجمالي الفاتورة: ${money(rec.took)}\nاللي اتدفع: ${money(rec.paid)}\nالباقي عليه: ${money(rec.due)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
   const ub=document.getElementById('unlockInv');
   if(ub)ub.onclick=async()=>{
+    if(!(trdIsOwner()&&trdIsTestTrader(p))){toast('فك القفل للتجربة بس — مش على تاجر حقيقي');return;}
     const okU=await ssDialog({title:'🔓 تفتح قفل فاتورة #'+rec.no+'؟',bodyHTML:'<div style="font-size:12.5px;color:#9a7f88;line-height:1.7">لو فتحت القفل: بضاعة الفاتورة دي هترجع تتحسب مع البضاعة المفتوحة، وكل حاجة هتتجمع في فاتورة واحدة مفتوحة. أرقام الفاتورة المقفولة ('+money(rec.took)+') تفضل محفوظة في سجل التغييرات بس.</div><div style="font-size:11.5px;color:#a05a00;background:#fff4e6;border:1px solid #f3ddb8;border-radius:10px;padding:8px;margin-top:8px">⚠️ فك القفل لسه مش متعتمد — للاستخدام في التجربة بس.</div>',okText:'أيوه، افتحها'});
     if(!okU)return;
     ub.disabled=true;ub.innerHTML='<span class="spin"></span> بيفتح...';
