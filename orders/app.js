@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='216';
+const APP_VER='217';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -1761,7 +1761,8 @@ function bagProducts(bagId,orders,prices){
     if(r.unit==null&&pr&&+pr.seller_price>0)r.unit=+pr.seller_price;
     r.explicit=!!pr||r.fromBag;
     r.line=r.unit!=null?r.unit*r.qty:null;
-    r.bad=r.unit!=null&&r.minSale!=null&&r.unit>=r.minSale;
+    r.saleRef=(r.sell!=null?r.sell:r.minSale);
+    r.bad=r.unit!=null&&r.saleRef!=null&&r.unit>=r.saleRef;
   });
   return list;
 }
@@ -2133,6 +2134,7 @@ async function bagDetail(id){
       </div>
       ${isBagCancelled(b)?'':`<div class="muted" style="font-size:12.5px">💼 المستحق للسيلر بيتحسب أوتوماتيك من سطور القطع — بيتغير لوحده مع أي إضافة أو تعديل أو حذف.</div>`}
       ${pc.rows.length?`<div class="muted mt" style="font-size:12.5px">من سطور القطع: <b style="color:${pc.over?'var(--red)':'var(--ink)'}">${money(pc.due)}</b>${pc.unpriced?` · <a href="#/bags/${id}/seller" style="color:var(--pink)">${pc.unpriced} منتج لسه مش مسعّر</a>`:' ✅'}</div>`:''}
+      ${pc.rows.length?`<div class="muted" style="font-size:12.5px">أسعار البيع مسجلة: <b>${pc.rows.filter(r=>r.sell!=null).length}</b> من ${pc.rows.length} منتج${pc.rows.some(r=>r.sell==null)?` · <a href="#/bags/${id}/seller" style="color:var(--pink)">سجّلي الباقي من شاشة التسعير</a>`:' ✅'}</div>`:''}
       ${!b.seller_id?`<div class="muted mt" style="color:var(--red)">⚠️ السيلر مش متسجل للباج ده — الحساب والدفعات بيتسجلوا على الباج، لكن مش هيظهروا في كشف حساب سيلر. ${SELLERS.length?'اختاري السيلر من فوق.':'ضيفي السيلر الأول من حسابات ← السيلرز.'}</div>`:''}
       <div class="stats mt">
         <div class="stat"><b>${money(dueB)}</b><span>المستحق للسيلر</span></div>
@@ -3616,7 +3618,14 @@ async function sellerBagScreen(bagId){
             <b style="flex:1;min-width:0;line-height:1.5">${esc(r.label)}</b>
             <span class="muted" style="flex:none;font-size:12px">${r.size?esc(r.size)+' · ':''}${r.qty} قطعة</span>
           </div>
-          <div class="muted" style="font-size:12px">سعر البيع للقطعة: ${r.minSale!=null?money(r.minSale):'—'}${r.ordQty?` · العدد جاي من الأوردر — تعديله من الأوردرات`:''}</div>
+          <div class="row mt" style="align-items:flex-end;gap:8px">
+            <div class="field" style="margin:0;flex:1">
+              <label style="font-size:11.5px">سعر البيع للقطعة ${r.sell!=null?'<span style="color:var(--green)">✅</span>':''}</label>
+              <input class="sellpin" data-key="${esc(r.key)}" inputmode="decimal" placeholder="اكتبي سعر البيع" value="${r.sell!=null?r.sell:''}" style="text-align:center">
+            </div>
+            ${r.minSale!=null?`<div class="muted" style="flex:none;font-size:11px;padding-bottom:10px">من الأوردر: ${money(r.minSale)}</div>`:''}
+          </div>
+          ${r.ordQty?`<div class="muted" style="font-size:11.5px">العدد جاي من الأوردر — تعديله من الأوردرات</div>`:''}
           <div class="row mt">
             <div class="field" style="margin:0;flex:1"><label style="font-size:11.5px">سعر الشراء للقطعة</label><div class="pinro">${r.unit!=null?money(r.unit):'مش مسجّل'}</div></div>
             <div style="flex:none;text-align:left"><div class="muted" style="font-size:11.5px">إجمالي السطر</div><b>${r.line!=null?money(r.line):'—'}</b></div>
@@ -3679,6 +3688,32 @@ async function sellerBagScreen(bagId){
       sellerBagScreen(bagId);
     };
   });
+  document.querySelectorAll('.sellpin').forEach(inp=>{
+    inp.onchange=async()=>{
+      const key=inp.dataset.key,card=inp.closest('.pcard');
+      const bag=(BAGS_ALL||[]).find(x=>+x.id===+bagId)||(BAGS||[]).find(x=>+x.id===+bagId);
+      if(!bag)return;
+      const raw=String(inp.value||'').trim();
+      const its=Array.isArray(bag.items)?bag.items.slice():[];
+      const kOf=it=>itemKeyOf({description:it.label,size:''});
+      let n=0;
+      if(raw===''){its.forEach(it=>{if(kOf(it)===key){delete it.sell;n++;}});}
+      else{
+        const v=numIn(raw);
+        if(!isFinite(v)||v<=0){pmsg(card,'اكتبي سعر أكبر من صفر');inp.value='';return;}
+        its.forEach(it=>{if(kOf(it)===key){it.sell=v;n++;}});
+      }
+      if(!n){pmsg(card,'المنتج ده مش من منتجات الباج');return;}
+      const {error}=await sb.from('ss_bags').update({items:its}).eq('id',bagId);
+      if(error){pmsg(card,'مش عارف أحفظ سعر البيع، جربي تاني');return;}
+      bag.items=its;
+      dqBust();
+      const row=pc.rows.find(x=>x.key===key);
+      if(row)row.sell=(raw===''?null:numIn(raw));
+      pmsg(card,'');
+      toast(raw===''?'اتشال سعر البيع':'سعر البيع اتحفظ ✅');
+    };
+  });
   document.querySelectorAll('.pin').forEach(inp=>{
     inp.onchange=async()=>{
       const key=inp.dataset.key,card=inp.closest('.pcard');
@@ -3693,7 +3728,8 @@ async function sellerBagScreen(bagId){
       }
       const v=+raw;
       if(!isFinite(v)||v<=0){pmsg(card,'اكتبي سعر أكبر من صفر');revert();return;}
-      if(row.minSale!=null&&v>=row.minSale){pmsg(card,'⛔ سعر السيلر لازم يكون أقل من سعر البيع ('+money(row.minSale)+')');revert();return;}
+      const saleRef=(row.sell!=null?row.sell:row.minSale);
+      if(saleRef!=null&&v>=saleRef){pmsg(card,'⛔ سعر السيلر لازم يكون أقل من سعر البيع ('+money(saleRef)+')');revert();return;}
       const newDue=pc.rows.reduce((a,x)=>a+(x.key===key?v*x.qty:(x.line||0)),0);
       if(pc.value>0&&newDue>pc.value){pmsg(card,'⛔ كده المستحق ('+money(newDue)+') هيعدي إجمالي الباج ('+money(pc.value)+')');revert();return;}
       const {error}=await sb.from('ss_bag_prices').upsert({bag_id:bagId,item_key:key,label:row.label,size:row.size||null,seller_price:v,updated_at:new Date().toISOString()},{onConflict:'bag_id,item_key'});
@@ -3738,8 +3774,8 @@ async function sellerBagViewScreen(bagId){
       ${invPhoneRow('الموبايل',seller?seller.phone:'')}
       <div class="cl"><span>الباج</span><b>${esc(b.name)}</b></div>
       <table>
-        <tr><th></th><th>المنتج</th><th>العدد</th><th>سعر القطعة</th><th>الإجمالي</th></tr>
-        ${pc.rows.map(r=>`<tr><td style="width:54px">${r.photo&&bagPhotoUrls[r.photo]?`<img src="${bagPhotoUrls[r.photo]}" crossorigin="anonymous" style="width:46px;height:46px;object-fit:cover;border-radius:8px;display:block">`:''}</td><td>${esc(r.label)}${r.size?' ('+esc(r.size)+')':''}</td><td>${r.qty}</td><td>${r.unit!=null?fmt(r.unit):'—'}</td><td>${r.line!=null?fmt(r.line):'—'}</td></tr>`).join('')||'<tr><td colspan="5">مفيش منتجات</td></tr>'}
+        <tr><th></th><th>المنتج</th><th>العدد</th><th>سعر القطعة</th><th>سعر البيع</th><th>الإجمالي</th></tr>
+        ${pc.rows.map(r=>`<tr><td style="width:54px">${r.photo&&bagPhotoUrls[r.photo]?`<img src="${bagPhotoUrls[r.photo]}" crossorigin="anonymous" style="width:46px;height:46px;object-fit:cover;border-radius:8px;display:block">`:''}</td><td>${esc(r.label)}${r.size?' ('+esc(r.size)+')':''}</td><td>${r.qty}</td><td>${r.unit!=null?fmt(r.unit):'—'}</td><td>${r.sell!=null?fmt(r.sell):'—'}</td><td>${r.line!=null?fmt(r.line):'—'}</td></tr>`).join('')||'<tr><td colspan="6">مفيش منتجات</td></tr>'}
       </table>
       <div class="sums">
         <div class="cl"><span>إجمالي الباج</span><b>${money(pc.due)}</b></div>
