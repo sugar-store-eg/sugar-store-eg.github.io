@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='209';
+const APP_VER='210';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -4749,6 +4749,24 @@ async function assignScreen(){
 /* ===== v209: قفل الفواتير (المرحلة ١) — سجل القفل محفوظ في ss_changelog تحت entity «ss_trader_invoices» ===== */
 const trdInvKey=x=>String(x.row.id)+':'+x.ix;
 const trdIsOwner=()=>!!(me&&me.name==='محمد');
+function ssDialog(o){
+  return new Promise(res=>{
+    const ov=document.createElement('div');
+    ov.id='ssDlg';
+    ov.style.cssText='position:fixed;inset:0;background:rgba(60,30,40,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9999;direction:rtl';
+    ov.innerHTML='<div style="background:#fff;border-radius:18px;padding:16px;border:2px solid #f0c8d6;box-shadow:0 12px 30px rgba(120,40,70,.18);width:100%;max-width:360px">'
+      +'<div style="margin:0 0 8px;font-size:15px;font-weight:700">'+esc(o.title||'')+'</div>'
+      +(o.bodyHTML||'')
+      +'<button id="ssDlgOk" style="display:block;width:100%;border:0;border-radius:14px;background:#3b2a31;color:#fff;font-size:15px;font-weight:700;padding:13px;margin:12px 0 8px;font-family:inherit">'+esc(o.okText||'أيوه')+'</button>'
+      +'<button id="ssDlgNo" style="display:block;width:100%;border:1.5px solid #f0c8d6;border-radius:14px;background:#fff;color:#d6336c;font-size:15px;font-weight:700;padding:13px;font-family:inherit">'+esc(o.cancelText||'لسه، رجوع')+'</button>'
+      +'</div>';
+    document.body.appendChild(ov);
+    const done=v=>{try{ov.remove();}catch(e){}res(v);};
+    ov.querySelector('#ssDlgOk').onclick=()=>done(true);
+    ov.querySelector('#ssDlgNo').onclick=()=>done(false);
+    ov.onclick=e=>{if(e.target===ov)done(false);};
+  });
+}
 async function trdInvRecs(tid){
   try{
     const {data}=await sb.from('ss_changelog').select('*').eq('entity','ss_trader_invoices').eq('entity_id',String(tid)).order('at',{ascending:true});
@@ -4803,18 +4821,24 @@ async function traderInvoicesScreen(tid){
     its.forEach(x=>{groups.push(`<tr><td>${esc(x.it.desc||'قطعة')}</td><td>${x.it.qty||1}</td><td>${fmt(+x.it.price||0)}</td><td>${fmt(trdLine(x.it))}</td></tr>`);});
   });
   const lockedCards=recs.filter(v=>!v.unlocked_at).sort((a,c)=>c.no-a.no).map(v=>`
-    <a href="#/traders/${tid}/inv/${v.no}" style="text-decoration:none;color:inherit">
-      <div class="card" style="border-color:#f3ddb8">
+    <div class="card" style="border-color:#f3ddb8">
+      <a href="#/traders/${tid}/inv/${v.no}" style="text-decoration:none;color:inherit;display:block">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <b>فاتورة #${v.no}</b><span class="badge" style="background:#fff4e6;color:#a05a00;border:1px solid #f3ddb8;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700">🔒 مقفولة · ${fmtDT(v.at)}</span></div>
         <div class="muted" style="font-size:12.5px">إجمالي ${money(v.took)} · مدفوع ${money(v.paid)} · باقي ${money(v.due)}</div>
-      </div>
-    </a>`).join('');
+      </a>
+      ${trdIsOwner()?`<div style="margin-top:8px"><button class="chip" data-unlock="${v.no}">🔓 افتح القفل</button></div>`:''}
+    </div>`).join('');
   document.querySelector('.wrap').innerHTML=`
   <div class="card noprint" style="background:#fdf3f6;border-color:#f5cede">
     <div class="muted" style="font-size:12px">الفاتورة المفتوحة بتتحسب لحظيًا من البضاعة اللي وصلت. أول ما تقفلها بتتثبت أرقامها، وأي بضاعة توصل بعد كده تدخل فاتورة جديدة لوحدها.</div>
   </div>
-  ${lockedCards?`<div class="mb" style="margin:2px 2px 6px"><b>🔒 فواتير مقفولة (${recs.filter(v=>!v.unlocked_at).length})</b></div>${lockedCards}`:''}
+  ${lockedCards?`<div class="mb" style="margin:2px 2px 6px"><b>🔒 فواتير مقفولة (${recs.filter(v=>!v.unlocked_at).length})</b></div>${lockedCards}
+  <div class="stats" style="margin:8px 0 10px">
+    <div class="stat"><b>${money(lockedSum)}</b><span>مقفول في الفواتير</span></div>
+    <div class="stat"><b style="color:#d6336c">${money(invThis)}</b><span>مفتوح في #${openNo}</span></div>
+    <div class="stat"><b style="color:${due>0?'#c62828':'#2e7d32'}">${money(due)}</b><span>الباقي عليه</span></div>
+  </div>`:''}
   <div class="invwrap">
     <div class="inv" id="inv">
       <div class="head">
@@ -4857,13 +4881,27 @@ async function traderInvoicesScreen(tid){
   invShare('inv',`فاتورة-جملة-${p.id}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم الفاتورة: #${openNo}\nإجمالي الفاتورة: ${money(invThis)}\nاللي اتدفع: ${money(openPaid)}\nالباقي عليه: ${money(due)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
   const lockBtn=document.getElementById('lockInv');
   if(lockBtn)lockBtn.onclick=async()=>{
-    const msg='تقفل فاتورة #'+openNo+'؟\n\nهتتثبت الأرقام دي ومش هتتغير تاني:\nإجمالي الفاتورة: '+money(invThis)+'\nاللي اتدفع عليها: '+money(openPaid)+'\nالباقي عليه: '+money(due)+'\n\nأي بضاعة توصل بعد كده هتدخل فاتورة #'+(openNo+1)+' لوحدها، وأي دفعة جديدة هتتحسب عليها.';
-    if(!confirm(msg))return;
+    const dlgBody=`<div style="font-size:11.5px;color:#9a7f88;line-height:1.7;margin-bottom:6px">هتتثبت الأرقام دي ومش هتتغير تاني:</div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px"><span>إجمالي الفاتورة</span><b>${money(invThis)}</b></div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px"><span>اللي اتدفع عليها</span><b style="color:#2e7d32">${money(openPaid)}</b></div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px"><span>الباقي عليه</span><b>${money(due)}</b></div>
+      <div style="font-size:11.5px;color:#9a7f88;line-height:1.7;background:#fdf3f6;border-radius:10px;padding:9px;margin:10px 0 0">أي بضاعة توصل بعد كده هتدخل <b>فاتورة #${openNo+1}</b> لوحدها، وأي دفعة جديدة هتتحسب عليها. الفاتورة دي هتفضل زي ما هي في الكشف.</div>`;
+    const okLock=await ssDialog({title:'🔒 تقفل فاتورة #'+openNo+'؟',bodyHTML:dlgBody,okText:'أيوه، اقفلها'});
+    if(!okLock)return;
     lockBtn.disabled=true;lockBtn.innerHTML='<span class="spin"></span> بيتقفل...';
     const err=await trdLockInvoice(tid,openNo,inThis,invThis,openPaid,due);
     if(err){lockBtn.disabled=false;lockBtn.innerHTML='🔒 اقفل الفاتورة #'+openNo;toast('مش عارف أقفل: '+(err.message||''));return;}
     dqBust();toast('الفاتورة #'+openNo+' اتقفلت ✅');traderInvoicesScreen(tid);
   };
+  document.querySelectorAll('[data-unlock]').forEach(b=>b.onclick=async()=>{
+    const no=+b.dataset.unlock;
+    const ok=await ssDialog({title:'🔓 تفتح قفل فاتورة #'+no+'؟',bodyHTML:'<div style="font-size:12.5px;color:#9a7f88;line-height:1.7">أرقامها هترجع تتحسب لحظيًا من اللي وصل، وهتتسجل في سجل التغييرات إنك فتحتها. الأرقام القديمة تفضل محفوظة في السجل.</div>',okText:'أيوه، افتحها'});
+    if(!ok)return;
+    b.disabled=true;
+    const err=await trdUnlockInvoice(tid,no);
+    if(err){b.disabled=false;toast('مش عارف أفتح القفل: '+(err.message||''));return;}
+    dqBust();toast('قفل الفاتورة #'+no+' اتفتح ✅');traderInvoicesScreen(tid);
+  });
   document.querySelectorAll('[data-uninv]').forEach(b=>b.onclick=async(ev)=>{
     ev.preventDefault();
     const parts=String(b.dataset.uninv).split(':'),rid=+parts[0],ix=+parts[1];
@@ -4938,7 +4976,8 @@ async function traderLockedInvoiceScreen(tid,no){
   invShare('inv',`فاتورة-جملة-${p.id}-${rec.no}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم الفاتورة: #${rec.no}\nإجمالي الفاتورة: ${money(rec.took)}\nاللي اتدفع: ${money(rec.paid)}\nالباقي عليه: ${money(rec.due)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
   const ub=document.getElementById('unlockInv');
   if(ub)ub.onclick=async()=>{
-    if(!confirm('تفتح قفل فاتورة #'+rec.no+'؟\n\nأرقامها هترجع تتحسب لحظيًا من اللي وصل، وهتتسجل في سجل التغييرات إنك فتحتها. الأرقام القديمة تفضل محفوظة في السجل.'))return;
+    const okU=await ssDialog({title:'🔓 تفتح قفل فاتورة #'+rec.no+'؟',bodyHTML:'<div style="font-size:12.5px;color:#9a7f88;line-height:1.7">أرقامها هترجع تتحسب لحظيًا من اللي وصل، وهتتسجل في سجل التغييرات إنك فتحتها. الأرقام القديمة تفضل محفوظة في السجل.</div>',okText:'أيوه، افتحها'});
+    if(!okU)return;
     ub.disabled=true;ub.innerHTML='<span class="spin"></span> بيفتح...';
     const err=await trdUnlockInvoice(tid,rec.no);
     if(err){ub.disabled=false;ub.innerHTML='🔓 افتح القفل';toast('مش عارف أفتح: '+(err.message||''));return;}
