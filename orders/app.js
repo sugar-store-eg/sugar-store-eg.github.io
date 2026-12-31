@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='213';
+const APP_VER='214';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -4764,8 +4764,9 @@ const trdInvKey=x=>String(x.row.id)+':'+x.ix;
    الكود كله موجود، وأول ما المفتاح يتحول true بيرجع يشتغل زي ما هو. */
 const SS_F_SETTLE=false;      /* تسوية تلقائية لتعديل/إلغاء صنف في فاتورة مقفولة */
 const SS_F_STMT_INV=false;    /* الفواتير المقفولة كأقسام جوه كشف الحساب */
-/* فك القفل: للتجربة بس — مسموح على تاجر اسمه فيه «تجربة» ومش على أي تاجر حقيقي */
-const trdIsTestTrader=p=>/تجربة|test/i.test(String((p&&p.name)||''));
+/* فك القفل: مقفول خالص على النسخة اللايف — الزر مش بيظهر لأي حد والهاندلر بيرفض.
+   بيتفتح بس بتغيير المفتاح ده يدويًا في الكود (بيئة اختبار). */
+const SS_F_UNLOCK=false;
 const trdIsOwner=()=>!!(me&&me.name==='محمد');
 function ssDialog(o){
   return new Promise(res=>{
@@ -4881,7 +4882,7 @@ async function traderInvoicesScreen(tid){
           <b>فاتورة #${v.no}</b><span class="badge" style="background:#fff4e6;color:#a05a00;border:1px solid #f3ddb8;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700">🔒 مقفولة · ${fmtDT(v.at)}</span></div>
         <div class="muted" style="font-size:12.5px">إجمالي ${money(v.took)} · مدفوع ${money(v.paid)} · باقي ${money(v.due)}</div>
       </a>
-      ${(trdIsOwner()&&trdIsTestTrader(p))?`<div style="margin-top:8px"><button class="chip" data-unlock="${v.no}">🔓 افتح القفل (تجربة)</button></div>`:''}
+      ${(SS_F_UNLOCK&&trdIsOwner())?`<div style="margin-top:8px"><button class="chip" data-unlock="${v.no}">🔓 افتح القفل</button></div>`:''}
     </div>`).join('');
   document.querySelector('.wrap').innerHTML=`
   <div class="card noprint" style="background:#fdf3f6;border-color:#f5cede">
@@ -4959,7 +4960,7 @@ async function traderInvoicesScreen(tid){
     dqBust();toast('الفاتورة #'+openNo+' اتقفلت ✅');traderInvoicesScreen(tid);
   };
   document.querySelectorAll('[data-unlock]').forEach(b=>b.onclick=async()=>{
-    if(!(trdIsOwner()&&trdIsTestTrader(p))){toast('فك القفل للتجربة بس — مش على تاجر حقيقي');return;}
+    if(!(SS_F_UNLOCK&&trdIsOwner())){toast('فك القفل مش متاح في النسخة دي');return;}
     const no=+b.dataset.unlock;
     const merged=invThis+lockedSum;
     const body='<div style="font-size:12.5px;color:#9a7f88;line-height:1.7">لو فتحت القفل: بضاعة فاتورة #'+no+' هترجع تتحسب مع البضاعة المفتوحة، وكل حاجة هتتجمع في فاتورة واحدة مفتوحة بإجمالي <b>'+money(merged)+'</b>. يعني اللي متقفل دلوقتي ('+money(lockedSum)+') واللي مفتوح ('+money(invThis)+') هيبقوا رقم واحد، وأرقام الفاتورة المقفولة تفضل محفوظة في سجل التغييرات بس.</div><div style="font-size:11.5px;color:#a05a00;background:#fff4e6;border:1px solid #f3ddb8;border-radius:10px;padding:8px;margin-top:8px">⚠️ فك القفل لسه مش متعتمد — للاستخدام في التجربة بس.</div>';
@@ -5037,14 +5038,14 @@ async function traderLockedInvoiceScreen(tid,no){
         <button class="btn line" id="img">🖼 حفظ صورة</button>
         <button class="btn line" id="pdf">🖨 طباعة / PDF</button>
       </div>
-      ${(trdIsOwner()&&trdIsTestTrader(p))?`<button class="btn line" id="unlockInv" style="margin-top:10px">🔓 افتح القفل (تجربة)</button>`:`<div class="muted noprint" style="font-size:11.5px;text-align:center;margin-top:8px">فتح القفل للتجربة بس — مش على تاجر حقيقي</div>`}
+      ${(SS_F_UNLOCK&&trdIsOwner())?`<button class="btn line" id="unlockInv" style="margin-top:10px">🔓 افتح القفل</button>`:`<div class="muted noprint" style="font-size:11.5px;text-align:center;margin-top:8px">فك القفل مش متاح في النسخة دي</div>`}
       <a class="btn ghost" href="#/traders/${tid}/invoices" style="text-decoration:none;display:flex">رجوع لكل الفواتير</a>
     </div>
   </div>`;
   invShare('inv',`فاتورة-جملة-${p.id}-${rec.no}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم الفاتورة: #${rec.no}\nإجمالي الفاتورة: ${money(rec.took)}\nاللي اتدفع: ${money(rec.paid)}\nالباقي عليه: ${money(rec.due)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
   const ub=document.getElementById('unlockInv');
   if(ub)ub.onclick=async()=>{
-    if(!(trdIsOwner()&&trdIsTestTrader(p))){toast('فك القفل للتجربة بس — مش على تاجر حقيقي');return;}
+    if(!(SS_F_UNLOCK&&trdIsOwner())){toast('فك القفل مش متاح في النسخة دي');return;}
     const okU=await ssDialog({title:'🔓 تفتح قفل فاتورة #'+rec.no+'؟',bodyHTML:'<div style="font-size:12.5px;color:#9a7f88;line-height:1.7">لو فتحت القفل: بضاعة الفاتورة دي هترجع تتحسب مع البضاعة المفتوحة، وكل حاجة هتتجمع في فاتورة واحدة مفتوحة. أرقام الفاتورة المقفولة ('+money(rec.took)+') تفضل محفوظة في سجل التغييرات بس.</div><div style="font-size:11.5px;color:#a05a00;background:#fff4e6;border:1px solid #f3ddb8;border-radius:10px;padding:8px;margin-top:8px">⚠️ فك القفل لسه مش متعتمد — للاستخدام في التجربة بس.</div>',okText:'أيوه، افتحها'});
     if(!okU)return;
     ub.disabled=true;ub.innerHTML='<span class="spin"></span> بيفتح...';
