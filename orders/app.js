@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='211';
+const APP_VER='212';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -4843,13 +4843,16 @@ async function traderInvoicesScreen(tid){
   });
   const settleSum=settles.reduce((a,x)=>a+x.rem,0);
   const invTotal=invThis+settleSum;
-  const credit=Math.max(0,openPaid-invTotal);
-  const due=invTotal-openPaid;
+  /* v212: الدفعة بتتحسب على الفاتورة المفتوحة لحد إجماليها، والزيادة «دفعة على الحساب» */
+  const paidOnInv=Math.max(0,Math.min(openPaid,invTotal));
+  const credit=Math.max(0,openPaid-paidOnInv);
+  const due=invTotal-paidOnInv;
   const lockedDue=recs.filter(v=>!v.unlocked_at).reduce((a,v)=>a+(+v.due||0),0);
-  const allDue=lockedDue+due;
+  const lockedTook=recs.filter(v=>!v.unlocked_at).reduce((a,v)=>a+(+v.took||0),0);
+  const allDue=lockedDue+due-credit;
   /* v211: توزيع الدفعات — الأقدم بيتحسب على الفواتير المقفولة، اللي بعده على الفاتورة المفتوحة، والزيادة «دفعة على الحساب» */
   const paysAll=all.filter(r=>r.kind==='payment').slice().sort((a,c)=>String(a.entry_date||a.created_at).localeCompare(String(c.entry_date||c.created_at))||((+a.id)-(+c.id)));
-  let poolLocked=lockedPaid,poolOpen=openPaid;
+  let poolLocked=lockedPaid,poolOpen=paidOnInv;
   const paysView=paysAll.map(r=>{
     const amt=+r.amount_egp||0;
     const toLocked=Math.min(poolLocked,amt);poolLocked-=toLocked;
@@ -4879,7 +4882,7 @@ async function traderInvoicesScreen(tid){
   </div>
   ${lockedCards?`<div class="mb" style="margin:2px 2px 6px"><b>🔒 فواتير مقفولة (${recs.filter(v=>!v.unlocked_at).length})</b></div>${lockedCards}
   <div class="stats" style="margin:8px 0 10px">
-    <div class="stat"><b>${money(lockedSum)}</b><span>مقفول في الفواتير</span></div>
+    <div class="stat"><b>${money(lockedTook)}</b><span>مقفول في الفواتير</span></div>
     <div class="stat"><b style="color:#d6336c">${money(invTotal)}</b><span>مفتوح في #${openNo}</span></div>
     <div class="stat"><b style="color:${allDue>0?'#c62828':'#2e7d32'}">${money(allDue)}</b><span>الباقي عليه (الكل)</span></div>
   </div>`:''}
@@ -4902,7 +4905,7 @@ async function traderInvoicesScreen(tid){
       </div>`:''}
       <div class="sums">
         <div class="cl tot"><span>إجمالي الفاتورة</span><b>${money(invTotal)}</b></div>
-        <div class="cl"><span>اللي اتدفع</span><b style="color:#2e7d32">${money(openPaid)}</b></div>
+        <div class="cl"><span>اللي اتدفع</span><b style="color:#2e7d32">${money(paidOnInv)}</b></div>
         <div class="cl rem"><span>الباقي عليه</span><b>${money(due)}</b></div>
         ${settleSum!==0?`<div class="cl"><span class="muted" style="font-size:10.5px">منها تسويات فواتير مقفولة</span><b class="muted" style="font-size:10.5px">${money(settleSum)}</b></div>`:''}
         ${credit>0?`<div class="cl"><span class="muted" style="font-size:10.5px">دفعة على الحساب (رصيد ليه)</span><b class="muted" style="font-size:10.5px">${money(credit)}</b></div>`:''}
@@ -4933,18 +4936,18 @@ async function traderInvoicesScreen(tid){
       <a class="btn ghost" href="#/traders/${tid}" style="text-decoration:none;display:flex">رجوع لحساب التاجر</a>
     </div>
   </div>`;
-  invShare('inv',`فاتورة-جملة-${p.id}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم الفاتورة: #${openNo}\nإجمالي الفاتورة: ${money(invTotal)}\nاللي اتدفع: ${money(openPaid)}\nالباقي عليه: ${money(due)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
+  invShare('inv',`فاتورة-جملة-${p.id}`,p.phone,`فاتورة جملة من شوجر ستور 💕\nرقم الفاتورة: #${openNo}\nإجمالي الفاتورة: ${money(invTotal)}\nاللي اتدفع: ${money(paidOnInv)}\nالباقي عليه: ${money(due)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
   const lockBtn=document.getElementById('lockInv');
   if(lockBtn)lockBtn.onclick=async()=>{
     const dlgBody=`<div style="font-size:11.5px;color:#9a7f88;line-height:1.7;margin-bottom:6px">هتتثبت الأرقام دي ومش هتتغير تاني:</div>
       <div style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px"><span>إجمالي الفاتورة</span><b>${money(invTotal)}</b></div>
-      <div style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px"><span>اللي اتدفع عليها</span><b style="color:#2e7d32">${money(openPaid)}</b></div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px"><span>اللي اتدفع عليها</span><b style="color:#2e7d32">${money(paidOnInv)}</b></div>
       <div style="display:flex;justify-content:space-between;padding:6px 0;font-size:13px"><span>الباقي عليه</span><b>${money(due)}</b></div>
       <div style="font-size:11.5px;color:#9a7f88;line-height:1.7;background:#fdf3f6;border-radius:10px;padding:9px;margin:10px 0 0">أي بضاعة توصل بعد كده هتدخل <b>فاتورة #${openNo+1}</b> لوحدها. الفاتورة دي هتفضل زي ما هي في الكشف.</div>`;
     const okLock=await ssDialog({title:'🔒 تقفل فاتورة #'+openNo+'؟',bodyHTML:dlgBody,okText:'أيوه، اقفلها'});
     if(!okLock)return;
     lockBtn.disabled=true;lockBtn.innerHTML='<span class="spin"></span> بيتقفل...';
-    const err=await trdLockInvoice(tid,openNo,inThis,invTotal,openPaid,due,settles);
+    const err=await trdLockInvoice(tid,openNo,inThis,invTotal,paidOnInv,due,settles);
     if(err){lockBtn.disabled=false;lockBtn.innerHTML='🔒 اقفل الفاتورة #'+openNo;toast('مش عارف أقفل: '+(err.message||''));return;}
     dqBust();toast('الفاتورة #'+openNo+' اتقفلت ✅');traderInvoicesScreen(tid);
   };
