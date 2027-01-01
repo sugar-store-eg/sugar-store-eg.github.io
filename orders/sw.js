@@ -1,9 +1,9 @@
-const CACHE='ss-v229';
+const CACHE='ss-v230';
 const CORE=['./','index.html','styles.css','app.js','bag-items.js','manifest.webmanifest'];
 const EXTRA=['fa-tajawal.css','logo.jpg','icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png',
   'fonts/tajawal-400-1.woff2','fonts/tajawal-400-2.woff2','fonts/tajawal-500-1.woff2','fonts/tajawal-500-2.woff2',
   'fonts/tajawal-700-1.woff2','fonts/tajawal-700-2.woff2','fonts/tajawal-800-1.woff2','fonts/tajawal-800-2.woff2',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js'];
+  'vendor/supabase.min.js?v=2.58.0'];
 const NETWORK_FIRST=['app.js','bag-items.js','styles.css','index.html','manifest.webmanifest'];
 self.addEventListener('install',e=>{
   e.waitUntil(
