@@ -63,7 +63,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='226';
+const APP_VER='227';
 /* v226: كاش محلي للقراءة السريعة — الشاشة تفتح بمحتواها فورًا وبعدين تتحدث في الخلفية */
 function ssC(k){try{const v=localStorage.getItem('ssc_'+k);return v?JSON.parse(v):null;}catch(e){return null;}}
 function ssPut(k,v){try{localStorage.setItem('ssc_'+k,JSON.stringify(v));}catch(e){}}
@@ -349,6 +349,7 @@ async function loadSettings(){
   (data||[]).forEach(r=>{
     if(r.key==='due_days')settings.dueDays=+r.value||7;
   });
+  ssPut('settings',{dueDays:settings.dueDays});
 }
 function orderTotals(o){
   const items=(o.ss_order_items||[]).reduce((a,i)=>a+(+i.price_egp||0)*(+i.qty||1),0);
@@ -2778,12 +2779,12 @@ function tradersMount(){
     const name=document.getElementById('sName').value.trim();
     if(!name){toast('اكتبي اسم التاجر الأول');return;}
     await sb.from('ss_traders').insert({name,phone:document.getElementById('sPhone').value.trim()||null});
-    dqBust();ssForget('traders'+APP_VER);
+    dqBust();ssForget('traders');
     toast('اتسجل ✅');tradersScreen();
   };
 }
 async function tradersScreen(){
-  const TKEY='traders'+APP_VER;
+  const TKEY='traders';
   const c=ssC(TKEY);
   const hasC=!!(c&&Array.isArray(c.trs));
   if(hasC){shell('تجار الجملة','حسابات التجار اللي بياخدوا مننا',tradersBody(c.trs,c.rows),'accounts');tradersMount();}
@@ -5236,7 +5237,7 @@ function ssSafeFallback(msg){
 window.addEventListener('error',e=>{ssSafeFallback(e&&e.message);});
 window.addEventListener('unhandledrejection',e=>{const m=(e&&e.reason&&(e.reason.message||e.reason))||'';ssSafeFallback(m);});
 async function routeSafe(){
-  try{await route();}
+  try{await route();warmSoon();}
   catch(e){console.warn('route error',e);ssSafeFallback(e&&e.message);}
 }
 async function route(){
@@ -5244,7 +5245,8 @@ async function route(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session){loginScreen();return;}
   if(!SUGAR_EMAILS.includes((session.user.email||'').toLowerCase())){notAllowedScreen(session.user.email);return;}
-  if(!me){const em=session.user.email;me=USERS.find(u=>u.email===String(em||'').toLowerCase())||{email:em,name:'شوجر ستور'};await loadSettings();}
+  /* v226: إعدادات محفوظة تفتح الشاشة فورًا — والتحديث بيجي في الخلفية */
+  if(!me){const em=session.user.email;me=USERS.find(u=>u.email===String(em||'').toLowerCase())||{email:em,name:'شوجر ستور'};const _cs=ssC('settings');if(_cs&&_cs.dueDays)settings.dueDays=_cs.dueDays;loadSettings().catch(()=>{});}
   const h=location.hash||'#/home';
   navPush(h);
   const m=h.match(/^#\/order\/(\d+)(\/invoice|\/label)?$/);
@@ -5308,7 +5310,8 @@ function warmCaches(){
   if(__warmed)return;__warmed=1;
   Promise.allSettled([getOrdersAll(),getFormNew(),getPayments(),getSupLedger(),getTraderLedger(),loadBags(),loadSellers()]).catch(()=>{});
 }
-if('requestIdleCallback' in window)requestIdleCallback(()=>warmCaches(),{timeout:6000});else setTimeout(warmCaches,3000);
+/* v226: تسخين الكاش بعد ما أول شاشة تخلص — مش قبلها عشان مايزاحمش طلباتها */
+function warmSoon(){if(__warmed)return;setTimeout(()=>{try{warmCaches();}catch(e){}},2500);}
 
 /* ===== تقييمات العملاء (مراجعة) ===== */
 function rvStars(n){n=Math.max(0,Math.min(5,Math.round(+n||0)));let h='';for(let i=1;i<=5;i++)h+=`<span style="${i<=n?'':'color:#e3d8cb'}">★</span>`;return h;}
