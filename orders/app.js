@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='218';
+const APP_VER='219';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -333,13 +333,23 @@ function orderTotals(o){
   return {items,total,paid:+o.paid_egp||0,rem:total-(+o.paid_egp||0),cost,profit:items-cost};
 }
 async function signedPhotos(paths){
-  const out=await Promise.all((paths||[]).map(async p=>{
-    if(photoCache[p])return photoCache[p];
-    const {data}=await sb.storage.from('order-photos').createSignedUrl(p,3600);
-    if(data?.signedUrl){photoCache[p]=data.signedUrl;return data.signedUrl;}
-    return null;
-  }));
-  return out.filter(Boolean);
+  /* v219: توقيع مجمّع — نداء واحد لكل الصور بدل نداء لكل صورة */
+  const want=(paths||[]).filter(Boolean);
+  const uniq=[...new Set(want)];
+  const miss=uniq.filter(p=>!photoCache[p]);
+  if(miss.length){
+    try{
+      const {data}=await sb.storage.from('order-photos').createSignedUrls(miss,3600);
+      (data||[]).forEach((d,i)=>{const p=(d&&d.path)||miss[i];if(d&&d.signedUrl)photoCache[p]=d.signedUrl;});
+    }catch(e){}
+    const left=miss.filter(p=>!photoCache[p]);
+    if(left.length){
+      await Promise.all(left.map(async p=>{
+        try{const {data}=await sb.storage.from('order-photos').createSignedUrl(p,3600);if(data&&data.signedUrl)photoCache[p]=data.signedUrl;}catch(e){}
+      }));
+    }
+  }
+  return want.map(p=>photoCache[p]).filter(Boolean);
 }
 
 /* ===== الدفعة: رقم مرجعي + صورة إيصال (الاتنين اختياري) ===== */
@@ -402,7 +412,7 @@ async function dq(key,fn,ttl=45){
   }
   const v=await fn();DC[key]={t:Date.now(),v};return v;
 }
-const getOrders=()=>dq('orders',async()=>{const {data}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي').order('created_at',{ascending:false});return data||[];});
+const getOrders=()=>dq('orders',async()=>(await getOrdersAll()).filter(o=>o.status!=='ملغي'));
 const getOrdersAll=()=>dq('ordersAll',async()=>{const {data}=await sb.from('ss_orders').select('*,ss_order_items(*)').order('created_at',{ascending:false});return data||[];});
 const getPayments=()=>dq('pays',async()=>{const {data}=await sb.from('ss_payments').select('*');return data||[];});
 const getSupLedgerAll=()=>dq('supLedAll',async()=>{const {data}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});return data||[];});
@@ -1956,7 +1966,7 @@ async function bagsScreen(){
       <div class="card ocard pickrow" data-id="${o.id}" style="cursor:pointer">
         <div style="display:flex;align-items:flex-start;gap:10px">
           <input type="checkbox" class="pick" data-id="${o.id}" ${bagPick.has(o.id)?'checked':''} style="width:24px;height:24px;accent-color:#d6336c;flex:none;margin-top:2px">
-          ${photoMap[o.id]?`<img src="${photoMap[o.id]}" style="width:54px;height:54px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
+          ${photoMap[o.id]?`<img src="${photoMap[o.id]}" loading="lazy" decoding="async" style="width:54px;height:54px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
           <div style="flex:1;min-width:0">
             <div class="h" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>${esc(o.customer_name)}</b>${part?`<span style="font-size:11px;color:#a05d12;font-weight:800">⏳ باقي ${left.length} من ${tot}</span>`:''}${cancBag.length?`<span style="font-size:11.5px;color:var(--red);font-weight:800">👜 ${esc(cancBag[0].name)} (ملغي)</span>`:''}</div>
             <div class="muted" style="font-size:12px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${itms||'—'}</div>
@@ -2170,7 +2180,7 @@ async function bagDetail(id){
           <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
           <div class="muted">${o.customer_phone?esc(o.customer_phone)+' · ':''}أوردر #${o.id}</div>
         </a>
-        ${ph.length?`<div class="photos mt">${ph.map(u=>`<a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a>`).join('')}</div>`:''}
+        ${ph.length?`<div class="photos mt">${ph.map(u=>`<a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}" loading="lazy" decoding="async"></a>`).join('')}</div>`:''}
         <div class="mt">${(o.ss_order_items||[]).filter(i=>itemBagOf(o,i)===+id).map(i=>`<div class="itm"><div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span></div>${(()=>{const sid2=itemSellerOf(o,i);const nm=sid2?(sellerById(sid2)||{}).name:'';const cost=(+i.cost_egp||0)*(+i.qty||1);return (nm&&+sid2!==+b.seller_id?`<span class="muted" style="font-size:11.5px">💼 ${esc(nm)}</span>`:'')+(cost>0?`<span class="muted" style="font-size:11.5px">شراء ${money(cost)}</span>`:'');})()}</div><div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div><button class="chip noprint" data-bitem="${o.id}:${i.id}">✏️ تعديل</button></div>`).join('')}</div>
         ${(()=>{const other=(o.ss_order_items||[]).filter(i=>itemBagOf(o,i)!==+id).length;return other?`<div class="muted" style="font-size:11.5px">🧩 باقي ${other} قطعة من الأوردر ده في باج تاني</div>`:'';})()}
         <div class="noprint" style="margin-top:6px"><button class="chip" data-baddi="${o.id}">➕ قطعة في الأوردر ده</button></div>
@@ -5205,12 +5215,13 @@ async function route(){
   return ordersScreen();
 }
 window.addEventListener('hashchange',route);
-// warm caches in the background so the first taps are instant
-setTimeout(()=>{Promise.allSettled([getOrdersAll(),getOrders(),getFormNew(),getPayments(),getSupLedger(),getTraderLedger(),loadBags(),loadSellers()]).then(()=>{
-  // warm the signed photo urls too, so opening any order or bag is instant
-  if(!me)return;
-  getOrdersAll().then(os=>Promise.all(os.flatMap(o=>(o.photos||[]).map(p=>signedPhotos([p]))))).catch(()=>{});
-});},900);
+// v219: تسخين الكاش في الخلفية بعد ما الشاشة تخلص — من غير أي صور
+let __warmed=0;
+function warmCaches(){
+  if(__warmed)return;__warmed=1;
+  Promise.allSettled([getOrdersAll(),getFormNew(),getPayments(),getSupLedger(),getTraderLedger(),loadBags(),loadSellers()]).catch(()=>{});
+}
+if('requestIdleCallback' in window)requestIdleCallback(()=>warmCaches(),{timeout:6000});else setTimeout(warmCaches,3000);
 
 /* ===== تقييمات العملاء (مراجعة) ===== */
 function rvStars(n){n=Math.max(0,Math.min(5,Math.round(+n||0)));let h='';for(let i=1;i<=5;i++)h+=`<span style="${i<=n?'':'color:#e3d8cb'}">★</span>`;return h;}
