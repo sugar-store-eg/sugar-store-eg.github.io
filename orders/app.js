@@ -63,7 +63,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='234';
+const APP_VER='235';
 /* v226: كاش محلي للقراءة السريعة — الشاشة تفتح بمحتواها فورًا وبعدين تتحدث في الخلفية */
 function ssC(k){try{const v=localStorage.getItem('ssc_'+k);return v?JSON.parse(v):null;}catch(e){return null;}}
 function ssPut(k,v){try{localStorage.setItem('ssc_'+k,JSON.stringify(v));}catch(e){}}
@@ -2747,6 +2747,65 @@ async function sellerStatementScreen(sid){
   invShare('inv',`كشف-سيلر-${seller?esc(seller.name):sid}`,null,`كشف حساب من شوجر ستور 💕\nالسيلر: ${seller?seller.name:'من غير سيلر'}\nإجمالي المستحق: ${money(tOwed)}\nالمدفوع: ${money(tPaid)}\nالباقي: ${money(tOwed-tPaid)}\n(الصورة نزلت عندك في التنزيلات، أرفقيها هنا)`);
 }
 
+/* ===== v235: تصحيح سعر قطعة في باج (للمالك بس) — بيظبط سعر السطر وإجمالي السيلر مع بعض ===== */
+async function bagPriceFixScreen(bagId){
+  if(!isOwner()){shell('تصحيح سعر','للمالك بس',`<div class="empty">الشاشة دي للمالك بس</div>`,'orders');return;}
+  shell('تصحيح سعر قطعة','بيظبط سعر السطر وإجمالي السيلر',ssSkeleton(4),'orders');
+  const [,bagsAllPF]=await Promise.all([loadBags(),loadBagsAll()]);
+  const b=(bagsAllPF||[]).find(x=>+x.id===+bagId);
+  if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
+  const its=(b.items||[]).map(x=>Object.assign({},x));
+  const sum=a=>a.reduce((t,x)=>t+(+x.price||0)*(+x.qty||1),0);
+  const oldTotal=sum(its);
+  document.querySelector('.wrap').innerHTML=`
+    <div class="card">
+      <div class="h"><b>${esc(b.name)}</b><span class="muted">${esc(b.status||'')}</span></div>
+      <div class="muted" style="font-size:12px">إجمالي السطور الحالي: <b>${money(oldTotal)}</b> · إجمالي السيلر المحفوظ: <b>${money(+b.supplier_total||0)}</b></div>
+    </div>
+    <div class="card">
+      <div class="mb"><b>✏️ عدّلي السعر اللي محتاج تصحيح</b></div>
+      ${its.map((it,ix)=>`<div class="row" style="align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:6px 0">
+        <span class="muted" style="flex:none;width:22px;font-size:12px">${ix+1}</span>
+        <span style="flex:1;min-width:0;font-size:12.5px;line-height:1.4">${esc(it.label||'')}<span class="muted"> · ${it.qty!=null?+it.qty:1} قطعة</span></span>
+        <input class="pfx" data-ix="${ix}" inputmode="decimal" value="${+it.price||0}" style="width:92px;flex:none;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:7px;font:inherit">
+      </div>`).join('')}
+      <div class="row mt"><b style="flex:1">الإجمالي الجديد</b><b id="pfNew">${money(oldTotal)}</b></div>
+      <button class="btn" id="pfSave" style="margin-top:10px">راجعي واحفظي التصحيح</button>
+    </div>
+    <a class="btn ghost" href="#/bags/${bagId}" style="text-decoration:none;display:flex">رجوع للباج</a>`;
+  const read=()=>[...document.querySelectorAll('.pfx')].map(el=>+el.value||0);
+  const recalc=()=>{const ps=read();const t=its.reduce((a,it,ix)=>a+ps[ix]*(+it.qty||1),0);document.getElementById('pfNew').textContent=money(t);return t;};
+  document.querySelectorAll('.pfx').forEach(el=>el.oninput=recalc);
+  document.getElementById('pfSave').onclick=async()=>{
+    const ps=read();
+    const changed=its.map((it,ix)=>ix).filter(ix=>Math.abs(ps[ix]-(+its[ix].price||0))>0.0001);
+    if(!changed.length){toast('مفيش أي سعر اتغير');return;}
+    const newIts=its.map((it,ix)=>Object.assign({},it,{price:ps[ix]}));
+    const newTotal=sum(newIts);
+    const oldSup=+b.supplier_total||0;
+    const diff=newTotal-oldTotal;
+    const ok=await ssDialog({title:'تأكيد تصحيح السعر',
+      bodyHTML:`<div style="font-size:12.5px;line-height:1.9;color:#5a4a50">
+        ${changed.map(ix=>`• ${esc(its[ix].label||'')}: من <b>${money(+its[ix].price||0)}</b> لـ<b>${money(ps[ix])}</b>`).join('<br>')}
+        <div style="margin-top:8px;border-top:1px solid #f3dbe4;padding-top:8px">
+        إجمالي الباج: <b>${money(oldTotal)}</b> ← <b>${money(newTotal)}</b><br>
+        إجمالي السيلر المحفوظ: <b>${money(oldSup)}</b> ← <b>${money(newTotal)}</b><br>
+        الفرق: <b style="color:${diff<0?'#c92a2a':'#2f9e44'}">${money(diff)}</b></div>
+        <div style="margin-top:6px;color:#8a6f79;font-size:11.5px">مش هيتلمس أي دفعة ولا أي سطر تاني.</div></div>`,
+      okText:'أيوه، احفظي التصحيح'});
+    if(!ok)return;
+    const btn=document.getElementById('pfSave');btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+    const {error}=await sb.from('ss_bags').update({items:newIts,supplier_total:newTotal}).eq('id',bagId);
+    if(error){toast('ماحصلش حفظ، جربي تاني');btn.disabled=false;btn.textContent='راجعي واحفظي التصحيح';return;}
+    try{chWrite({action:'update',entity:'ss_bags',entity_id:String(bagId),
+      label:'تصحيح سعر في '+b.name+' — '+money(diff),
+      before:{items:its,supplier_total:oldSup},after:{items:newIts,supplier_total:newTotal}});}catch(e){}
+    dqBust();
+    toast('اتحفظ التصحيح ✅');
+    location.hash='#/bags/'+bagId;
+  };
+}
+
 /* ===== traders (تجار الجملة) ===== *//* ===== traders (تجار الجملة) ===== */
 /* v226: قائمة التجار تفتح بمحتواها المحفوظ فورًا وبعدين تتحدث في الخلفية */
 function tradersBody(trs,rows){
@@ -5289,6 +5348,8 @@ async function route(){
   if(bgP)return photoSheetScreen(+bgP[1]);
   const bgSS=h.match(/^#\/bags\/(\d+)\/seller-statement$/);
   if(bgSS)return bagSellerStatementScreen(+bgSS[1]);
+  const bgPF=h.match(/^#\/bags\/(\d+)\/pricefix$/);
+  if(bgPF)return bagPriceFixScreen(+bgPF[1]);
   const trB=h.match(/^#\/traders\/(\d+)\/invb\/(.+)$/);
   if(trB)return traderInvoicesScreen(+trB[1]);
   const trD=h.match(/^#\/traders\/(\d+)\/invd\/(\d{4}-\d{2}-\d{2})$/);
