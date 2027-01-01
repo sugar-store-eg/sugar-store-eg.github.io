@@ -63,7 +63,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='227';
+const APP_VER='228';
 /* v226: كاش محلي للقراءة السريعة — الشاشة تفتح بمحتواها فورًا وبعدين تتحدث في الخلفية */
 function ssC(k){try{const v=localStorage.getItem('ssc_'+k);return v?JSON.parse(v):null;}catch(e){return null;}}
 function ssPut(k,v){try{localStorage.setItem('ssc_'+k,JSON.stringify(v));}catch(e){}}
@@ -2878,7 +2878,7 @@ async function traderDetail(id){
       <div id="phWrap" class="mt">
         <div class="field" style="margin:0"><label style="font-size:11.5px">صور البضاعة (اختياري — بتظهر في فاتورته)</label>
           <button type="button" class="btn sm line" id="tPick" style="width:auto">📷 اختار صور</button>
-          <input type="file" id="tPhotos" accept="image/*" multiple style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+          <input type="file" id="tPhotos" accept="image/*" multiple class="srfile">
           <div id="tPhotosList" class="muted" style="font-size:11.5px;margin-top:6px">مفيش صور مختارة</div>
         </div>
       </div>

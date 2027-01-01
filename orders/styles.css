@@ -667,7 +667,10 @@ body.drnav .wrap{padding-bottom:26px}
 .trdpick input{width:20px;height:20px;accent-color:var(--pink);margin:0}
 .trdpick span{font-size:10px;color:var(--ink2);line-height:1}
 
+/* v228: أي عنصر بره الشاشة مايعملش سكرول أفقي ولا يصغّر الصفحة */
+html{overflow-x:clip}
 /* v226: هيكل تحميل بدل الشاشة الفاضية */
+.srfile{position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden;clip:rect(0 0 0 0)}
 .skelwrap{display:flex;flex-direction:column;gap:10px}
 .skelcard{background:var(--card,#fff);border-radius:16px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
 .skl{height:12px;border-radius:6px;margin:9px 0;background:linear-gradient(90deg,#f0eae6 25%,#faf7f5 37%,#f0eae6 63%);background-size:400% 100%;animation:sklsh 1.3s ease-in-out infinite}
