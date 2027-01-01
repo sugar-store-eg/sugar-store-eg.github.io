@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='219';
+const APP_VER='220';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -331,6 +331,14 @@ function orderTotals(o){
   const cost=(o.ss_order_items||[]).reduce((a,i)=>a+(+i.cost_egp||0)*(+i.qty||1),0);
   const total=items+(+o.delivery_fee||0);
   return {items,total,paid:+o.paid_egp||0,rem:total-(+o.paid_egp||0),cost,profit:items-cost};
+}
+/* v220: توقيع صور صفوف كتير في نداء واحد */
+async function signedPhotoMap(pairs){
+  const all=[...new Set((pairs||[]).flatMap(x=>(x&&x.paths)||[]).filter(Boolean))];
+  if(all.length)await signedPhotos(all);
+  const out={};
+  (pairs||[]).forEach(x=>{if(!x)return;out[x.id]=(x.paths||[]).map(p=>photoCache[p]).filter(Boolean);});
+  return out;
 }
 async function signedPhotos(paths){
   /* v219: توقيع مجمّع — نداء واحد لكل الصور بدل نداء لكل صورة */
@@ -1904,7 +1912,7 @@ async function bagsScreen(){
   });
   const ordered=all.filter(o=>o.status!=='جديد');
   const photoMap={};
-  for(const o of pending){const u=await signedPhotos((o.photos||[]).slice(0,1));photoMap[o.id]=u[0]||null;}
+  {const m=await signedPhotoMap(pending.map(o=>({id:o.id,paths:(o.photos||[]).slice(0,1)})));Object.keys(m).forEach(k=>{photoMap[k]=(m[k]||[])[0]||null;});}
   document.querySelector('.wrap').innerHTML=`    <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
     <div class="tabbar2">${[['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['وصل',BAGS.filter(b=>b.status==='وصل').length],['الأرشيف',bagsAll.filter(isBagClosed).length],['ملغية',bagsAll.filter(isBagCancelled).length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
     ${bagsAll.length?`<div class="baggrid">${bagsAll.filter(b=>bagTab==='ملغية'?isBagCancelled(b):bagTab==='الأرشيف'?isBagClosed(b):bagTab==='وصل'?b.status==='وصل'&&!bagOutOfBooks(b):b.status!=='وصل'&&!bagOutOfBooks(b)).map(b=>{
@@ -2091,7 +2099,7 @@ async function bagDetail(id){
   const BALLOC=await getSupAlloc();
   const supAlloc=bagAllocSum(id,BALLOC);
   const photoMap={};
-  await Promise.all(list.map(async o=>{photoMap[o.id]=await signedPhotos(o.photos);}));
+  {const m=await signedPhotoMap(list.map(o=>({id:o.id,paths:o.photos||[]})));Object.keys(m).forEach(k=>{photoMap[k]=m[k];});}
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
       <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
@@ -2759,7 +2767,7 @@ async function traderDetail(id){
   const undSum=_trdUnd.reduce((a,x)=>a+trdLine(x.it),0);
   const took=_trdFlat.filter(x=>trdItemDelivered(x.it)).reduce((a,x)=>a+trdLine(x.it),0);
   const PHU={};
-  await Promise.all((rows||[]).filter(r=>r.photos&&r.photos.length).map(async r=>{PHU[r.id]=await signedPhotos(r.photos);}));
+  {const m=await signedPhotoMap((rows||[]).filter(r=>r.photos&&r.photos.length).map(r=>({id:r.id,paths:r.photos})));Object.keys(m).forEach(k=>{PHU[k]=m[k];});}
   /* صور الأصناف في كارت حالة الوصول (نفس صورة المنتج المستخدمة في الكشف) */
   try{await loadBags();}catch(e){}
   const trdItemsAll=trdFlatItems(rows);
@@ -3499,7 +3507,8 @@ async function photoSheetScreen(id){
   const b=(bagsAllP||[]).find(x=>+x.id===+id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
   const bo=[...ordersUn].sort((a,c)=>String(a.customer_name||'').localeCompare(String(c.customer_name||''),'ar')).filter(o=>inBag(o,id));
-  const urlsArr=await Promise.all(bo.map(o=>signedPhotos(o.photos)));
+  const _pm=await signedPhotoMap(bo.map(o=>({id:o.id,paths:o.photos||[]})));
+  const urlsArr=bo.map(o=>_pm[o.id]||[]);
   const cards=[];
   bo.forEach((o,oi)=>{
     const itemsTxt=(o.ss_order_items||[]).filter(i=>itemBagOf(o,i)===+id).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join('، ');
