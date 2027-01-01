@@ -63,7 +63,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='233';
+const APP_VER='234';
 /* v226: كاش محلي للقراءة السريعة — الشاشة تفتح بمحتواها فورًا وبعدين تتحدث في الخلفية */
 function ssC(k){try{const v=localStorage.getItem('ssc_'+k);return v?JSON.parse(v):null;}catch(e){return null;}}
 function ssPut(k,v){try{localStorage.setItem('ssc_'+k,JSON.stringify(v));}catch(e){}}
@@ -5244,7 +5244,7 @@ function ssSafeFallback(msg){
 window.addEventListener('error',e=>{ssSafeFallback(e&&e.message);});
 window.addEventListener('unhandledrejection',e=>{const m=(e&&e.reason&&(e.reason.message||e.reason))||'';ssSafeFallback(m);});
 async function routeSafe(){
-  try{await route();warmSoon();}
+  try{await route();try{if(!window.__ssRouteAt)window.__ssRouteAt=Math.round(performance.now());}catch(e){}warmSoon();}
   catch(e){console.warn('route error',e);ssSafeFallback(e&&e.message);}
 }
 async function route(){
