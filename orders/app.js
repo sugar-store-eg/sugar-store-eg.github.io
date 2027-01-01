@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='220';
+const APP_VER='221';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -1135,7 +1135,7 @@ async function detailScreen(id){
         ${safeUrl(o.link)?`<div style="direction:ltr;text-align:right"><a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener noreferrer" style="color:var(--pink);font-size:13px;word-break:break-all">🔗 لينك شي إن</a></div>`:''}
         ${o.notes?`<div class="muted mt">📝 ${esc(o.notes)}</div>`:''}
       </div>
-      ${photos.length?`<div class="photos mt">${photos.map((u,ix)=>`<div class="phcell"><a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a><div class="phbtns noprint"><button type="button" data-phrep="${ix}" title="تغيير الصورة">🔄 غيّر</button><button type="button" class="del" data-phdel="${ix}" title="مسح الصورة">🗑 امسح</button></div></div>`).join('')}</div>`:''}
+      ${photos.length?`<div class="photos mt">${photos.map((u,ix)=>`<div class="phcell"><a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}" loading="lazy" decoding="async"></a><div class="phbtns noprint"><button type="button" data-phrep="${ix}" title="تغيير الصورة">🔄 غيّر</button><button type="button" class="del" data-phdel="${ix}" title="مسح الصورة">🗑 امسح</button></div></div>`).join('')}</div>`:''}
       <div class="noprint order-photo-add">
         <label for="order-photo-add">${photos.length?'➕ صورة تانية':'➕ إضافة صورة'}</label>
         <input type="file" id="order-photo-add" accept="image/*" aria-label="إضافة صورة للأوردر">
@@ -2862,7 +2862,7 @@ async function traderDetail(id){
         <div class="led">
           <button class="chip noprint" data-teedit="${r.id}">✏️ تعديل</button>
           <span class="a ${r.kind==='payment'?'in':'out'}">${r.kind==='payment'?'+':'−'}${money(r.amount_egp)}</span>
-          ${(PHU[r.id]&&PHU[r.id].length)?`<a class="lph" href="${PHU[r.id][0]}" data-lph="${r.id}" title="صورة الحركة"><img class="lthumb" src="${PHU[r.id][0]}" alt="صورة">${PHU[r.id].length>1?`<span class="n">+${PHU[r.id].length-1}</span>`:''}</a>`:''}
+          ${(PHU[r.id]&&PHU[r.id].length)?`<a class="lph" href="${PHU[r.id][0]}" data-lph="${r.id}" title="صورة الحركة"><img class="lthumb" src="${PHU[r.id][0]}" alt="صورة" loading="lazy" decoding="async">${PHU[r.id].length>1?`<span class="n">+${PHU[r.id].length-1}</span>`:''}</a>`:''}
           <span style="flex:1">${r.kind==='payment'?'دفعة':'بضاعة'}${r.kind==='sale'&&Array.isArray(r.items)&&r.items.length?` (${r.items.length} صنف)`:''}${r.note?' · '+esc(r.note):''}${r.kind==='sale'?(trdRowItems(r).some(it=>trdItemDelivered(it))?` · <a href="#/traders/${id}/invoices" style="color:var(--pink,#d6336c)">🧾 في الفاتورة</a>`:' · <span class="muted" style="font-size:11.5px">⏳ موصلش</span>'):''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
@@ -3228,7 +3228,7 @@ function trdStatusRows(rows,phByKey,urlOf){
     const ph=phByKey?phByKey[x.row.id+':'+x.ix]:null;
     const u=(ph&&urlOf)?urlOf(ph):'';
     und.push(`<div class="led" style="align-items:center;gap:8px">
-      ${u?`<img src="${u}" crossorigin="anonymous" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">`:'<div class="invph" style="width:44px;height:44px;flex:none" title="مفيش صورة">👜</div>'}
+      ${u?`<img src="${u}" loading="lazy" decoding="async" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">`:'<div class="invph" style="width:44px;height:44px;flex:none" title="مفيش صورة">👜</div>'}
       <span style="flex:1;min-width:0"><b style="font-size:13.5px">${esc(it.desc||'قطعة')}</b>${+it.qty>1?` ×${it.qty}`:''} <span class="muted">· ${money(trdLine(it))}</span>
         <br><span class="muted" style="font-size:11.5px">لسه موصلش — مش في أي فاتورة</span></span>
       <button class="chip" data-trdl="${x.row.id}:${x.ix}" style="flex:none">⏳ موصلش</button>
@@ -5141,7 +5141,7 @@ async function customerInvoicesScreen(key){
       <div class="card">
         <div class="h"><b>🧾 فاتورة #${o.id}</b><span class="muted">${fmtD(o.created_at)}</span></div>
         <div class="muted" style="font-size:12px">${items.length} منتج · ${sp.q} قطعة · وصل ${sp.arr} · باقي ${sp.rem}</div>
-        ${thumbs.length?`<div class="photos mt">${thumbs.map(pp=>{const u=urlOf(pp);return u?`<img src="${u}" crossorigin="anonymous">`:'';}).join('')}</div>`:''}
+        ${thumbs.length?`<div class="photos mt">${thumbs.map(pp=>{const u=urlOf(pp);return u?`<img src="${u}" loading="lazy" decoding="async">`:'';}).join('')}</div>`:''}
         <div class="stats" style="margin-top:8px">
           <div class="stat"><b>${money(t.total)}</b><span>إجمالي الفاتورة</span></div>
           <div class="stat"><b style="color:var(--green)">${money(t.paid)}</b><span>المدفوع</span></div>
