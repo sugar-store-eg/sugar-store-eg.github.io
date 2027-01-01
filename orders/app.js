@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='221';
+const APP_VER='222';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -2750,12 +2750,13 @@ let TED={row:null,head:false,items:[]},TEDID=null;
 async function traderDetail(id){
   if(TEDID!==+id){TED={row:null,head:false,items:[]};TEDID=+id;}
   shell('حساب التاجر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  const p=(await getTraders()).find(x=>+x.id===+id);
+  /* v222: تحميل بيانات التاجر وحركاته وسجلات القفل مع بعض بدل واحد ورا التاني */
+  const [_trs,_tled,trdLockRecs]=await Promise.all([getTraders(),getTraderLedgerAll(),trdInvRecs(id)]);
+  const p=(_trs||[]).find(x=>+x.id===+id);
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
-  const rowsAll=(await getTraderLedgerAll()).filter(r=>+r.trader_id===+id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
+  const rowsAll=(_tled||[]).filter(r=>+r.trader_id===+id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
   const rows=rowsAll.filter(r=>!isCancelled(r));
   /* v215: أصناف الفواتير المقفولة مقفولة على التعديل والإلغاء */
-  const trdLockRecs=await trdInvRecs(id);
   const trdLockMap={};
   trdLockRecs.filter(v=>!v.unlocked_at).forEach(v=>(v.keys||[]).forEach(k=>{trdLockMap[String(k)]={no:+v.no,at:v.at};}));
   const trdLockedKey=k=>!!trdLockMap[String(k)];
