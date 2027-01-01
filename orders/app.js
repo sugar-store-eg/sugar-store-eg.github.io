@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='223';
+const APP_VER='224';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -332,38 +332,14 @@ function orderTotals(o){
   const total=items+(+o.delivery_fee||0);
   return {items,total,paid:+o.paid_egp||0,rem:total-(+o.paid_egp||0),cost,profit:items-cost};
 }
-/* v220: توقيع صور صفوف كتير في نداء واحد */
-async function signedPhotoMap(pairs){
-  const all=[...new Set((pairs||[]).flatMap(x=>(x&&x.paths)||[]).filter(Boolean))];
-  if(all.length)await signedPhotos(all);
-  const out={};
-  (pairs||[]).forEach(x=>{if(!x)return;out[x.id]=(x.paths||[]).map(p=>photoCache[p]).filter(Boolean);});
-  return out;
-}
-const PHOTO_INF={};
 async function signedPhotos(paths){
-  /* v219: توقيع مجمّع — نداء واحد لكل الصور. v223: نفس الصور ما تتطلبش مرتين في نفس اللحظة */
-  const want=(paths||[]).filter(Boolean);
-  const uniq=[...new Set(want)];
-  const key=uniq.slice().sort().join('|');
-  const miss=uniq.filter(p=>!photoCache[p]);
-  if(miss.length){
-    if(PHOTO_INF[key]){await PHOTO_INF[key];return want.map(p=>photoCache[p]).filter(Boolean);}
-    let _done;PHOTO_INF[key]=new Promise(r=>{_done=r;});
-    try{
-      try{
-        const {data}=await sb.storage.from('order-photos').createSignedUrls(miss,3600);
-        (data||[]).forEach((d,i)=>{const p=(d&&d.path)||miss[i];if(d&&d.signedUrl)photoCache[p]=d.signedUrl;});
-      }catch(e){}
-      const left=miss.filter(p=>!photoCache[p]);
-      if(left.length){
-        await Promise.all(left.map(async p=>{
-          try{const {data}=await sb.storage.from('order-photos').createSignedUrl(p,3600);if(data&&data.signedUrl)photoCache[p]=data.signedUrl;}catch(e){}
-        }));
-      }
-    }finally{delete PHOTO_INF[key];_done&&_done();}
-  }
-  return want.map(p=>photoCache[p]).filter(Boolean);
+  const out=await Promise.all((paths||[]).map(async p=>{
+    if(photoCache[p])return photoCache[p];
+    const {data}=await sb.storage.from('order-photos').createSignedUrl(p,3600);
+    if(data?.signedUrl){photoCache[p]=data.signedUrl;return data.signedUrl;}
+    return null;
+  }));
+  return out.filter(Boolean);
 }
 
 /* ===== الدفعة: رقم مرجعي + صورة إيصال (الاتنين اختياري) ===== */
@@ -413,11 +389,9 @@ function openPhotoBox(urls,i,ctx){
 /* ===== data cache (45s, busted on every write) ===== */
 const DC={};
 function dqBust(){Object.keys(DC).forEach(k=>delete DC[k]);}
-const DCF={};   /* v223: طلبات شغالة — نفس المفتاح مايتكررش على الشبكة */
 async function dq(key,fn,ttl=45){
   const e=DC[key];
   if(e&&(Date.now()-e.t)<ttl*1000)return e.v;
-  if(DCF[key])return DCF[key];
   if(e){
     if(!e.r){e.r=1;fn().then(v=>{
       const old=JSON.stringify(e.v),nw=JSON.stringify(v);
@@ -426,10 +400,9 @@ async function dq(key,fn,ttl=45){
     }).catch(()=>{e.r=0;});}
     return e.v;
   }
-  DCF[key]=(async()=>{try{const v=await fn();DC[key]={t:Date.now(),v};return v;}finally{delete DCF[key];}})();
-  return DCF[key];
+  const v=await fn();DC[key]={t:Date.now(),v};return v;
 }
-const getOrders=()=>dq('orders',async()=>(await getOrdersAll()).filter(o=>o.status!=='ملغي'));
+const getOrders=()=>dq('orders',async()=>{const {data}=await sb.from('ss_orders').select('*,ss_order_items(*)').neq('status','ملغي').order('created_at',{ascending:false});return data||[];});
 const getOrdersAll=()=>dq('ordersAll',async()=>{const {data}=await sb.from('ss_orders').select('*,ss_order_items(*)').order('created_at',{ascending:false});return data||[];});
 const getPayments=()=>dq('pays',async()=>{const {data}=await sb.from('ss_payments').select('*');return data||[];});
 const getSupLedgerAll=()=>dq('supLedAll',async()=>{const {data}=await sb.from('supplier_ledger').select('*').order('created_at',{ascending:false});return data||[];});
@@ -1144,7 +1117,7 @@ async function detailScreen(id){
         ${safeUrl(o.link)?`<div style="direction:ltr;text-align:right"><a href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener noreferrer" style="color:var(--pink);font-size:13px;word-break:break-all">🔗 لينك شي إن</a></div>`:''}
         ${o.notes?`<div class="muted mt">📝 ${esc(o.notes)}</div>`:''}
       </div>
-      ${photos.length?`<div class="photos mt">${photos.map((u,ix)=>`<div class="phcell"><a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}" loading="lazy" decoding="async"></a><div class="phbtns noprint"><button type="button" data-phrep="${ix}" title="تغيير الصورة">🔄 غيّر</button><button type="button" class="del" data-phdel="${ix}" title="مسح الصورة">🗑 امسح</button></div></div>`).join('')}</div>`:''}
+      ${photos.length?`<div class="photos mt">${photos.map((u,ix)=>`<div class="phcell"><a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a><div class="phbtns noprint"><button type="button" data-phrep="${ix}" title="تغيير الصورة">🔄 غيّر</button><button type="button" class="del" data-phdel="${ix}" title="مسح الصورة">🗑 امسح</button></div></div>`).join('')}</div>`:''}
       <div class="noprint order-photo-add">
         <label for="order-photo-add">${photos.length?'➕ صورة تانية':'➕ إضافة صورة'}</label>
         <input type="file" id="order-photo-add" accept="image/*" aria-label="إضافة صورة للأوردر">
@@ -1921,7 +1894,7 @@ async function bagsScreen(){
   });
   const ordered=all.filter(o=>o.status!=='جديد');
   const photoMap={};
-  {const m=await signedPhotoMap(pending.map(o=>({id:o.id,paths:(o.photos||[]).slice(0,1)})));Object.keys(m).forEach(k=>{photoMap[k]=(m[k]||[])[0]||null;});}
+  for(const o of pending){const u=await signedPhotos((o.photos||[]).slice(0,1));photoMap[o.id]=u[0]||null;}
   document.querySelector('.wrap').innerHTML=`    <div class="mb mt"><b>🛍 الباجات (${BAGS.length})</b></div>
     <div class="tabbar2">${[['شغالة',BAGS.filter(b=>b.status!=='وصل').length],['وصل',BAGS.filter(b=>b.status==='وصل').length],['الأرشيف',bagsAll.filter(isBagClosed).length],['ملغية',bagsAll.filter(isBagCancelled).length]].map(([t,n])=>`<button class="tbtn ${bagTab===t?'on':''}" data-bt="${t}">${t} ${n}</button>`).join('')}</div>
     ${bagsAll.length?`<div class="baggrid">${bagsAll.filter(b=>bagTab==='ملغية'?isBagCancelled(b):bagTab==='الأرشيف'?isBagClosed(b):bagTab==='وصل'?b.status==='وصل'&&!bagOutOfBooks(b):b.status!=='وصل'&&!bagOutOfBooks(b)).map(b=>{
@@ -1983,7 +1956,7 @@ async function bagsScreen(){
       <div class="card ocard pickrow" data-id="${o.id}" style="cursor:pointer">
         <div style="display:flex;align-items:flex-start;gap:10px">
           <input type="checkbox" class="pick" data-id="${o.id}" ${bagPick.has(o.id)?'checked':''} style="width:24px;height:24px;accent-color:#d6336c;flex:none;margin-top:2px">
-          ${photoMap[o.id]?`<img src="${photoMap[o.id]}" loading="lazy" decoding="async" style="width:54px;height:54px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
+          ${photoMap[o.id]?`<img src="${photoMap[o.id]}" style="width:54px;height:54px;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:none">`:''}
           <div style="flex:1;min-width:0">
             <div class="h" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>${esc(o.customer_name)}</b>${part?`<span style="font-size:11px;color:#a05d12;font-weight:800">⏳ باقي ${left.length} من ${tot}</span>`:''}${cancBag.length?`<span style="font-size:11.5px;color:var(--red);font-weight:800">👜 ${esc(cancBag[0].name)} (ملغي)</span>`:''}</div>
             <div class="muted" style="font-size:12px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${itms||'—'}</div>
@@ -2108,7 +2081,7 @@ async function bagDetail(id){
   const BALLOC=await getSupAlloc();
   const supAlloc=bagAllocSum(id,BALLOC);
   const photoMap={};
-  {const m=await signedPhotoMap(list.map(o=>({id:o.id,paths:o.photos||[]})));Object.keys(m).forEach(k=>{photoMap[k]=m[k];});}
+  await Promise.all(list.map(async o=>{photoMap[o.id]=await signedPhotos(o.photos);}));
   document.querySelector('.wrap').innerHTML=`
     <div class="card">
       <div class="h"><b>👜 ${esc(b.name)}</b><span class="st ${BAGSTC[b.status]||''}">${b.status}</span></div>
@@ -2197,7 +2170,7 @@ async function bagDetail(id){
           <div class="h"><b>${esc(o.customer_name)}</b><span class="st ${STC[o.status]||''}">${o.status}</span></div>
           <div class="muted">${o.customer_phone?esc(o.customer_phone)+' · ':''}أوردر #${o.id}</div>
         </a>
-        ${ph.length?`<div class="photos mt">${ph.map(u=>`<a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}" loading="lazy" decoding="async"></a>`).join('')}</div>`:''}
+        ${ph.length?`<div class="photos mt">${ph.map(u=>`<a href="${u}" target="_blank" rel="noopener noreferrer"><img src="${u}"></a>`).join('')}</div>`:''}
         <div class="mt">${(o.ss_order_items||[]).filter(i=>itemBagOf(o,i)===+id).map(i=>`<div class="itm"><div class="d"><b>${esc(i.description||'قطعة')}</b><span class="muted">${i.size?esc(i.size)+' · ':''}${i.qty} × ${money(i.price_egp)}</span></div>${(()=>{const sid2=itemSellerOf(o,i);const nm=sid2?(sellerById(sid2)||{}).name:'';const cost=(+i.cost_egp||0)*(+i.qty||1);return (nm&&+sid2!==+b.seller_id?`<span class="muted" style="font-size:11.5px">💼 ${esc(nm)}</span>`:'')+(cost>0?`<span class="muted" style="font-size:11.5px">شراء ${money(cost)}</span>`:'');})()}</div><div class="pr">${money((+i.price_egp||0)*(+i.qty||1))}</div><button class="chip noprint" data-bitem="${o.id}:${i.id}">✏️ تعديل</button></div>`).join('')}</div>
         ${(()=>{const other=(o.ss_order_items||[]).filter(i=>itemBagOf(o,i)!==+id).length;return other?`<div class="muted" style="font-size:11.5px">🧩 باقي ${other} قطعة من الأوردر ده في باج تاني</div>`:'';})()}
         <div class="noprint" style="margin-top:6px"><button class="chip" data-baddi="${o.id}">➕ قطعة في الأوردر ده</button></div>
@@ -2759,13 +2732,12 @@ let TED={row:null,head:false,items:[]},TEDID=null;
 async function traderDetail(id){
   if(TEDID!==+id){TED={row:null,head:false,items:[]};TEDID=+id;}
   shell('حساب التاجر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  /* v222: تحميل بيانات التاجر وحركاته وسجلات القفل مع بعض بدل واحد ورا التاني */
-  const [_trs,_tled,trdLockRecs]=await Promise.all([getTraders(),getTraderLedgerAll(),trdInvRecs(id)]);
-  const p=(_trs||[]).find(x=>+x.id===+id);
+  const p=(await getTraders()).find(x=>+x.id===+id);
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
-  const rowsAll=(_tled||[]).filter(r=>+r.trader_id===+id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
+  const rowsAll=(await getTraderLedgerAll()).filter(r=>+r.trader_id===+id).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
   const rows=rowsAll.filter(r=>!isCancelled(r));
   /* v215: أصناف الفواتير المقفولة مقفولة على التعديل والإلغاء */
+  const trdLockRecs=await trdInvRecs(id);
   const trdLockMap={};
   trdLockRecs.filter(v=>!v.unlocked_at).forEach(v=>(v.keys||[]).forEach(k=>{trdLockMap[String(k)]={no:+v.no,at:v.at};}));
   const trdLockedKey=k=>!!trdLockMap[String(k)];
@@ -2777,7 +2749,7 @@ async function traderDetail(id){
   const undSum=_trdUnd.reduce((a,x)=>a+trdLine(x.it),0);
   const took=_trdFlat.filter(x=>trdItemDelivered(x.it)).reduce((a,x)=>a+trdLine(x.it),0);
   const PHU={};
-  {const m=await signedPhotoMap((rows||[]).filter(r=>r.photos&&r.photos.length).map(r=>({id:r.id,paths:r.photos})));Object.keys(m).forEach(k=>{PHU[k]=m[k];});}
+  await Promise.all((rows||[]).filter(r=>r.photos&&r.photos.length).map(async r=>{PHU[r.id]=await signedPhotos(r.photos);}));
   /* صور الأصناف في كارت حالة الوصول (نفس صورة المنتج المستخدمة في الكشف) */
   try{await loadBags();}catch(e){}
   const trdItemsAll=trdFlatItems(rows);
@@ -2872,7 +2844,7 @@ async function traderDetail(id){
         <div class="led">
           <button class="chip noprint" data-teedit="${r.id}">✏️ تعديل</button>
           <span class="a ${r.kind==='payment'?'in':'out'}">${r.kind==='payment'?'+':'−'}${money(r.amount_egp)}</span>
-          ${(PHU[r.id]&&PHU[r.id].length)?`<a class="lph" href="${PHU[r.id][0]}" data-lph="${r.id}" title="صورة الحركة"><img class="lthumb" src="${PHU[r.id][0]}" alt="صورة" loading="lazy" decoding="async">${PHU[r.id].length>1?`<span class="n">+${PHU[r.id].length-1}</span>`:''}</a>`:''}
+          ${(PHU[r.id]&&PHU[r.id].length)?`<a class="lph" href="${PHU[r.id][0]}" data-lph="${r.id}" title="صورة الحركة"><img class="lthumb" src="${PHU[r.id][0]}" alt="صورة">${PHU[r.id].length>1?`<span class="n">+${PHU[r.id].length-1}</span>`:''}</a>`:''}
           <span style="flex:1">${r.kind==='payment'?'دفعة':'بضاعة'}${r.kind==='sale'&&Array.isArray(r.items)&&r.items.length?` (${r.items.length} صنف)`:''}${r.note?' · '+esc(r.note):''}${r.kind==='sale'?(trdRowItems(r).some(it=>trdItemDelivered(it))?` · <a href="#/traders/${id}/invoices" style="color:var(--pink,#d6336c)">🧾 في الفاتورة</a>`:' · <span class="muted" style="font-size:11.5px">⏳ موصلش</span>'):''}</span>
           <span class="muted">${fmtD(r.entry_date||r.created_at)}</span>
         </div>`).join('')||'<div class="muted">مفيش حركات لسه</div>'}
@@ -3238,7 +3210,7 @@ function trdStatusRows(rows,phByKey,urlOf){
     const ph=phByKey?phByKey[x.row.id+':'+x.ix]:null;
     const u=(ph&&urlOf)?urlOf(ph):'';
     und.push(`<div class="led" style="align-items:center;gap:8px">
-      ${u?`<img src="${u}" loading="lazy" decoding="async" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">`:'<div class="invph" style="width:44px;height:44px;flex:none" title="مفيش صورة">👜</div>'}
+      ${u?`<img src="${u}" crossorigin="anonymous" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">`:'<div class="invph" style="width:44px;height:44px;flex:none" title="مفيش صورة">👜</div>'}
       <span style="flex:1;min-width:0"><b style="font-size:13.5px">${esc(it.desc||'قطعة')}</b>${+it.qty>1?` ×${it.qty}`:''} <span class="muted">· ${money(trdLine(it))}</span>
         <br><span class="muted" style="font-size:11.5px">لسه موصلش — مش في أي فاتورة</span></span>
       <button class="chip" data-trdl="${x.row.id}:${x.ix}" style="flex:none">⏳ موصلش</button>
@@ -3517,8 +3489,7 @@ async function photoSheetScreen(id){
   const b=(bagsAllP||[]).find(x=>+x.id===+id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
   const bo=[...ordersUn].sort((a,c)=>String(a.customer_name||'').localeCompare(String(c.customer_name||''),'ar')).filter(o=>inBag(o,id));
-  const _pm=await signedPhotoMap(bo.map(o=>({id:o.id,paths:o.photos||[]})));
-  const urlsArr=bo.map(o=>_pm[o.id]||[]);
+  const urlsArr=await Promise.all(bo.map(o=>signedPhotos(o.photos)));
   const cards=[];
   bo.forEach((o,oi)=>{
     const itemsTxt=(o.ss_order_items||[]).filter(i=>itemBagOf(o,i)===+id).map(i=>(+i.qty>1?i.qty+'× ':'')+(i.description||'قطعة')).join('، ');
@@ -5151,7 +5122,7 @@ async function customerInvoicesScreen(key){
       <div class="card">
         <div class="h"><b>🧾 فاتورة #${o.id}</b><span class="muted">${fmtD(o.created_at)}</span></div>
         <div class="muted" style="font-size:12px">${items.length} منتج · ${sp.q} قطعة · وصل ${sp.arr} · باقي ${sp.rem}</div>
-        ${thumbs.length?`<div class="photos mt">${thumbs.map(pp=>{const u=urlOf(pp);return u?`<img src="${u}" loading="lazy" decoding="async">`:'';}).join('')}</div>`:''}
+        ${thumbs.length?`<div class="photos mt">${thumbs.map(pp=>{const u=urlOf(pp);return u?`<img src="${u}" crossorigin="anonymous">`:'';}).join('')}</div>`:''}
         <div class="stats" style="margin-top:8px">
           <div class="stat"><b>${money(t.total)}</b><span>إجمالي الفاتورة</span></div>
           <div class="stat"><b style="color:var(--green)">${money(t.paid)}</b><span>المدفوع</span></div>
@@ -5234,13 +5205,12 @@ async function route(){
   return ordersScreen();
 }
 window.addEventListener('hashchange',route);
-// v219: تسخين الكاش في الخلفية بعد ما الشاشة تخلص — من غير أي صور
-let __warmed=0;
-function warmCaches(){
-  if(__warmed)return;__warmed=1;
-  Promise.allSettled([getOrdersAll(),getFormNew(),getPayments(),getSupLedger(),getTraderLedger(),loadBags(),loadSellers()]).catch(()=>{});
-}
-if('requestIdleCallback' in window)requestIdleCallback(()=>warmCaches(),{timeout:6000});else setTimeout(warmCaches,3000);
+// warm caches in the background so the first taps are instant
+setTimeout(()=>{Promise.allSettled([getOrdersAll(),getOrders(),getFormNew(),getPayments(),getSupLedger(),getTraderLedger(),loadBags(),loadSellers()]).then(()=>{
+  // warm the signed photo urls too, so opening any order or bag is instant
+  if(!me)return;
+  getOrdersAll().then(os=>Promise.all(os.flatMap(o=>(o.photos||[]).map(p=>signedPhotos([p]))))).catch(()=>{});
+});},900);
 
 /* ===== تقييمات العملاء (مراجعة) ===== */
 function rvStars(n){n=Math.max(0,Math.min(5,Math.round(+n||0)));let h='';for(let i=1;i<=5;i++)h+=`<span style="${i<=n?'':'color:#e3d8cb'}">★</span>`;return h;}
