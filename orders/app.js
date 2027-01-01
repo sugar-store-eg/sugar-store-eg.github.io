@@ -62,7 +62,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='222';
+const APP_VER='223';
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -340,22 +340,28 @@ async function signedPhotoMap(pairs){
   (pairs||[]).forEach(x=>{if(!x)return;out[x.id]=(x.paths||[]).map(p=>photoCache[p]).filter(Boolean);});
   return out;
 }
+const PHOTO_INF={};
 async function signedPhotos(paths){
-  /* v219: توقيع مجمّع — نداء واحد لكل الصور بدل نداء لكل صورة */
+  /* v219: توقيع مجمّع — نداء واحد لكل الصور. v223: نفس الصور ما تتطلبش مرتين في نفس اللحظة */
   const want=(paths||[]).filter(Boolean);
   const uniq=[...new Set(want)];
+  const key=uniq.slice().sort().join('|');
   const miss=uniq.filter(p=>!photoCache[p]);
   if(miss.length){
+    if(PHOTO_INF[key]){await PHOTO_INF[key];return want.map(p=>photoCache[p]).filter(Boolean);}
+    let _done;PHOTO_INF[key]=new Promise(r=>{_done=r;});
     try{
-      const {data}=await sb.storage.from('order-photos').createSignedUrls(miss,3600);
-      (data||[]).forEach((d,i)=>{const p=(d&&d.path)||miss[i];if(d&&d.signedUrl)photoCache[p]=d.signedUrl;});
-    }catch(e){}
-    const left=miss.filter(p=>!photoCache[p]);
-    if(left.length){
-      await Promise.all(left.map(async p=>{
-        try{const {data}=await sb.storage.from('order-photos').createSignedUrl(p,3600);if(data&&data.signedUrl)photoCache[p]=data.signedUrl;}catch(e){}
-      }));
-    }
+      try{
+        const {data}=await sb.storage.from('order-photos').createSignedUrls(miss,3600);
+        (data||[]).forEach((d,i)=>{const p=(d&&d.path)||miss[i];if(d&&d.signedUrl)photoCache[p]=d.signedUrl;});
+      }catch(e){}
+      const left=miss.filter(p=>!photoCache[p]);
+      if(left.length){
+        await Promise.all(left.map(async p=>{
+          try{const {data}=await sb.storage.from('order-photos').createSignedUrl(p,3600);if(data&&data.signedUrl)photoCache[p]=data.signedUrl;}catch(e){}
+        }));
+      }
+    }finally{delete PHOTO_INF[key];_done&&_done();}
   }
   return want.map(p=>photoCache[p]).filter(Boolean);
 }
@@ -407,9 +413,11 @@ function openPhotoBox(urls,i,ctx){
 /* ===== data cache (45s, busted on every write) ===== */
 const DC={};
 function dqBust(){Object.keys(DC).forEach(k=>delete DC[k]);}
+const DCF={};   /* v223: طلبات شغالة — نفس المفتاح مايتكررش على الشبكة */
 async function dq(key,fn,ttl=45){
   const e=DC[key];
   if(e&&(Date.now()-e.t)<ttl*1000)return e.v;
+  if(DCF[key])return DCF[key];
   if(e){
     if(!e.r){e.r=1;fn().then(v=>{
       const old=JSON.stringify(e.v),nw=JSON.stringify(v);
@@ -418,7 +426,8 @@ async function dq(key,fn,ttl=45){
     }).catch(()=>{e.r=0;});}
     return e.v;
   }
-  const v=await fn();DC[key]={t:Date.now(),v};return v;
+  DCF[key]=(async()=>{try{const v=await fn();DC[key]={t:Date.now(),v};return v;}finally{delete DCF[key];}})();
+  return DCF[key];
 }
 const getOrders=()=>dq('orders',async()=>(await getOrdersAll()).filter(o=>o.status!=='ملغي'));
 const getOrdersAll=()=>dq('ordersAll',async()=>{const {data}=await sb.from('ss_orders').select('*,ss_order_items(*)').order('created_at',{ascending:false});return data||[];});
