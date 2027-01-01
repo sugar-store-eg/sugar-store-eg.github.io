@@ -63,7 +63,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='230';
+const APP_VER='231';
 /* v226: كاش محلي للقراءة السريعة — الشاشة تفتح بمحتواها فورًا وبعدين تتحدث في الخلفية */
 function ssC(k){try{const v=localStorage.getItem('ssc_'+k);return v?JSON.parse(v):null;}catch(e){return null;}}
 function ssPut(k,v){try{localStorage.setItem('ssc_'+k,JSON.stringify(v));}catch(e){}}

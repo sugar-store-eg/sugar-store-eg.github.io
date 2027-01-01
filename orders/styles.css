@@ -286,10 +286,10 @@ input[type=date]{color-scheme:light}
 .vt{display:flex;gap:6px;justify-content:flex-end;margin-bottom:10px}
 .vt button{width:42px;height:34px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink2);font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1}
 .vt button.on{background:var(--pink);border-color:var(--pink);color:#fff}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-.grid2>.card,.grid2>a{margin-bottom:0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.grid2>.card,.grid2>a{margin-bottom:0;min-width:0}
 .grid2 .ocard .nums{flex-direction:column;gap:2px;font-size:12.5px}
-.grid2 .ocard .h b{font-size:15px}
+.grid2 .ocard .h b{font-size:15px;min-width:0;overflow-wrap:anywhere}
 .grid2 .muted{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .grid2 .ocard{height:100%}
 @media(min-width:640px){.grid2{grid-template-columns:repeat(3,1fr)}}
@@ -677,3 +677,8 @@ html{overflow-x:clip}
 body.dark .skl{background:linear-gradient(90deg,#2e282b 25%,#3a3236 37%,#2e282b 63%);background-size:400% 100%}
 .skl.w40{width:40%}.skl.w60{width:60%}.skl.w90{width:90%}
 @keyframes sklsh{0%{background-position:100% 50%}100%{background-position:0 50%}}
+
+/* v231: الأسماء والأرقام الطويلة تتقصّ جوه الكارت بدل ما توسّعه */
+.card,.ocard,.acc{min-width:0}
+.h,.nums,.stats,.stat{min-width:0}
+.h b,.nums span,.stats b{overflow-wrap:anywhere}
