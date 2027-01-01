@@ -63,7 +63,7 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='232';
+const APP_VER='233';
 /* v226: كاش محلي للقراءة السريعة — الشاشة تفتح بمحتواها فورًا وبعدين تتحدث في الخلفية */
 function ssC(k){try{const v=localStorage.getItem('ssc_'+k);return v?JSON.parse(v):null;}catch(e){return null;}}
 function ssPut(k,v){try{localStorage.setItem('ssc_'+k,JSON.stringify(v));}catch(e){}}
@@ -435,23 +435,30 @@ function openPhotoBox(urls,i,ctx){
   draw();document.body.appendChild(d);document.addEventListener('keydown',key);
 }
 
-/* ===== data cache (45s, busted on every write) ===== */
+/* ===== data cache (45s في الذاكرة + نسخة محفوظة على الجهاز) — بيتفضى مع أي كتابة ===== */
 const DC={};
-function dqBust(){Object.keys(DC).forEach(k=>delete DC[k]);}
+const SSD='ssd_';
+function ssdGet(k){try{const s=localStorage.getItem(SSD+k);if(!s)return null;const o=JSON.parse(s);return o&&o.v!==undefined?o:null;}catch(e){return null;}}
+function ssdPut(k,v){try{const s=JSON.stringify({v,at:Date.now()});if(s.length<400000)localStorage.setItem(SSD+k,s);}catch(e){}}
+function ssdClear(){try{Object.keys(localStorage).filter(x=>x.indexOf(SSD)===0).forEach(x=>localStorage.removeItem(x));}catch(e){}}
+function dqBust(){Object.keys(DC).forEach(k=>delete DC[k]);ssdClear();}
 const DCF={};   /* v223: طلبات شغالة — نفس المفتاح مايتكررش على الشبكة */
+let __rrT=0;
+function routeSoon(){clearTimeout(__rrT);__rrT=setTimeout(()=>{try{route();}catch(e){}},250);}
 async function dq(key,fn,ttl=45){
-  const e=DC[key];
+  let e=DC[key];
   if(e&&(Date.now()-e.t)<ttl*1000)return e.v;
   if(DCF[key])return DCF[key];
+  if(!e){const s=ssdGet(key);if(s){DC[key]={t:0,v:s.v};e=DC[key];}}   /* v233: آخر بيانات محفوظة ترجع فورًا */
   if(e){
     if(!e.r){e.r=1;fn().then(v=>{
       const old=JSON.stringify(e.v),nw=JSON.stringify(v);
-      DC[key]={t:Date.now(),v};
-      if(old!==nw&&!document.querySelector('input:focus,textarea:focus,select:focus')&&!/^#\/(new|edit)/.test(location.hash))route();
+      DC[key]={t:Date.now(),v};ssdPut(key,v);
+      if(old!==nw&&!document.querySelector('input:focus,textarea:focus,select:focus')&&!/^#\/(new|edit)/.test(location.hash))routeSoon();
     }).catch(()=>{e.r=0;});}
     return e.v;
   }
-  DCF[key]=(async()=>{try{const v=await fn();DC[key]={t:Date.now(),v};return v;}finally{delete DCF[key];}})();
+  DCF[key]=(async()=>{try{const v=await fn();DC[key]={t:Date.now(),v};ssdPut(key,v);return v;}finally{delete DCF[key];}})();
   return DCF[key];
 }
 const getOrders=()=>dq('orders',async()=>(await getOrdersAll()).filter(o=>o.status!=='ملغي'));
