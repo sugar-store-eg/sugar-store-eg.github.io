@@ -21,6 +21,7 @@ const INV_NOTE=`<div class="muted noprint invnote">📤 الزر الوردي ب
 /* ===== PDF حقيقي من أي شاشة فاتورة (html2canvas + jsPDF) ===== */
 async function pdfFromEl(el,name,opts){
   opts=opts||{};
+  await ssNeedPdf();
   if(!window.jspdf)throw new Error('no jspdf');
   const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});
   const pdf=new window.jspdf.jsPDF({unit:'pt',format:'a4',compress:true});
@@ -62,7 +63,30 @@ document.addEventListener('click',ev=>{
   const n=w.getAttribute('data-wa');
   if(n)window.open('https://wa.me/'+n,'_blank','noopener');
 },true);
-const APP_VER='225';
+const APP_VER='226';
+/* v226: كاش محلي للقراءة السريعة — الشاشة تفتح بمحتواها فورًا وبعدين تتحدث في الخلفية */
+function ssC(k){try{const v=localStorage.getItem('ssc_'+k);return v?JSON.parse(v):null;}catch(e){return null;}}
+function ssPut(k,v){try{localStorage.setItem('ssc_'+k,JSON.stringify(v));}catch(e){}}
+function ssForget(k){try{localStorage.removeItem('ssc_'+k);}catch(e){}}
+/* v226: هيكل تحميل بدل شاشة فاضية */
+function ssSkeleton(n){
+  n=n||4;let h='<div class="skelwrap">';
+  for(let i=0;i<n;i++)h+='<div class="skelcard"><div class="skl w60"></div><div class="skl w90"></div><div class="skl w40"></div></div>';
+  return h+'</div>';
+}
+/* v226: مكتبات الـPDF بتتحمّل وقت الحاجة بس — مش على أول فتح */
+let __pdfLoading=null;
+function ssNeedPdf(){
+  if(window.jspdf&&window.html2canvas)return Promise.resolve();
+  if(__pdfLoading)return __pdfLoading;
+  const load=src=>new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.async=true;sc.onload=()=>res();sc.onerror=()=>rej(new Error('مش عارف يحمّل '+src));document.head.appendChild(sc);});
+  __pdfLoading=Promise.all([
+    load('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'),
+    load('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js')
+  ]).then(()=>{__pdfLoading=null;}).catch(e=>{__pdfLoading=null;throw e;});
+  return __pdfLoading;
+}
+
 const fmt=n=>(+n||0).toLocaleString('en-EG',{maximumFractionDigits:2});
 const money=n=>fmt(n)+' ج.م';
 const cairoDay=d=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -178,7 +202,7 @@ function chCard(r){
     +(lines?'<div style="margin-top:6px">'+lines+'</div>':'')+'</div>';
 }
 async function changelogScreen(){
-  shell('سجل التغييرات','مين عدّل ومين حذف وامتى','<div class="center" style="padding:40px"><span class="spin"></span></div>','home');
+  shell('سجل التغييرات','مين عدّل ومين حذف وامتى',ssSkeleton(4),'home');
   let rows=[];
   try{const r=await sb.from('ss_changelog').select('*').order('at',{ascending:false}).limit(300);rows=(r&&r.data)||[];}catch(e){}
   CHROWS=rows;
@@ -787,7 +811,7 @@ async function ordersScreen(){
 
 /* ===== import from customer form ===== */
 async function importScreen(){
-  shell('طلبات الفورم','اللي جه من لينك العملا','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  shell('طلبات الفورم','اللي جه من لينك العملا',ssSkeleton(4),'orders');
   const rows=await getFormNew();
   const wrap=document.querySelector('.wrap');
   if(!rows||!rows.length){wrap.innerHTML='<div class="empty"><span class="ic">✅</span>مفيش طلبات جديدة من الفورم</div>';return;}
@@ -1107,7 +1131,7 @@ function moveEditor(o,i,all){
 let EDID=null;
 async function detailScreen(id){
   if(EDID!==+id){ED={item:null,move:null,moveMode:null,ship:false,info:false,pay:null,paid:false};EDID=+id;PAYNEW={photo:''};ED.payPh=undefined;}
-  shell('تفاصيل الأوردر','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  shell('تفاصيل الأوردر','',ssSkeleton(4),'orders');
   const [oList,paysAll]=await Promise.all([getOrdersAll(),getPayments(),loadBags(),loadSellers()]);
   const o=oList.find(x=>+x.id===+id);
   if(!o){document.querySelector('.wrap').innerHTML='<div class="empty">الأوردر مش موجود</div>';return;}
@@ -1586,7 +1610,7 @@ async function detailScreen(id){
 
 /* ===== invoice ===== */
 async function invoiceScreen(id){
-  shell('الفاتورة','جاهزة تتبعت للعميل','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  shell('الفاتورة','جاهزة تتبعت للعميل',ssSkeleton(4),'orders');
   const o=(await getOrdersAll()).find(x=>+x.id===+id);
   if(!o){document.querySelector('.wrap').innerHTML='<div class="empty">الأوردر مش موجود</div>';return;}
   const t=orderTotals(o);
@@ -1659,6 +1683,7 @@ async function invoiceScreen(id){
   document.querySelector('.wrap').classList.add('invpage');
   try{window.__invTitle='فاتورة-'+o.id+(o.customer_name?'-'+o.customer_name:'');document.title=window.__invTitle+' | شوجر ستور';}catch(e){}
   const makePNG=async()=>{
+    await ssNeedPdf();
     const el=document.getElementById('inv');
     const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});
     return new Promise(res=>canvas.toBlob(res,'image/png'));
@@ -1902,7 +1927,7 @@ let bagPick=new Set();
 let bagTab='شغالة';
 async function bagsScreen(){
   bagPick=new Set([...bagPick]);
-  shell('الباجات','علّمي على الأوردرات واعملي باج','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  shell('الباجات','علّمي على الأوردرات واعملي باج',ssSkeleton(4),'orders');
   const [orders,supLedAll,,,PRICES,bagsAll]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),loadBagPrices(),loadBagsAll(),loadCancels()]);
   const supLed=supLedAll.filter(r=>r.kind==='paid'&&r.bag_id!=null);
   const BALLOC_L=await getSupAlloc();
@@ -2074,7 +2099,7 @@ async function bagsScreen(){
 let BED={head:false,pay:null},BEDID=null;
 async function bagDetail(id){
   if(BEDID!==+id){BED={head:false,pay:null};BEDID=+id;}
-  shell('الباج','','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  shell('الباج','',ssSkeleton(4),'orders');
   const [,,ordersAll,supAll,PRICES,bagsAll]=await Promise.all([loadBags(),loadSellers(),getOrders(),getSupLedgerAll(),loadBagPrices(),loadBagsAll(),loadCancels()]);
   const b=(bagsAll||[]).find(x=>+x.id===+id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
@@ -2333,7 +2358,7 @@ async function bagDetail(id){
 
 /* ===== money ===== */
 async function moneyScreen(){
-  shell('الفلوس','مين لسه عليه فلوس','<div class="center" style="padding:40px"><span class="spin"></span></div>','money');
+  shell('الفلوس','مين لسه عليه فلوس',ssSkeleton(4),'money');
   const orders=await getOrders();
   const owing=(orders||[]).map(o=>({o,t:orderTotals(o)})).filter(x=>x.t.rem>0);
   const totRem=owing.reduce((a,x)=>a+x.t.rem,0);
@@ -2358,7 +2383,7 @@ async function moneyScreen(){
 /* ===== supplier ===== */
 let sellerTab='الكل';
 async function sellersScreen(){
-  shell('حسابات السيلر','كل سيلر وباقي عليه','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  shell('حسابات السيلر','كل سيلر وباقي عليه',ssSkeleton(4),'accounts');
   const [,,rows,ordersAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getSupLedger(),getOrders(),loadBagPrices()]);
   const CPSET=await closedPaidSet();
   const totFor=sid=>{
@@ -2425,7 +2450,7 @@ async function sellersScreen(){
 let SED={row:null,plan:null},SEDID=null;
 async function sellerDetail(sid){
   if(SEDID!==String(sid)){SED={row:null,plan:null};SEDID=String(sid);}
-  shell('حساب السيلر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  shell('حساب السيلر','الفلوس بالجنيه المصري',ssSkeleton(4),'accounts');
   const [,,rowsAll,ordersAll,PRICES]=await Promise.all([loadBags(),loadSellers(),getSupLedgerAll(),getOrders(),loadBagPrices()]);
   const rows=rowsAll.filter(r=>!isCancelled(r));
   const seller=sid?sellerById(sid):null;
@@ -2656,7 +2681,7 @@ async function sellerDetail(sid){
 }
 
 async function sellerStatementScreen(sid){
-  shell('كشف حساب سيلر','جاهز يتبعت','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  shell('كشف حساب سيلر','جاهز يتبعت',ssSkeleton(4),'accounts');
   const [,,rows,ordersAll,PRICES,ALLOCS]=await Promise.all([loadBags(),loadSellers(),getSupLedger(),getOrders(),loadBagPrices(),getSupAlloc()]);
   const seller=sid?sellerById(sid):null;
   if(sid&&!seller){document.querySelector('.wrap').innerHTML='<div class="empty">السيلر مش موجود</div>';return;}
@@ -2715,9 +2740,8 @@ async function sellerStatementScreen(sid){
 }
 
 /* ===== traders (تجار الجملة) ===== *//* ===== traders (تجار الجملة) ===== */
-async function tradersScreen(){
-  shell('تجار الجملة','حسابات التجار اللي بياخدوا مننا','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
-  const [trs,rows]=await Promise.all([getTraders(),getTraderLedger()]);
+/* v226: قائمة التجار تفتح بمحتواها المحفوظ فورًا وبعدين تتحدث في الخلفية */
+function tradersBody(trs,rows){
   /* v203: الباقي على البضاعة اللي وصلت بس — نفس رقم صفحة حساب التاجر والفواتير */
   const agg={};
   (rows||[]).forEach(r=>{
@@ -2725,7 +2749,7 @@ async function tradersScreen(){
     if(r.kind!=='sale')agg[r.trader_id].paid+=+r.amount_egp||0;
   });
   trdFlatItems(rows||[]).forEach(x=>{if(trdItemDelivered(x.it))agg[x.row.trader_id].took+=trdLine(x.it);});
-  document.querySelector('.wrap').innerHTML=`
+  return `
     ${viewToggle('traders')}
     <div id="tradersList" class="${getView('traders')==='grid'?'grid2':''}">
     ${(trs||[]).map(p=>{
@@ -2745,20 +2769,42 @@ async function tradersScreen(){
       <button class="btn sm mt" id="sAdd">سجّلي التاجر</button>
     </div>
     <a class="btn ghost" href="#/accounts" style="text-decoration:none;display:flex">رجوع للحسابات</a>`;
+}
+function tradersMount(){
   bindViewToggle('traders',tradersScreen);
-  document.getElementById('sAdd').onclick=async()=>{
+  const b=document.getElementById('sAdd');
+  if(!b)return;
+  b.onclick=async()=>{
     const name=document.getElementById('sName').value.trim();
     if(!name){toast('اكتبي اسم التاجر الأول');return;}
     await sb.from('ss_traders').insert({name,phone:document.getElementById('sPhone').value.trim()||null});
-    dqBust();
+    dqBust();ssForget('traders'+APP_VER);
     toast('اتسجل ✅');tradersScreen();
   };
+}
+async function tradersScreen(){
+  const TKEY='traders'+APP_VER;
+  const c=ssC(TKEY);
+  const hasC=!!(c&&Array.isArray(c.trs));
+  if(hasC){shell('تجار الجملة','حسابات التجار اللي بياخدوا مننا',tradersBody(c.trs,c.rows),'accounts');tradersMount();}
+  else shell('تجار الجملة','حسابات التجار اللي بياخدوا مننا',ssSkeleton(4),'accounts');
+  let trs,rows;
+  try{[trs,rows]=await Promise.all([getTraders(),getTraderLedger()]);}
+  catch(e){
+    if(!hasC){const w=document.querySelector('.wrap');if(w)w.innerHTML='<div class="empty">مش عارف أحمّل التجار دلوقتي — جرّبي تاني</div>';}
+    return;
+  }
+  ssPut(TKEY,{trs:trs||[],rows:rows||[]});
+  const w=document.querySelector('.wrap');
+  if(!w)return;
+  w.innerHTML=tradersBody(trs,rows);
+  tradersMount();
 }
 
 let TED={row:null,head:false,items:[]},TEDID=null;
 async function traderDetail(id){
   if(TEDID!==+id){TED={row:null,head:false,items:[]};TEDID=+id;}
-  shell('حساب التاجر','الفلوس بالجنيه المصري','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  shell('حساب التاجر','الفلوس بالجنيه المصري',ssSkeleton(4),'accounts');
   /* v222: تحميل بيانات التاجر وحركاته وسجلات القفل مع بعض بدل واحد ورا التاني */
   const [_trs,_tled,trdLockRecs]=await Promise.all([getTraders(),getTraderLedgerAll(),trdInvRecs(id)]);
   const p=(_trs||[]).find(x=>+x.id===+id);
@@ -3151,6 +3197,7 @@ async function traderDetail(id){
 /* ===== trader invoice & statement ===== */
 function invShare(invId,fileBase,phone,txt,opts){
   const makePNG=async()=>{
+    await ssNeedPdf();
     const el=document.getElementById(invId);
     const canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});
     return new Promise(res=>canvas.toBlob(res,'image/png'));
@@ -3250,7 +3297,7 @@ function trdStatusRows(rows,phByKey,urlOf){
 }
 
 async function traderBatchInvoiceScreen(tid,batch){
-  shell('فاتورة جملة','جاهزة تتبعت للتاجر','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  shell('فاتورة جملة','جاهزة تتبعت للتاجر',ssSkeleton(4),'accounts');
   const p=(await getTraders()).find(x=>+x.id===+tid);
   const all=(await getTraderLedgerAll()).filter(r=>+r.trader_id===+tid&&!isCancelled(r));
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
@@ -3340,7 +3387,7 @@ async function traderBatchInvoiceScreen(tid,batch){
 
 /* ===== v205: فاتورة يوم التسليم — كل أصناف اليوم في فاتورة واحدة ===== */
 async function traderDayInvoiceScreen(tid,day){
-  shell('فاتورة جملة','فاتورة يوم واحد','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  shell('فاتورة جملة','فاتورة يوم واحد',ssSkeleton(4),'accounts');
   const p=(await getTraders()).find(x=>+x.id===+tid);
   const all=(await getTraderLedgerAll()).filter(r=>+r.trader_id===+tid&&!isCancelled(r));
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
@@ -3422,7 +3469,7 @@ async function traderDayInvoiceScreen(tid,day){
 }
 
 async function traderStatementScreen(tid){
-  shell('كشف حساب','جاهز يتبعت للتاجر','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  shell('كشف حساب','جاهز يتبعت للتاجر',ssSkeleton(4),'accounts');
   const p=(await getTraders()).find(x=>+x.id===+tid);
   if(!p){document.querySelector('.wrap').innerHTML='<div class="empty">التاجر مش موجود</div>';return;}
   const byDate=(a,c)=>String(a.entry_date||a.created_at).localeCompare(String(c.entry_date||c.created_at))||((+a.id)-(+c.id));
@@ -3511,7 +3558,7 @@ function accountsScreen(){
 
 /* ===== bag photo sheet ===== */
 async function photoSheetScreen(id){
-  shell('ورقة الصور','ترتيب القطع لما توصل','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  shell('ورقة الصور','ترتيب القطع لما توصل',ssSkeleton(4),'orders');
   const [,,ordersUn]=await Promise.all([loadBags(),loadSellers(),getOrders()]);
   const bagsAllP=await loadBagsAll();
   const b=(bagsAllP||[]).find(x=>+x.id===+id);
@@ -3564,7 +3611,7 @@ async function photoSheetScreen(id){
 
 /* ===== bag seller statement ===== */
 async function bagSellerStatementScreen(id){
-  shell('كشف حساب السيلر','حساب الباج ده','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  shell('كشف حساب السيلر','حساب الباج ده',ssSkeleton(4),'orders');
   const [,,ledAll,bagsAllS]=await Promise.all([loadBags(),loadSellers(),getSupLedger(),loadBagsAll()]);
   const b=(bagsAllS||[]).find(x=>+x.id===+id);
   if(!b){document.querySelector('.wrap').innerHTML='<div class="empty">الباج مش موجود</div>';return;}
@@ -3843,7 +3890,7 @@ async function bagLabelsScreen(id){
 /* ===== customer record ===== */
 function custKey(o){return o.customer_phone?('p'+String(o.customer_phone).replace(/\D/g,'')):('n'+normAr(o.customer_name));}
 async function customerScreen(key){
-  shell('سجل العميلة','كل أوردراتها وحسابها','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  shell('سجل العميلة','كل أوردراتها وحسابها',ssSkeleton(4),'orders');
   const orders=await getOrdersAll();
   const mine=orders.filter(o=>custKey(o)===key).sort((a,c)=>String(c.created_at).localeCompare(String(a.created_at)));
   if(!mine.length){document.querySelector('.wrap').innerHTML='<div class="empty">مفيش أوردرات للعميلة دي</div>';return;}
@@ -4037,14 +4084,13 @@ async function ackAlert(k){
 
 async function homeScreen(){
   shell('النهاردة',fmtD(new Date()),`<div class="center" style="padding:40px"><span class="spin"></span></div>`,'home');
-  const [orders,led,bagsL,sellersL,PRICES]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),loadBagPrices()]);
+  const [orders,led,bagsL,sellersL,PRICES,CPS]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),loadBagPrices(),closedPaidSet()]);
   const all=orders||[];
   const m0=cairoDay(new Date()).slice(0,7);
   const mOrders=all.filter(o=>String(cairoDay(new Date(o.created_at))).slice(0,7)===m0);
   const paidM=mOrders.reduce((a,o)=>a+(+orderTotals(o).paid||0),0);
   const custRem=all.reduce((a,o)=>a+Math.max(0,orderTotals(o).rem),0);
   const owingKeys=Object.keys(all.filter(o=>orderTotals(o).rem>0).reduce((m,o)=>{m[custKey(o)]=1;return m;},{}));
-  const CPS=await closedPaidSet();
   const sellerRows=(sellersL||[]).map(x=>{
     const owed=(bagsL||[]).filter(b=>+b.seller_id===+x.id).reduce((a,b)=>a+bagOwed(b,all,PRICES),0);
     const paid=(led||[]).filter(r=>r.kind==='paid'&&!paidOutOfAccount(r,CPS)&&ledgerMine([r],x.id).length).reduce((a,r)=>a+(+r.amount_egp||0),0);
@@ -4194,7 +4240,7 @@ async function home2Screen(){
 }
 
 async function alertsScreen(){
-  shell('محتاج تصرف','كل اللي مستني منك','<div class="center" style="padding:40px"><span class="spin"></span></div>','home');
+  shell('محتاج تصرف','كل اللي مستني منك',ssSkeleton(4),'home');
   const [orders,led,bagsL,sellersL,notesAll,PRICES]=await Promise.all([getOrders(),getSupLedger(),loadBags(),loadSellers(),getNotes(),loadBagPrices()]);
   const alerts=homeAlerts({orders,bagsL,sellersL,led,notesAll,PRICES});
   await syncAlertState(alerts);
@@ -4228,7 +4274,7 @@ async function alertsScreen(){
 
 /* ===== summary ===== */
 async function summaryScreen(){
-  shell('الملخص','الشغل بالأرقام','<div class="center" style="padding:40px"><span class="spin"></span></div>','summary');
+  shell('الملخص','الشغل بالأرقام',ssSkeleton(4),'summary');
   const [orders,pays,led,,tled,PRICESSum]=await Promise.all([getOrders(),getPayments(),getSupLedger(),loadBags(),getTraderLedger(),loadBagPrices()]);
   const sbags=BAGS;
   const today=cairoDay(new Date());
@@ -4287,7 +4333,7 @@ async function summaryScreen(){
 
 /* ===== dues (المتأخرات) ===== */
 async function duesScreen(){
-  shell('المتأخرات','مين عليها باقي','<div class="center" style="padding:40px"><span class="spin"></span></div>','home');
+  shell('المتأخرات','مين عليها باقي',ssSkeleton(4),'home');
   const orders=await getOrders();
   const owing=orders.filter(o=>orderTotals(o).rem>0);
   const byCust={};
@@ -4432,7 +4478,7 @@ async function mountNotesForRoute(){
 }
 
 async function notesScreen(){
-  shell('الملاحظات','أي حاجة عايز تفتكرها','<div class="center" style="padding:40px"><span class="spin"></span></div>','notes');
+  shell('الملاحظات','أي حاجة عايز تفتكرها',ssSkeleton(4),'notes');
   const notes=await getNotes();
   const gen=notes.filter(n=>(n.entity_kind||'general')==='general');
   const due=notes.filter(noteDue).sort((a,b)=>new Date(a.remind_at)-new Date(b.remind_at));
@@ -4546,7 +4592,7 @@ function qkPhotosOf(r){
 }
 function qkPrimaryOf(r){const a=qkPhotosOf(r);return (r&&r.photo&&a.indexOf(r.photo)>=0)?r.photo:(a[0]||null);}
 function quickScreen(){
-  shell('منتجات فوري','بضاعة قديمة معروضة على الجروب','<div class="center" style="padding:40px"><span class="spin"></span></div>','home');
+  shell('منتجات فوري','بضاعة قديمة معروضة على الجروب',ssSkeleton(4),'home');
   let rows=[];
   getQuickItems().then(async(list)=>{
     rows=list||[];
@@ -4767,7 +4813,7 @@ function quickScreen(){
 /* ===== router ===== */
 let ASG={un:true};
 async function assignScreen(){
-  shell('تعيين المنتجات','لكل قطعة: الباج والسيلر','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  shell('تعيين المنتجات','لكل قطعة: الباج والسيلر',ssSkeleton(4),'orders');
   const orders=await getOrdersAll();
   await Promise.all([loadBags(),loadSellers()]);
   const rows=[];
@@ -4873,7 +4919,7 @@ async function trdUnlockInvoice(tid,no){
 }
 function ssAlert(title,bodyHTML,okText){return ssDialog({title:title,bodyHTML:bodyHTML,okText:okText||'تمام',single:true});}
 async function traderInvoicesScreen(tid){
-  shell('فواتير التاجر','كل اللي وصل — فاتورة مفتوحة وفواتير مقفولة','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  shell('فواتير التاجر','كل اللي وصل — فاتورة مفتوحة وفواتير مقفولة',ssSkeleton(4),'accounts');
   const p=(await getTraders()).find(x=>+x.id===+tid);
   const allRaw=(await getTraderLedgerAll()).filter(r=>+r.trader_id===+tid);
   const all=allRaw.filter(r=>!isCancelled(r));
@@ -5046,7 +5092,7 @@ async function traderInvoicesScreen(tid){
   });
 }
 async function traderLockedInvoiceScreen(tid,no){
-  shell('فاتورة مقفولة','أرقامها متثبتة ومش بتتغير','<div class="center" style="padding:40px"><span class="spin"></span></div>','accounts');
+  shell('فاتورة مقفولة','أرقامها متثبتة ومش بتتغير',ssSkeleton(4),'accounts');
   const p=(await getTraders()).find(x=>+x.id===+tid);
   const recs=await trdInvRecs(tid);
   const rec=recs.filter(v=>+v.no===+no).pop();
@@ -5117,7 +5163,7 @@ async function traderLockedInvoiceScreen(tid,no){
 
 /* ===== v191: أرشيف الفواتير — العميلة ===== */
 async function customerInvoicesScreen(key){
-  shell('الفواتير','كل فواتير العميلة في مكان واحد','<div class="center" style="padding:40px"><span class="spin"></span></div>','orders');
+  shell('الفواتير','كل فواتير العميلة في مكان واحد',ssSkeleton(4),'orders');
   const orders=await getOrdersAll();
   const mine=orders.filter(o=>custKey(o)===key).sort((a,c)=>String(a.created_at).localeCompare(String(c.created_at)));
   if(!mine.length){document.querySelector('.wrap').innerHTML='<div class="empty">مفيش أوردرات للعميلة دي</div>';return;}
@@ -5267,7 +5313,7 @@ if('requestIdleCallback' in window)requestIdleCallback(()=>warmCaches(),{timeout
 /* ===== تقييمات العملاء (مراجعة) ===== */
 function rvStars(n){n=Math.max(0,Math.min(5,Math.round(+n||0)));let h='';for(let i=1;i<=5;i++)h+=`<span style="${i<=n?'':'color:#e3d8cb'}">★</span>`;return h;}
 async function reviewsAdminScreen(){
-  shell('تقييمات العملاء','اعتمدي أو أخفي أو امسحي','<div class="center" style="padding:40px"><span class="spin"></span></div>','home');
+  shell('تقييمات العملاء','اعتمدي أو أخفي أو امسحي',ssSkeleton(4),'home');
   let rows=[];
   try{const r=await sb.from('ss_reviews').select('*').order('created_at',{ascending:false}).limit(200);rows=(r&&r.data)||[];}catch(e){}
   const pend=rows.filter(r=>r.status==='pending');

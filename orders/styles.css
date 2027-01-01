@@ -666,3 +666,11 @@ body.drnav .wrap{padding-bottom:26px}
 .trdpick{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none;cursor:pointer;user-select:none}
 .trdpick input{width:20px;height:20px;accent-color:var(--pink);margin:0}
 .trdpick span{font-size:10px;color:var(--ink2);line-height:1}
+
+/* v226: هيكل تحميل بدل الشاشة الفاضية */
+.skelwrap{display:flex;flex-direction:column;gap:10px}
+.skelcard{background:var(--card,#fff);border-radius:16px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.skl{height:12px;border-radius:6px;margin:9px 0;background:linear-gradient(90deg,#f0eae6 25%,#faf7f5 37%,#f0eae6 63%);background-size:400% 100%;animation:sklsh 1.3s ease-in-out infinite}
+body.dark .skl{background:linear-gradient(90deg,#2e282b 25%,#3a3236 37%,#2e282b 63%);background-size:400% 100%}
+.skl.w40{width:40%}.skl.w60{width:60%}.skl.w90{width:90%}
+@keyframes sklsh{0%{background-position:100% 50%}100%{background-position:0 50%}}
