@@ -1,4 +1,4 @@
-const CACHE='ss-v228';
+const CACHE='ss-v229';
 const CORE=['./','index.html','styles.css','app.js','bag-items.js','manifest.webmanifest'];
 const EXTRA=['fa-tajawal.css','logo.jpg','icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png',
   'fonts/tajawal-400-1.woff2','fonts/tajawal-400-2.woff2','fonts/tajawal-500-1.woff2','fonts/tajawal-500-2.woff2',
